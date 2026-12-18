@@ -79,7 +79,8 @@ fn right_click_on_a_message_opens_its_menu_and_escape_closes_it(cx: &mut TestApp
     let mut qa = setup(cx);
     let chat = qa.read(|a| a.lists.message_list.viewport_bounds());
     assert!(f32::from(chat.size.height) > 0., "the message list is laid out");
-    qa.press_at(point(chat.center().x, chat.bottom() - px(36.)), MouseButton::Right);
+    let below_last_message = px(16. + 24.);
+    qa.press_at(point(chat.center().x, chat.bottom() - below_last_message - px(12.)), MouseButton::Right);
     assert!(qa.read(|a| a.chat.menu.is_some()), "a right click on a message did not open its menu");
     qa.keys("escape");
     assert!(qa.read(|a| a.chat.menu.is_none()), "Esc did not close the message menu");

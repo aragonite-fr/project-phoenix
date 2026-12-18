@@ -461,9 +461,10 @@ impl PhoenixApp {
 
 
     pub fn apply_voice_state(&mut self, guild: Option<Id>, channel: Option<Id>, user: Id, own: bool) {
+        let in_dm_call = self.parity.call_users.values().any(|users| users.contains(&user));
         let guild = guild
             .or_else(|| channel.and_then(|c| self.channels.get(&c)).and_then(|c| c.guild))
-            .or_else(|| channel.is_none().then(|| self.channels.values().find(|c| c.voice_users.contains(&user)).and_then(|c| c.guild)).flatten());
+            .or_else(|| (channel.is_none() && !in_dm_call).then(|| self.channels.values().find(|c| c.voice_users.contains(&user)).and_then(|c| c.guild)).flatten());
         let call_guild = self.vc.voice_channel.and_then(|c| self.channels.get(&c)).map(|c| c.guild);
         if guild.is_none() {
             let dm = channel.filter(|c| self.channels.get(c).is_some_and(|x| x.guild.is_none()));

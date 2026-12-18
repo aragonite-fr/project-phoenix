@@ -109,12 +109,15 @@ fn leaving_voice_in_another_guild_or_a_dm_keeps_the_member(cx: &mut gpui::TestAp
     window
         .update(cx, |app, _, cx| {
             let (vc, g) = guild_voice(app);
+            let dm = app.channels.values().find(|c| c.guild.is_none()).map(|c| c.id).unwrap();
             let user = Id(5151);
             app.handle_event(AppEvent::VoiceStateUpdate { guild: Some(g), channel: Some(vc), user, own: false }, cx);
             app.handle_event(AppEvent::VoiceStateUpdate { guild: Some(Id(999_001)), channel: None, user, own: false }, cx);
             assert!(app.channels[&vc].voice_users.contains(&user), "a null voice state from another guild removed the member");
+            app.handle_event(AppEvent::VoiceStateUpdate { guild: None, channel: Some(dm), user, own: false }, cx);
             app.handle_event(AppEvent::VoiceStateUpdate { guild: None, channel: None, user, own: false }, cx);
             assert!(app.channels[&vc].voice_users.contains(&user), "a DM call leave removed the guild member");
+            assert!(!phoenix_app::ui::call_view::members(app, &app.channels[&dm]).contains(&user), "the DM call leave kept the member in the call");
             let me = app.me.id;
             app.handle_event(AppEvent::VoiceStateUpdate { guild: Some(g), channel: Some(vc), user: me, own: true }, cx);
             app.handle_event(AppEvent::VoiceStateUpdate { guild: Some(Id(999_001)), channel: Some(Id(999_002)), user: me, own: false }, cx);
@@ -125,6 +128,21 @@ fn leaving_voice_in_another_guild_or_a_dm_keeps_the_member(cx: &mut gpui::TestAp
             assert!(!app.channels[&vc].voice_users.contains(&user));
             app.handle_event(AppEvent::VoiceStateUpdate { guild: Some(g), channel: None, user: me, own: true }, cx);
             assert_eq!(app.vc.voice_channel, None);
+        })
+        .unwrap();
+}
+
+#[gpui::test]
+fn a_leave_without_guild_or_channel_drops_a_guild_voice_member(cx: &mut gpui::TestAppContext) {
+    use phoenix_app::backend::AppEvent;
+    let window = voice_app(cx);
+    window
+        .update(cx, |app, _, cx| {
+            let (vc, g) = guild_voice(app);
+            let user = Id(5252);
+            app.handle_event(AppEvent::VoiceStateUpdate { guild: Some(g), channel: Some(vc), user, own: false }, cx);
+            app.handle_event(AppEvent::VoiceStateUpdate { guild: None, channel: None, user, own: false }, cx);
+            assert!(!app.channels[&vc].voice_users.contains(&user), "a leave with no guild or channel kept the guild member");
         })
         .unwrap();
 }

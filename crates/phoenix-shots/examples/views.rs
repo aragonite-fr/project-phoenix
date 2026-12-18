@@ -219,7 +219,7 @@ fn main() -> anyhow::Result<()> {
                                 .iter()
                                 .enumerate()
                                 .map(|(i, n)| phoenix_app::model::Channel {
-                                    id: phoenix_app::model::Id(base - ((i as u64 + 1) * 2_700_000 << 22)),
+                                    id: phoenix_app::model::Id(base - (((i as u64 + 1) * 2_700_000) << 22)),
                                     guild: g,
                                     parent: Some(parent),
                                     name: (*n).into(),
