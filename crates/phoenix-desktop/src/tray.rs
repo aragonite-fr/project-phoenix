@@ -58,7 +58,9 @@ pub fn unread_icon(badge: bool, any_unread: bool, mentions: u32, pending: u32) -
 }
 
 pub fn unread_totals(channels: impl IntoIterator<Item = (bool, u32, bool)>) -> (bool, u32) {
-    channels.into_iter().filter(|&(_, _, muted)| !muted).fold((false, 0), |(any, total), (unread, mentions, _)| (any || unread || mentions > 0, total + mentions))
+    channels.into_iter().fold((false, 0), |(any, total), (unread, mentions, muted)| {
+        (any || (unread && !muted) || mentions > 0, total + mentions)
+    })
 }
 
 pub const LAUNCHER_PATH: &str = "/com/canonical/unity/launcherentry/discord_phoenix";
@@ -628,9 +630,11 @@ mod tests {
     }
 
     #[test]
-    fn muted_channels_do_not_count_toward_the_tray() {
-        assert_eq!(unread_totals([(true, 3, true), (false, 9, true)]), (false, 0));
-        assert_eq!(unread_totals([(true, 3, true), (true, 2, false), (false, 1, false)]), (true, 3));
+    fn muting_suppresses_unread_but_preserves_mentions() {
+        assert_eq!(unread_totals([(false, 9, true)]), (true, 9));
+        assert_eq!(unread_totals([(true, 0, true)]), (false, 0));
+        assert_eq!(unread_totals([(true, 0, false)]), (true, 0));
+        assert_eq!(unread_totals([(true, 3, true), (true, 2, false), (false, 1, false)]), (true, 6));
         assert_eq!(unread_totals([(false, 0, false)]), (false, 0));
         assert_eq!(unread_totals([]), (false, 0));
     }
