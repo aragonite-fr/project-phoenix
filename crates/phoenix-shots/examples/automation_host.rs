@@ -1,16 +1,18 @@
 #[cfg(unix)]
+#[path = "common/test_account.rs"]
+mod test_account;
+
+#[cfg(unix)]
 mod imp {
     use std::{cell::RefCell, io::Cursor, rc::Rc, sync::Arc, time::Duration};
 
     use base64::Engine;
     use gpui::{AnyWindowHandle, AppContext, Entity, HeadlessAppContext, px, size};
     use gpui_component::Root;
+    use phoenix_api::rest::agent_scope::{CHANNELS_ENV, channels};
     use phoenix_app::automation::{tools, transport};
     use phoenix_app::backend::Backend;
-    use phoenix_app::discord_backend::{
-        DiscordBackend,
-        store::{KeyringStore, Secret, TokenStore},
-    };
+    use phoenix_app::discord_backend::DiscordBackend;
     use phoenix_app::{app::PhoenixApp, assets::Assets, mock::MockBackend};
     use serde_json::{Value, json};
 
@@ -25,20 +27,6 @@ mod imp {
 
     const QA_ENV: &str = "PHX_QA_REAL";
     const QA_NAME: &str = "qa";
-
-    struct LoadOnlyStore;
-
-    impl TokenStore for LoadOnlyStore {
-        fn load(&self) -> Result<Option<Secret>, String> {
-            KeyringStore.load()
-        }
-        fn save(&self, _: &Secret) -> Result<(), String> {
-            Ok(())
-        }
-        fn clear(&self) -> Result<(), String> {
-            Ok(())
-        }
-    }
 
     fn qa_mode() -> bool {
         std::env::var_os(QA_ENV).is_some_and(|v| v == "1")
@@ -127,6 +115,7 @@ mod imp {
         }
         let name = if qa { QA_NAME.to_owned() } else { std::env::var("PHX_AUTOMATION_NAME").unwrap_or_else(|_| format!("demo-{}", std::process::id())) };
         if qa {
+            anyhow::ensure!(channels().is_some(), "set {CHANNELS_ENV}");
             let live = transport::dir().is_some_and(|d| std::os::unix::net::UnixStream::connect(d.join(format!("{QA_NAME}.sock"))).is_ok());
             anyhow::ensure!(!live, "a qa host is already running, only one real-account instance is allowed");
             phoenix_voice::capture_guard::forbid_devices();
@@ -139,7 +128,7 @@ mod imp {
         let mut cx = HeadlessAppContext::with_platform(text, Arc::new(Assets), gpui_platform::current_headless_renderer);
         let fonts: Vec<std::borrow::Cow<'static, [u8]>> = FONTS.iter().filter_map(|p| std::fs::read(p).ok().map(Into::into)).collect();
         let backend: Arc<dyn Backend> = if qa {
-            let real = DiscordBackend::with_store(Arc::new(LoadOnlyStore));
+            let real = DiscordBackend::with_store(Arc::new(crate::test_account::LoadOnlyStore));
             let http = real.http_client();
             cx.update(|cx| cx.set_http_client(Arc::new(phoenix_app::media::cache::CachingHttpClient::new(http))));
             Arc::new(real)
@@ -179,7 +168,7 @@ mod imp {
                     break;
                 }
             }
-            anyhow::ensure!(ready, "no READY on the real account (token missing from the keyring?)");
+            anyhow::ensure!(ready, "no READY on the real account (token file unavailable?)");
         } else if std::env::var_os(LOGGED_OUT_ENV).is_some_and(|v| v == "1") {
             pump(&mut cx, win, 30);
         } else {

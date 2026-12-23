@@ -1,16 +1,13 @@
+use phoenix_api::rest::agent_scope::{CHANNELS_ENV, channels};
 use phoenix_api::{
     ClientProperties, RestClient,
     models::Snowflake,
     rest::{CreateMessage, guild_manage::AdminCall},
 };
 use phoenix_app::{
-    discord_backend::store::{KeyringStore, TokenStore},
     model::Id,
     ui::chat::scheduled,
 };
-
-const TEST_GUILD: u64 = 1369382919948210248;
-const SANDBOX: u64 = 1576039645127385188;
 
 fn main() -> anyhow::Result<()> {
 
@@ -18,28 +15,20 @@ fn main() -> anyhow::Result<()> {
     let what = std::env::args().nth(1).unwrap_or_else(|| "message programmé".into());
     let rt = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
     rt.block_on(async move {
-        let token = tokio::task::spawn_blocking(|| KeyringStore.load())
-            .await?
-            .map_err(anyhow::Error::msg)?
-            .ok_or_else(|| anyhow::anyhow!("no token in keyring"))?;
-        let rest = RestClient::new(token.expose(), ClientProperties::linux_desktop());
-        let ch = rest.get_channel(Snowflake(SANDBOX)).await?;
-        let guild = rest.request_json(reqwest::Method::GET, &format!("/guilds/{TEST_GUILD}"), None).await?;
-        let gname = guild["name"].as_str().unwrap_or_default();
-        let cname = ch.name.clone().unwrap_or_default();
-        anyhow::ensure!(
-            ch.guild_id == Some(Snowflake(TEST_GUILD)) && gname == "Aperture Sciences" && cname.contains("phoenix"),
-            "refusing: channel/guild names do not match the sandbox channel"
-        );
-        println!("guard ok: {gname} / {cname}");
+        let channel = channels().ok_or_else(|| anyhow::anyhow!("set {CHANNELS_ENV}"))?.text;
+        let path = phoenix_shots::token_path().ok_or_else(|| anyhow::anyhow!("set {}", phoenix_shots::TOKEN_ENV))?;
+        let token = phoenix_shots::read_token(&path).map_err(anyhow::Error::msg)?;
+        let rest = RestClient::new(&token, ClientProperties::linux_desktop());
+        let ch = rest.get_channel(Snowflake(channel)).await?;
+        anyhow::ensure!(ch.id == Snowflake(channel), "unexpected test channel");
         let now = chrono::Local::now().timestamp();
         let at = now + 15 * 60;
         let msg = CreateMessage::text(format!("[Test Phoenix] envoyé depuis le client Rust (Phoenix) — {what}"));
-        let created = rest.admin(&scheduled::create_call(Id(SANDBOX), at, &msg)).await?;
+        let created = rest.admin(&scheduled::create_call(Id(channel), at, &msg)).await?;
         let keys: Vec<&String> = created.as_object().map(|o| o.keys().collect()).unwrap_or_default();
         println!("created, keys {keys:?}");
         let list = rest.get_scheduled_messages().await?;
-        let mine = list.iter().find(|s| s.channel_id() == Snowflake(SANDBOX)).ok_or_else(|| anyhow::anyhow!("not listed"))?;
+        let mine = list.iter().find(|s| s.channel_id() == Snowflake(channel)).ok_or_else(|| anyhow::anyhow!("not listed"))?;
         println!("listed: {} at {} state {}", mine.id, mine.scheduled_timestamp, mine.state);
         anyhow::ensure!(mine.content().starts_with("[Test Phoenix]"), "content mismatch");
         let id = mine.id;

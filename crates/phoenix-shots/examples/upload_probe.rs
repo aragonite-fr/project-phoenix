@@ -1,15 +1,11 @@
 use std::sync::Arc;
 
+use phoenix_api::rest::agent_scope::{CHANNELS_ENV, channels};
 use phoenix_api::{
     ClientProperties, RestClient,
     models::Snowflake,
     rest::{CreateMessage, FileUpload},
 };
-use phoenix_app::discord_backend::store::{KeyringStore, TokenStore};
-
-const TEST_GUILD: u64 = 1369382919948210248;
-const GENERAL: (u64, &str) = (1403447573389381652, "général");
-const SANDBOX: (u64, &str) = (1576039645127385188, "phoenix");
 
 fn main() -> anyhow::Result<()> {
 
@@ -17,9 +13,10 @@ fn main() -> anyhow::Result<()> {
     let args: Vec<String> = std::env::args().collect();
     anyhow::ensure!(args.len() >= 3, "usage: upload_probe \"<what is tested>\" <file>[:spoiler][:alt=text] ...");
     let what = args[1].clone();
-    let (channel, expect) = match std::env::var("PROBE_CHANNEL").as_deref() {
-        Ok("general") => GENERAL,
-        _ => SANDBOX,
+    let test = channels().ok_or_else(|| anyhow::anyhow!("set {CHANNELS_ENV}"))?;
+    let channel = match std::env::var("PROBE_CHANNEL").as_deref() {
+        Ok("general") => test.general,
+        _ => test.text,
     };
     let chunk = std::env::var("PROBE_CHUNK_KIB")
         .ok()
@@ -46,20 +43,11 @@ fn main() -> anyhow::Result<()> {
     }
     let rt = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
     rt.block_on(async move {
-        let token = tokio::task::spawn_blocking(|| KeyringStore.load())
-            .await?
-            .map_err(anyhow::Error::msg)?
-            .ok_or_else(|| anyhow::anyhow!("no token in keyring"))?;
-        let rest = RestClient::new(token.expose(), ClientProperties::linux_desktop());
+        let path = phoenix_shots::token_path().ok_or_else(|| anyhow::anyhow!("set {}", phoenix_shots::TOKEN_ENV))?;
+        let token = phoenix_shots::read_token(&path).map_err(anyhow::Error::msg)?;
+        let rest = RestClient::new(&token, ClientProperties::linux_desktop());
         let ch = rest.get_channel(Snowflake(channel)).await?;
-        let guild = rest.request_json(reqwest::Method::GET, &format!("/guilds/{TEST_GUILD}"), None).await?;
-        let gname = guild["name"].as_str().unwrap_or_default();
-        let cname = ch.name.clone().unwrap_or_default();
-        anyhow::ensure!(
-            ch.guild_id == Some(Snowflake(TEST_GUILD)) && gname == "Aperture Sciences" && cname.contains(expect),
-            "refusing: channel/guild names do not match the test channel"
-        );
-        println!("guard ok: {gname} / {cname}");
+        anyhow::ensure!(ch.id == Snowflake(channel), "unexpected test channel");
         let content = format!("[Test Phoenix] envoyé depuis le client Rust (Phoenix) — {what}");
         let progress: phoenix_api::rest::uploads::Progress = Arc::new(|a, b| {
             println!("progress {a}/{b}");

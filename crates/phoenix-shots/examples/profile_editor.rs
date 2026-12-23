@@ -1,3 +1,6 @@
+#[path = "common/test_account.rs"]
+mod test_account;
+
 use std::{cell::RefCell, rc::Rc, sync::Arc, time::Duration};
 
 use gpui::{AppContext, Entity, HeadlessAppContext, px, size};
@@ -8,27 +11,10 @@ use phoenix_app::{
     backend::{
         AppEvent, Backend, BackendError, BoxFuture, Credentials, EventSink, ReadyData, Upload,
     },
-    discord_backend::{
-        DiscordBackend,
-        store::{KeyringStore, Secret, TokenStore},
-    },
+    discord_backend::{DiscordBackend, store::TokenStore},
     mock::MockBackend,
     model::{Id, Message, Presence, Reaction},
 };
-
-struct LoadOnlyStore;
-
-impl TokenStore for LoadOnlyStore {
-    fn load(&self) -> Result<Option<Secret>, String> {
-        KeyringStore.load()
-    }
-    fn save(&self, _: &Secret) -> Result<(), String> {
-        Ok(())
-    }
-    fn clear(&self) -> Result<(), String> {
-        Ok(())
-    }
-}
 
 fn denied<T: Send + 'static>() -> BoxFuture<T> {
     Box::pin(async { Err(BackendError("read-only capture".into())) })
@@ -173,7 +159,7 @@ fn main() -> anyhow::Result<()> {
     let real = std::env::var_os("PHX_REAL").is_some();
     if let Ok(path) = std::env::var("PHX_GET") {
         let rt = tokio::runtime::Builder::new_multi_thread().enable_all().build()?;
-        let token = KeyringStore.load().map_err(anyhow::Error::msg)?.ok_or_else(|| anyhow::anyhow!("no token"))?;
+        let token = test_account::LoadOnlyStore.load().map_err(anyhow::Error::msg)?.ok_or_else(|| anyhow::anyhow!("no token"))?;
         let rest = phoenix_api::RestClient::new(token.expose(), phoenix_api::ClientProperties::linux_desktop());
         let v = rt.block_on(rest.request_json(reqwest::Method::GET, &path, None))?;
         println!("{}", serde_json::to_string_pretty(&v)?);
@@ -207,7 +193,7 @@ fn main() -> anyhow::Result<()> {
     .filter_map(|p| std::fs::read(p).ok().map(Into::into))
     .collect();
     let backend: Arc<dyn Backend> = if real {
-        let b = DiscordBackend::with_store(Arc::new(LoadOnlyStore));
+        let b = DiscordBackend::with_store(Arc::new(test_account::LoadOnlyStore));
         let http = b.http_client();
         cx.update(|cx| {
             cx.set_http_client(Arc::new(phoenix_app::media::cache::CachingHttpClient::new(
@@ -247,7 +233,7 @@ fn main() -> anyhow::Result<()> {
                     break;
                 }
             }
-            anyhow::ensure!(ready, "no READY after 30s (token missing from keyring?)");
+            anyhow::ensure!(ready, "no READY after 30s (token file unavailable?)");
         } else {
             cx.update_window(win.into(), |_, window, cx| {
                 v.update(cx, |app, cx| {

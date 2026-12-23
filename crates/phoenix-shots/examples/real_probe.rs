@@ -3,10 +3,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use phoenix_app::discord_backend::{
-    convert::{self, Prefs},
-    store::{KeyringStore, TokenStore},
-};
+use phoenix_app::discord_backend::convert::{self, Prefs};
 use phoenix_api::{
     gateway::{GuildSubscription, events},
     models as api,
@@ -103,16 +100,14 @@ fn main() -> anyhow::Result<()> {
 }
 
 async fn run(secs: u64, live: Option<Vec<Value>>) -> anyhow::Result<()> {
-    let token = tokio::task::spawn_blocking(|| KeyringStore.load())
-        .await?
-        .map_err(anyhow::Error::msg)?
-        .ok_or_else(|| anyhow::anyhow!("no token in keyring"))?;
+    let path = phoenix_shots::token_path().ok_or_else(|| anyhow::anyhow!("set {}", phoenix_shots::TOKEN_ENV))?;
+    let token = phoenix_shots::read_token(&path).map_err(anyhow::Error::msg)?;
     let props = ClientProperties::linux_desktop();
-    let rest = RestClient::new(token.expose(), props.clone());
+    let rest = RestClient::new(&token, props.clone());
     let http = reqwest::Client::builder().user_agent(props.user_agent()).build()?;
     let raw_get = |path: String| {
         let http = http.clone();
-        let tok = token.expose().to_owned();
+        let tok = token.clone();
         async move {
             let t = Instant::now();
             let r = http.get(format!("{API}{path}")).header("Authorization", tok).send().await?;
@@ -126,7 +121,7 @@ async fn run(secs: u64, live: Option<Vec<Value>>) -> anyhow::Result<()> {
     let me = rest.get_me().await?;
     info!("get_me ok in {:?} (id {})", t0.elapsed(), me.id);
 
-    let mut cfg = GatewayConfig::new(token.expose());
+    let mut cfg = GatewayConfig::new(&token);
     cfg.properties = props.clone();
     if let Ok(c) = std::env::var("PROBE_CAPS") {
         cfg.capabilities = c.parse()?;

@@ -1,4 +1,6 @@
 #[cfg(target_os = "linux")]
+use phoenix_api::rest::agent_scope::{CHANNELS_ENV, channels};
+#[cfg(target_os = "linux")]
 use std::time::{Duration, Instant};
 
 #[cfg(target_os = "linux")]
@@ -6,32 +8,20 @@ use futures::StreamExt;
 #[cfg(target_os = "linux")]
 use phoenix_api::{Cache, ClientProperties, Gateway, GatewayConfig, GatewayEvent, RestClient, models as api, rest::CreateMessage};
 #[cfg(target_os = "linux")]
-use phoenix_app::{
-    discord_backend::store::{KeyringStore, TokenStore},
-    notifications::{self as n, Level, NotifyPrefs, Target, dbus},
-};
+use phoenix_app::notifications::{self as n, Level, NotifyPrefs, Target, dbus};
 
-#[cfg(target_os = "linux")]
-const TEST_CHANNEL: u64 = 1_574_797_385_463_496_724;
-#[cfg(target_os = "linux")]
-const TEST_GUILD: u64 = 1_369_382_919_948_210_248;
 #[cfg(target_os = "linux")]
 const STAND_IN: api::Snowflake = api::Snowflake(1);
 #[cfg(target_os = "linux")]
 const CUES: [&str; 9] = ["message1", "message3", "discodo", "user_join", "user_leave", "disconnect", "deafen", "mute", "call_ringing"];
 
 #[cfg(target_os = "linux")]
-async fn send_test(rest: &RestClient, me: api::Snowflake) -> anyhow::Result<()> {
-    let ch = rest.get_channel(api::Snowflake(TEST_CHANNEL)).await?;
-    let guild = rest.request_json(reqwest::Method::GET, &format!("/guilds/{TEST_GUILD}"), None).await?;
-    let (gname, cname) = (guild["name"].as_str().unwrap_or_default(), ch.name.clone().unwrap_or_default());
-    anyhow::ensure!(
-        ch.guild_id == Some(api::Snowflake(TEST_GUILD)) && gname == "Aperture Sciences" && cname.contains("phoenix"),
-        "refusing: channel/guild names do not match the test channel"
-    );
+async fn send_test(rest: &RestClient, me: api::Snowflake, channel: u64) -> anyhow::Result<()> {
+    let ch = rest.get_channel(api::Snowflake(channel)).await?;
+    anyhow::ensure!(ch.id == api::Snowflake(channel), "unexpected test channel");
     let text = format!("[Test Phoenix] envoyé depuis le client Rust (Phoenix) — notification de bureau, mention et sons <@{}>", me.0);
-    let m = rest.send_message(api::Snowflake(TEST_CHANNEL), CreateMessage::text(text)).await?;
-    println!("probe: sent test message {} in {gname} / {cname}", m.id);
+    let m = rest.send_message(api::Snowflake(channel), CreateMessage::text(text)).await?;
+    println!("probe: sent test message {} in {channel}", m.id);
     Ok(())
 }
 
@@ -68,12 +58,12 @@ fn private_bus() -> anyhow::Result<String> {
 fn main() -> anyhow::Result<()> {
     phoenix_shots::isolate_prefs();
     let bus = private_bus()?;
+    let channel = channels().ok_or_else(|| anyhow::anyhow!("set {CHANNELS_ENV}"))?.text;
     let secs: u64 = std::env::args().nth(1).and_then(|s| s.parse().ok()).unwrap_or(120);
-    println!("probe: private bus {bus}, listening {secs}s on channel {TEST_CHANNEL}");
-    let token = tokio::runtime::Builder::new_current_thread().enable_all().build()?.block_on(async {
-        tokio::task::spawn_blocking(|| KeyringStore.load()).await?.map_err(anyhow::Error::msg)?.ok_or_else(|| anyhow::anyhow!("no token in keyring"))
-    })?;
-    // SAFETY: the keyring runtime is gone and no other thread reads the environment yet.
+    println!("probe: private bus {bus}, listening {secs}s on channel {channel}");
+    let path = phoenix_shots::token_path().ok_or_else(|| anyhow::anyhow!("set {}", phoenix_shots::TOKEN_ENV))?;
+    let token = phoenix_shots::read_token(&path).map_err(anyhow::Error::msg)?;
+    // SAFETY: no other thread reads the environment yet.
     unsafe { std::env::set_var("DBUS_SESSION_BUS_ADDRESS", &bus) };
     let (tx, mut clicks) = futures::channel::mpsc::unbounded::<dbus::Click>();
     if !dbus::spawn(tx) {
@@ -81,7 +71,7 @@ fn main() -> anyhow::Result<()> {
     }
     let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build()?;
     rt.block_on(async move {
-        let mut cfg = GatewayConfig::new(token.expose());
+        let mut cfg = GatewayConfig::new(&token);
         cfg.properties = ClientProperties::linux_desktop();
         let (_gw, mut rx) = Gateway::spawn(cfg);
         let cache = Cache::default();
@@ -101,18 +91,18 @@ fn main() -> anyhow::Result<()> {
             ready.user_guild_settings.as_ref(),
             ready.guilds.iter().map(|g| (g.id.0, Level::from_default(g.properties.default_message_notifications))).collect(),
         );
-        let ch = cache.channel(api::Snowflake(TEST_CHANNEL)).ok_or_else(|| anyhow::anyhow!("test channel not visible"))?;
+        let ch = cache.channel(api::Snowflake(channel)).ok_or_else(|| anyhow::anyhow!("test channel not visible"))?;
         let g = ch.guild_id.map(|g| g.0);
         let parent = ch.parent_id.map(|p| p.0);
         println!(
             "probe: READY, #{} level {:?}, muted {}",
             ch.name.clone().unwrap_or_default(),
-            prefs.resolved_level(g, TEST_CHANNEL, parent),
-            prefs.is_guild_or_category_or_channel_muted(g, TEST_CHANNEL, parent)
+            prefs.resolved_level(g, channel, parent),
+            prefs.is_guild_or_category_or_channel_muted(g, channel, parent)
         );
         let ctx = phoenix_app::sounds::message_ctx();
         if std::env::var_os("PROBE_SEND").is_some() {
-            send_test(&RestClient::new(token.expose(), ClientProperties::linux_desktop()), me).await?;
+            send_test(&RestClient::new(&token, ClientProperties::linux_desktop()), me, channel).await?;
         }
         let deadline = Instant::now() + Duration::from_secs(secs);
         let mut shown = 0u32;
@@ -122,7 +112,7 @@ fn main() -> anyhow::Result<()> {
                     let Ok(Some(ev)) = ev else { continue };
                     cache.apply(&ev);
                     let GatewayEvent::MessageCreate(m) = &ev else { continue };
-                    if m.channel_id.0 != TEST_CHANNEL {
+                    if m.channel_id.0 != channel {
                         continue;
                     }
                     let real = n::show_message(&prefs, &n::facts(&cache, me, m), &ctx);
@@ -147,9 +137,9 @@ fn main() -> anyhow::Result<()> {
                 }
                 Some(c) = clicks.next() => {
                     println!("probe: click -> target {:?}, activation token {:?}", c.target, c.token);
-                    if c.target == Target::Channel(TEST_CHANNEL) {
+                    if c.target == Target::Channel(channel) {
                         println!("probe: PASS ({shown} shown, click routed to the channel)");
-                        n::clear(TEST_CHANNEL);
+                        n::clear(channel);
                         tokio::time::sleep(Duration::from_millis(500)).await;
                         return Ok(());
                     }

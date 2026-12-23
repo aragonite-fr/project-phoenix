@@ -1,25 +1,23 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use phoenix_api::rest::agent_scope::{CHANNELS_ENV, channels};
 use phoenix_api::{ClientProperties, RestClient};
-use phoenix_app::discord_backend::store::{KeyringStore, TokenStore};
 use phoenix_app::media::audio_file;
-
-const SANDBOX: u64 = 1576039645127385188;
-const TEST_MESSAGE: u64 = 1575263335010799749;
 
 fn main() -> anyhow::Result<()> {
 
     phoenix_shots::isolate_prefs();
     let rt = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
     let (url, name) = rt.block_on(async {
-        let token = tokio::task::spawn_blocking(|| KeyringStore.load())
-            .await?
-            .map_err(anyhow::Error::msg)?
-            .ok_or_else(|| anyhow::anyhow!("no token in keyring"))?;
-        let rest = RestClient::new(token.expose(), ClientProperties::linux_desktop());
-        let list = rest.request_json(reqwest::Method::GET, &format!("/channels/{SANDBOX}/messages?around={TEST_MESSAGE}&limit=1"), None).await?;
-        let msg = list.as_array().and_then(|a| a.iter().find(|m| m["id"].as_str() == Some(&TEST_MESSAGE.to_string()))).cloned().ok_or_else(|| anyhow::anyhow!("test message not found"))?;
+        let channel = channels().ok_or_else(|| anyhow::anyhow!("set {CHANNELS_ENV}"))?.text;
+        let message = std::env::var("PHX_TEST_MESSAGE").ok().and_then(|v| v.parse::<u64>().ok()).filter(|id| *id != 0)
+            .ok_or_else(|| anyhow::anyhow!("set PHX_TEST_MESSAGE to a message ID"))?;
+        let path = phoenix_shots::token_path().ok_or_else(|| anyhow::anyhow!("set {}", phoenix_shots::TOKEN_ENV))?;
+        let token = phoenix_shots::read_token(&path).map_err(anyhow::Error::msg)?;
+        let rest = RestClient::new(&token, ClientProperties::linux_desktop());
+        let list = rest.request_json(reqwest::Method::GET, &format!("/channels/{channel}/messages?around={message}&limit=1"), None).await?;
+        let msg = list.as_array().and_then(|a| a.iter().find(|m| m["id"].as_str() == Some(&message.to_string()))).cloned().ok_or_else(|| anyhow::anyhow!("test message not found"))?;
         let att = msg["attachments"].as_array().and_then(|a| a.iter().find(|x| x["content_type"].as_str().is_some_and(|t| t.starts_with("audio/")) || x["filename"].as_str().is_some_and(|n| n.ends_with(".wav")))).cloned().ok_or_else(|| anyhow::anyhow!("no attachment"))?;
         anyhow::Ok((att["url"].as_str().unwrap_or_default().to_string(), att["filename"].as_str().unwrap_or_default().to_string()))
     })?;

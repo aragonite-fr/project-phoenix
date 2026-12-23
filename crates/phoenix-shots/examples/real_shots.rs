@@ -1,3 +1,6 @@
+#[path = "common/test_account.rs"]
+mod test_account;
+
 #[path = "common/input_script.rs"]
 mod input_script;
 #[path = "common/switch_bench.rs"]
@@ -37,6 +40,7 @@ fn live_heap() -> i64 {
     LIVE.load(std::sync::atomic::Ordering::Relaxed)
 }
 
+use phoenix_api::rest::agent_scope::{CHANNELS_ENV, channels, is_sandbox};
 use phoenix_app::ui::chat::state::{ChatActionsHost, ChatStateHost};
 use std::{cell::RefCell, rc::Rc, sync::Arc, time::Duration};
 
@@ -48,39 +52,18 @@ use phoenix_app::{
     app::PhoenixApp,
     assets::Assets,
     backend::{AppEvent, Backend, BackendError, BoxFuture, Credentials, EventSink, ReadyData, Upload, VoiceUpload},
-    discord_backend::{
-        DiscordBackend,
-        store::{KeyringStore, Secret, TokenStore},
-    },
+    discord_backend::DiscordBackend,
     model::{Id, Message, Presence, Reaction},
     ui::settings::AppTheme,
 };
-
-struct LoadOnlyStore;
-
-impl TokenStore for LoadOnlyStore {
-    fn load(&self) -> Result<Option<Secret>, String> {
-        KeyringStore.load()
-    }
-    fn save(&self, _: &Secret) -> Result<(), String> {
-        Ok(())
-    }
-    fn clear(&self) -> Result<(), String> {
-        Ok(())
-    }
-}
 
 fn denied<T: Send + 'static>() -> BoxFuture<T> {
     Box::pin(async { Err(BackendError("read-only capture".into())) })
 }
 
-const SEND_TEST_CHANNEL: u64 = 1403447573389381652;
-const SANDBOX_CHANNEL: u64 = 1576039645127385188;
-
 fn send_allowed(ch: u64) -> bool {
-    ch == SEND_TEST_CHANNEL || ch == SANDBOX_CHANNEL
+    channels().is_some_and(|c| ch == c.general || ch == c.text)
 }
-const VOICE_TEST_CHANNEL: u64 = 1574900893613039696;
 
 fn synthetic_input() -> &'static str {
     if std::env::var("PHX_VOICE_SOURCE").as_deref() == Ok("voice") {
@@ -91,7 +74,14 @@ fn synthetic_input() -> &'static str {
 }
 
 fn voice_test_allowed(channel: Option<Id>) -> bool {
-    std::env::var_os("PHX_VOICE").is_some() && channel.is_none_or(|c| c.0 == VOICE_TEST_CHANNEL)
+    std::env::var_os("PHX_VOICE").is_some() && channels().is_some_and(|test| channel.is_none_or(|c| c.0 == test.voice))
+}
+
+fn test_stream_key(key: &str, voice: u64) -> bool {
+    let mut parts = key.split(':');
+    parts.next() == Some("guild") && parts.next().is_some_and(|g| g.parse::<u64>().is_ok())
+        && parts.next().and_then(|c| c.parse::<u64>().ok()) == Some(voice)
+        && parts.next().is_some_and(|u| u.parse::<u64>().is_ok()) && parts.next().is_none()
 }
 
 const SEND_PREFIX: &str = "[Test Phoenix] envoyé depuis le client Rust (Phoenix) — ";
@@ -105,7 +95,7 @@ fn sandbox_writes() -> bool {
 }
 
 fn in_sandbox(ch: Id) -> bool {
-    ch.0 == SANDBOX_CHANNEL || TEST_THREADS.lock().is_ok_and(|t| t.contains(&ch.0))
+    channels().is_some_and(|test| ch.0 == test.text || TEST_THREADS.lock().is_ok_and(|t| t.contains(&ch.0)))
 }
 
 fn sandbox_interaction(req: &phoenix_app::commands::ParityRequest) -> bool {
@@ -128,12 +118,12 @@ fn sandbox_action(req: &phoenix_app::actions::ActionRequest) -> bool {
         return false;
     }
     match req {
-        A::CreateThread { channel, name, .. } | A::CreateStandaloneThread { channel, name, .. } => channel.0 == SANDBOX_CHANNEL && name.starts_with(TEST_MARK),
+        A::CreateThread { channel, name, .. } | A::CreateStandaloneThread { channel, name, .. } => is_sandbox(channel.0) && name.starts_with(TEST_MARK),
         A::Forward { from, msg, to, comment, .. } => {
-            sandbox_write(*from, *msg) && !to.is_empty() && to.iter().all(|c| c.0 == SANDBOX_CHANNEL) && (comment.trim().is_empty() || comment.starts_with(TEST_MARK))
+            sandbox_write(*from, *msg) && !to.is_empty() && to.iter().all(|c| is_sandbox(c.0)) && (comment.trim().is_empty() || comment.starts_with(TEST_MARK))
         }
         A::Admin(AdminCall::ScheduleMessage { channel, message, .. }) => {
-            channel.0 == SANDBOX_CHANNEL && message["content"].as_str().is_some_and(|c| c.starts_with(TEST_MARK))
+            is_sandbox(channel.0) && message["content"].as_str().is_some_and(|c| c.starts_with(TEST_MARK))
         }
         _ => false,
     }
@@ -157,7 +147,7 @@ fn keep_writable(fut: BoxFuture<Message>) -> BoxFuture<Message> {
 }
 
 fn writable_target(app: &PhoenixApp) -> Option<(Id, Id)> {
-    let ch = app.sel.channel.filter(|c| c.0 == SANDBOX_CHANNEL)?;
+    let ch = app.sel.channel.filter(|c| is_sandbox(c.0))?;
     let msgs = &app.messages.get(&ch)?.msgs;
     let wanted = std::env::var("PHX_TARGET").ok().and_then(|v| parse_id(&v));
     let m = msgs.iter().rev().find(|m| m.author == app.me.id && m.content.starts_with(TEST_MARK) && wanted.is_none_or(|w| w == m.id))?;
@@ -317,10 +307,10 @@ impl Backend for ReadOnly {
     }
     fn voice_control(&self, control: phoenix_app::voice::VoiceControl) -> BoxFuture<()> {
         use phoenix_app::voice::VoiceControl as V;
-        let test_key = |k: &str| k.starts_with(&format!("guild:1369382919948210248:{VOICE_TEST_CHANNEL}:"));
+        let Some(test) = channels() else { return denied() };
         if std::env::var_os("PHX_STREAM_WATCH").is_some()
             && let V::WatchStream(k) | V::StopWatching(k) = &control
-            && test_key(k)
+            && test_stream_key(k, test.voice)
         {
             return self.0.voice_control(control);
         }
@@ -333,13 +323,13 @@ impl Backend for ReadOnly {
             V::SetPttKey(_) => return Box::pin(async { Ok(()) }),
             V::SetCameraDevice(_) => V::SetCameraDevice(Some(phoenix_voice::media::camera::TEST_PATTERN.into())),
             V::StartStream { resolution, fps, sound, .. } => V::StartStream { source: phoenix_app::voice::StreamSource::TestPattern, resolution, fps, sound },
-            V::WatchStream(k) | V::WatchAfterJoin(k) if !k.contains(&format!(":{VOICE_TEST_CHANNEL}:")) => return Box::pin(async { Ok(()) }),
+            V::WatchStream(k) | V::WatchAfterJoin(k) if !test_stream_key(&k, test.voice) => return Box::pin(async { Ok(()) }),
             c => c,
         };
         self.0.voice_control(control)
     }
     fn send_soundboard_sound(&self, channel: Id, sound: phoenix_app::model::SoundboardSound) -> BoxFuture<()> {
-        if std::env::var_os("PHX_VOICE").is_none() || channel.0 != VOICE_TEST_CHANNEL {
+        if !voice_test_allowed(Some(channel)) {
             return denied();
         }
         self.0.send_soundboard_sound(channel, sound)
@@ -348,7 +338,7 @@ impl Backend for ReadOnly {
         self.0.premium_tier2()
     }
     fn upload_stream_preview(&self, key: String, thumbnail: String) -> BoxFuture<()> {
-        if std::env::var_os("PHX_VOICE").is_none() || !key.starts_with(&format!("guild:1369382919948210248:{VOICE_TEST_CHANNEL}:")) {
+        if std::env::var_os("PHX_VOICE").is_none() || !channels().is_some_and(|test| test_stream_key(&key, test.voice)) {
             return denied();
         }
         eprintln!("voice-trace: uploading stream preview for {key} ({} bytes)", thumbnail.len());
@@ -907,6 +897,7 @@ fn main() -> anyhow::Result<()> {
         }
         return Ok(());
     }
+    anyhow::ensure!(channels().is_some(), "set {CHANNELS_ENV}");
     let writes = ["PHX_WRITE", "PHX_SEND", "PHX_VOICE"].iter().any(|k| std::env::var_os(k).is_some());
     anyhow::ensure!(!writes || phoenix_api::rest::guard::agent_session(), "PHX_WRITE, PHX_SEND and PHX_VOICE need PHX_AGENT=1 so the REST client keeps writes inside the test channels");
     let out = std::env::args().nth(1).unwrap_or_else(|| "real.png".into());
@@ -1011,7 +1002,7 @@ fn main() -> anyhow::Result<()> {
     .iter()
     .filter_map(|p| std::fs::read(p).ok().map(Into::into))
     .collect();
-    let backend = DiscordBackend::with_store(Arc::new(LoadOnlyStore));
+    let backend = DiscordBackend::with_store(Arc::new(test_account::LoadOnlyStore));
     let http = backend.http_client();
     cx.update(|cx| {
         let _ = cx.text_system().add_fonts(fonts);
@@ -1123,7 +1114,7 @@ fn main() -> anyhow::Result<()> {
         }
     }
     eprintln!("[{:.1}s] ready", t0.elapsed().as_secs_f32());
-    anyhow::ensure!(ready, "no READY after 30s (token missing from keyring?)");
+    anyhow::ensure!(ready, "no READY after 30s (token file unavailable?)");
     if std::env::var_os("PHX_LIST").is_some() {
         cx.update(|cx| {
             let app = v.read(cx);
@@ -2782,8 +2773,9 @@ fn main() -> anyhow::Result<()> {
         }
     }
     let voice_test = std::env::var_os("PHX_VOICE").is_some();
-    if voice_test {
+    if let Some(test) = channels().filter(|_| voice_test) {
         use phoenix_app::voice::VoiceControl as V;
+        let voice_channel = test.voice;
         let deaf = std::env::var("PHX_VOICE_DEAF").as_deref() == Ok("1");
         cx.update_window(win.into(), |_, _, cx| {
             v.update(cx, |app, cx| {
@@ -2802,7 +2794,7 @@ fn main() -> anyhow::Result<()> {
                 drop(app.backend.voice_control(V::SetDeaf(deaf)));
                 app.vc.mic_muted = !talk;
                 app.vc.deafened = deaf;
-                app.select_channel(Id(VOICE_TEST_CHANNEL), cx);
+                app.select_channel(Id(voice_channel), cx);
             })
         })?;
         let mut connected = false;
@@ -2854,7 +2846,7 @@ fn main() -> anyhow::Result<()> {
                             drop(app.backend.voice_control(V::SetDeaf(app.vc.deafened)));
                         }
                         "leave" => app.join_voice(None, cx),
-                        "join" => app.join_voice(Some(Id(VOICE_TEST_CHANNEL)), cx),
+                        "join" => app.join_voice(Some(Id(voice_channel)), cx),
                         _ => {}
                     })
                 })?;
@@ -2863,7 +2855,7 @@ fn main() -> anyhow::Result<()> {
             cx.update(|cx| {
                 let a = v.read(cx);
                 let me = a.me.id;
-                let others: Vec<Id> = a.channels.get(&Id(VOICE_TEST_CHANNEL)).map(|c| c.voice_users.iter().copied().filter(|u| *u != me).collect()).unwrap_or_default();
+                let others: Vec<Id> = a.channels.get(&Id(voice_channel)).map(|c| c.voice_users.iter().copied().filter(|u| *u != me).collect()).unwrap_or_default();
                 let speaking = others.iter().filter(|u| a.voice.is_speaking(**u)).count();
                 println!(
                     "voice hold t={t} status={:?} others={} speaking={speaking} received={} lost={} sent={} server_rr_seq={:?} out_loss={:?} muted={} deafened={}",

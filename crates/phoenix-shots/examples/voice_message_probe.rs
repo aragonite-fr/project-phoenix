@@ -1,18 +1,15 @@
 use std::sync::Arc;
 
+use phoenix_api::rest::agent_scope::{CHANNELS_ENV, channels};
 use phoenix_api::{
     ClientProperties, RestClient,
     models::Snowflake,
     rest::{CreateMessage, FileUpload, uploads},
 };
-use phoenix_app::discord_backend::store::{KeyringStore, TokenStore};
 use phoenix_voice::audio::{
     AudioControl,
     voice_message::{self as vm, Recorder, Source},
 };
-
-const TEST_GUILD: u64 = 1369382919948210248;
-const SANDBOX: (u64, &str) = (1576039645127385188, "phoenix");
 
 fn main() -> anyhow::Result<()> {
 
@@ -35,21 +32,12 @@ fn main() -> anyhow::Result<()> {
     }
     let rt = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
     rt.block_on(async move {
-        let token = tokio::task::spawn_blocking(|| KeyringStore.load())
-            .await?
-            .map_err(anyhow::Error::msg)?
-            .ok_or_else(|| anyhow::anyhow!("no token in keyring"))?;
-        let rest = RestClient::new(token.expose(), ClientProperties::linux_desktop());
-        let (channel, expect) = SANDBOX;
+        let channel = channels().ok_or_else(|| anyhow::anyhow!("set {CHANNELS_ENV}"))?.text;
+        let path = phoenix_shots::token_path().ok_or_else(|| anyhow::anyhow!("set {}", phoenix_shots::TOKEN_ENV))?;
+        let token = phoenix_shots::read_token(&path).map_err(anyhow::Error::msg)?;
+        let rest = RestClient::new(&token, ClientProperties::linux_desktop());
         let ch = rest.get_channel(Snowflake(channel)).await?;
-        let guild = rest.request_json(reqwest::Method::GET, &format!("/guilds/{TEST_GUILD}"), None).await?;
-        let gname = guild["name"].as_str().unwrap_or_default();
-        let cname = ch.name.clone().unwrap_or_default();
-        anyhow::ensure!(
-            ch.id == Snowflake(channel) && ch.guild_id == Some(Snowflake(TEST_GUILD)) && gname == "Aperture Sciences" && cname.contains(expect),
-            "refusing: channel/guild names do not match the sandbox channel"
-        );
-        println!("guard ok: {gname} / {cname}");
+        anyhow::ensure!(ch.id == Snowflake(channel), "unexpected test channel");
         let intro = rest
             .send_message(
                 Snowflake(channel),
