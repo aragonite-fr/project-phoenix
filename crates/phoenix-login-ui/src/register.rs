@@ -6,7 +6,7 @@ use std::{
 use chrono::Datelike as _;
 use gpui::{
     AnyElement, AppContext as _, Context, Entity, Focusable, FontWeight, HighlightStyle, InteractiveText, IntoElement, ParentElement, SharedString,
-    StyledText, Styled, Subscription, Window, div, prelude::*,
+    StyledText, Styled, Subscription, Window, div, prelude::*, px,
 };
 use gpui_component::input::{InputEvent, InputState};
 use phoenix_backend::{
@@ -21,7 +21,7 @@ use phoenix_ui_kit::{
 
 use crate::{
     host::{LoginAction, LoginHost},
-    login::{card, error_line, field, label, text_link},
+    login::{Access, Kind, card, error_line, field, label, new_password_access, reveal_label, text_link},
     state::TOS_LINK,
 };
 
@@ -457,8 +457,10 @@ fn dob_select<H: LoginHost>(f: &RegisterForm, part: DobPart, cx: &mut Context<H>
     };
     let open = f.open == Some(part);
     let shown: SharedString = value.map_or_else(|| phoenix_i18n::t(part.key(), &[]), |v| option_label(part, v));
-    let field = div()
-        .id(SharedString::from(format!("register-dob-{}", part.slug())))
+    let spoken: SharedString = format!("{}: {}", phoenix_i18n::t(part.key(), &[]), value.map_or_else(SharedString::default, |v| option_label(part, v))).into();
+    let field = phoenix_ui_kit::a11y::named(div().id(SharedString::from(format!("register-dob-{}", part.slug()))), gpui::Role::ComboBox, || spoken);
+    let field = if phoenix_ui_kit::a11y::on() { field.aria_expanded(open) } else { field };
+    let field = field
         .tag(|| format!("register-dob-{}", part.slug()))
         .h(z(40.))
         .pl(z(12.))
@@ -495,8 +497,9 @@ fn dob_select<H: LoginHost>(f: &RegisterForm, part: DobPart, cx: &mut Context<H>
     let list = open.then(|| {
         let rows = options(part).into_iter().map(|v| {
             let selected = value == Some(v);
-            div()
-                .id(SharedString::from(format!("register-dob-{}-{v}", part.slug())))
+            let option = phoenix_ui_kit::a11y::named(div().id(SharedString::from(format!("register-dob-{}-{v}", part.slug()))), gpui::Role::ListBoxOption, || option_label(part, v));
+            let option = if phoenix_ui_kit::a11y::on() { option.aria_selected(selected) } else { option };
+            option
                 .tag(|| format!("register-dob-{}-{v}", part.slug()))
                 .h(z(OPTION_H))
                 .flex_none()
@@ -535,8 +538,7 @@ fn dob_select<H: LoginHost>(f: &RegisterForm, part: DobPart, cx: &mut Context<H>
             .p(z(4.))
             .tag(|| format!("register-dob-{}-popout", part.slug()))
             .child(
-                div()
-                    .id(SharedString::from(format!("register-dob-{}-list", part.slug())))
+                phoenix_ui_kit::a11y::named(div().id(SharedString::from(format!("register-dob-{}-list", part.slug()))), gpui::Role::ListBox, || phoenix_i18n::t(part.key(), &[]))
                     .pr(z(LIST_GUTTER))
                     .max_h(z(OPTION_H * VISIBLE_OPTIONS as f32))
                     .overflow_y_scroll()
@@ -569,8 +571,26 @@ fn dob_field<H: LoginHost>(f: &RegisterForm, cx: &mut Context<H>) -> AnyElement 
         .flex_col()
         .child(label(phoenix_i18n::t!("register.birthday")))
         .child(div().mb(z(4.)).w_full().flex().justify_between().children(inputs))
-        .children(error_line(error.as_deref()))
+        .children(error_line("register-dob-error", error.as_deref()))
         .into_any_element()
+}
+
+fn spoken_link(id: &'static str, label: SharedString, url: &'static str) -> AnyElement {
+    phoenix_ui_kit::a11y::named(div().id(id), gpui::Role::Link, || label)
+        .absolute()
+        .size(px(0.))
+        .on_a11y_action(gpui::AccessibleAction::Click, move |_, _, cx| cx.open_url(url))
+        .into_any_element()
+}
+
+fn legal_links(terms: &'static str, privacy: &'static str) -> Vec<AnyElement> {
+    if !phoenix_ui_kit::a11y::on() {
+        return Vec::new();
+    }
+    vec![
+        spoken_link(terms, phoenix_i18n::t!("register.terms"), TOS_LINK),
+        spoken_link(privacy, phoenix_i18n::t!("register.privacy"), PRIVACY_LINK),
+    ]
 }
 
 fn linked(id: &'static str, parts: [SharedString; 5]) -> AnyElement {
@@ -590,24 +610,24 @@ fn linked(id: &'static str, parts: [SharedString; 5]) -> AnyElement {
 fn consent_block<H: LoginHost>(f: &RegisterForm, cx: &mut Context<H>) -> AnyElement {
     let required = f.meta.is_some_and(|m| m.consent_required);
     if required {
-        let text = linked(
-            "register-consent-text",
-            [
-                phoenix_i18n::t!("register.consent_a"),
-                phoenix_i18n::t!("register.terms"),
-                phoenix_i18n::t!("register.consent_b"),
-                phoenix_i18n::t!("register.privacy"),
-                phoenix_i18n::t!("register.consent_c"),
-            ],
-        );
+        let parts = [
+            phoenix_i18n::t!("register.consent_a"),
+            phoenix_i18n::t!("register.terms"),
+            phoenix_i18n::t!("register.consent_b"),
+            phoenix_i18n::t!("register.privacy"),
+            phoenix_i18n::t!("register.consent_c"),
+        ];
+        let spoken: SharedString = parts.iter().map(|p| p.as_ref()).collect::<String>().into();
+        let text = linked("register-consent-text", parts);
         div()
             .mt(z(8.))
             .mb(z(8.))
             .child(
-                checkbox_option_el("register-consent", div().text_color(c(tok(idx::TEXT_SUBTLE))).child(text).into_any_element(), f.consent)
+                phoenix_ui_kit::a11y::check(checkbox_option_el("register-consent", div().text_color(c(tok(idx::TEXT_SUBTLE))).child(text).into_any_element(), f.consent), gpui::Role::CheckBox, spoken, f.consent)
                     .tag(|| "register-consent".into())
                     .on_click(cx.listener(|a, _, w, cx| a.login_action(LoginAction::Register(RegisterAction::ToggleConsent), w, cx))),
             )
+            .children(legal_links("register-consent-terms", "register-consent-privacy"))
             .into_any_element()
     } else {
         let text = linked(
@@ -620,7 +640,7 @@ fn consent_block<H: LoginHost>(f: &RegisterForm, cx: &mut Context<H>) -> AnyElem
                 phoenix_i18n::t!("register.subtext_c"),
             ],
         );
-        div().mt(z(8.)).text_size(z(14.)).line_height(z(18.)).text_color(c(tok(idx::TEXT_SUBTLE))).child(text).into_any_element()
+        div().mt(z(8.)).text_size(z(14.)).line_height(z(18.)).text_color(c(tok(idx::TEXT_SUBTLE))).child(text).children(legal_links("register-subtext-terms", "register-subtext-privacy")).into_any_element()
     }
 }
 
@@ -631,7 +651,7 @@ fn promo_block<H: LoginHost>(f: &RegisterForm, cx: &mut Context<H>) -> Option<An
         div()
             .mt(z(8.))
             .child(
-                checkbox_option_el("register-promo", text.into_any_element(), f.promo)
+                phoenix_ui_kit::a11y::check(checkbox_option_el("register-promo", text.into_any_element(), f.promo), gpui::Role::CheckBox, phoenix_i18n::t!("register.promo"), f.promo)
                     .tag(|| "register-promo".into())
                     .on_click(cx.listener(|a, _, w, cx| a.login_action(LoginAction::Register(RegisterAction::TogglePromo), w, cx))),
             )
@@ -639,13 +659,13 @@ fn promo_block<H: LoginHost>(f: &RegisterForm, cx: &mut Context<H>) -> Option<An
     )
 }
 
-fn text_field(id: &'static str, state: &Entity<InputState>, error: Option<&str>, trailing: Option<AnyElement>, window: &Window, cx: &gpui::App) -> AnyElement {
-    div().flex().flex_col().child(field(state, 40., 12., error.is_some(), trailing, window, cx).tag(|| id.into())).children(error_line(error)).into_any_element()
+fn text_field(access: Access, error_id: &'static str, state: &Entity<InputState>, error: Option<&str>, trailing: Option<AnyElement>, window: &Window, cx: &gpui::App) -> AnyElement {
+    let id = access.id;
+    div().flex().flex_col().child(field(state, (40., 12.), error.is_some(), trailing, &access, window, cx).tag(|| id.into())).children(error_line(error_id, error)).into_any_element()
 }
 
 fn reveal<H: LoginHost>(revealed: bool, cx: &mut Context<H>) -> AnyElement {
-    div()
-        .id("register-reveal")
+    phoenix_ui_kit::a11y::named(div().id("register-reveal"), gpui::Role::Button, || reveal_label(revealed))
         .tag(|| "register-reveal".into())
         .size(z(32.))
         .flex_none()
@@ -683,7 +703,7 @@ pub fn underage_page<H: LoginHost>(min_age: Option<u32>, cx: &mut Context<H>) ->
         .flex()
         .flex_col()
         .child(
-            div()
+            phoenix_ui_kit::a11y::named(div().id("register-underage-title"), gpui::Role::Heading, || phoenix_i18n::t!("register.underage_title"))
                 .mb(z(8.))
                 .text_size(z(24.))
                 .line_height(z(32.))
@@ -717,28 +737,35 @@ pub fn render<H: LoginHost>(f: &RegisterForm, window: &mut Window, cx: &mut Cont
     let username = f.username.read(cx).value().to_string();
     let local = (!username.is_empty()).then(|| username_error(&username)).flatten();
     let user_hint = (user_focused || local.is_some()).then(|| match &local {
-        Some(e) => hint(e.clone(), idx::TEXT_FEEDBACK_CRITICAL),
-        None => hint(phoenix_i18n::t!("register.username_hint"), idx::TEXT_DEFAULT),
+        Some(e) => {
+            let spoken = e.clone();
+            phoenix_ui_kit::a11y::named(hint(e.clone(), idx::TEXT_FEEDBACK_CRITICAL).mt(z(0.)).id("register-username-rule"), gpui::Role::Alert, || spoken).into_any_element()
+        }
+        None => hint(phoenix_i18n::t!("register.username_hint"), idx::TEXT_DEFAULT).mt(z(0.)).into_any_element(),
     });
     let enabled = can_submit(f.meta.is_some(), f.consent, f.rate_limited());
-    let submit = button("register-submit", if f.busy { SharedString::from("…") } else { phoenix_i18n::t!("register.submit") }, BtnKind::Primary)
+    let submit = button("register-submit", if f.busy { SharedString::from("…") } else { phoenix_i18n::t!("register.submit") }, BtnKind::Primary);
+    let submit = phoenix_ui_kit::a11y::named(submit, gpui::Role::Button, || phoenix_i18n::t!("register.submit"));
+    let submit = submit
         .w_full()
         .when(!enabled, |b| b.opacity(0.5).cursor_not_allowed())
         .when(!enabled && f.meta.is_some() && !f.consent && !f.rate_limited(), |b| b.tooltip(phoenix_ui_kit::tooltip::tip(phoenix_i18n::t!("register.consent_needed"))))
         .when(enabled, |b| b.on_click(cx.listener(|a, _, w, cx| a.login_action(LoginAction::Register(RegisterAction::Submit), w, cx))));
-    let message = f.message.clone().map(|m| div().mt(z(20.)).text_size(z(14.)).line_height(z(18.)).text_color(c(tok(idx::TEXT_FEEDBACK_CRITICAL))).child(m));
+    phoenix_ui_kit::a11y::announce_changed("register-message", f.message.as_deref());
+    let message = f.message.clone().map(|m| phoenix_ui_kit::a11y::named(div().id("register-message"), gpui::Role::Alert, || SharedString::from(m.to_string())).mt(z(20.)).text_size(z(14.)).line_height(z(18.)).text_color(c(tok(idx::TEXT_FEEDBACK_CRITICAL))).child(m.clone()));
+    phoenix_ui_kit::a11y::announce_changed("register-username-rule", local.as_deref());
     let body = div()
         .mt(z(20.))
         .flex()
         .flex_col()
-        .child(div().mb(z(20.)).flex().flex_col().child(label(phoenix_i18n::t!("register.email"))).child(text_field("register-email", &f.email, email_err.as_deref(), None, window, cx)))
+        .child(div().mb(z(20.)).flex().flex_col().child(label(phoenix_i18n::t!("register.email"))).child(text_field(Access::new("register-email", phoenix_i18n::t!("register.email"), Kind::Email), "register-email-error", &f.email, email_err.as_deref(), None, window, cx)))
         .child(
             div()
                 .mb(z(if name_focused { 8. } else { 20. }))
                 .flex()
                 .flex_col()
                 .child(plain_label(phoenix_i18n::t!("register.display_name")))
-                .child(text_field("register-display-name", &f.global_name, name_err.as_deref(), None, window, cx)),
+                .child(text_field(Access::new("register-display-name", phoenix_i18n::t!("register.display_name"), Kind::Text), "register-display-name-error", &f.global_name, name_err.as_deref(), None, window, cx)),
         )
         .when(name_focused, |d| d.child(div().mb(z(20.)).child(hint(phoenix_i18n::t!("register.display_name_hint"), idx::TEXT_DEFAULT).mt(z(0.)))))
         .child(
@@ -747,10 +774,10 @@ pub fn render<H: LoginHost>(f: &RegisterForm, window: &mut Window, cx: &mut Cont
                 .flex()
                 .flex_col()
                 .child(label(phoenix_i18n::t!("register.username")))
-                .child(text_field("register-username", &f.username, user_err.as_deref(), None, window, cx)),
+                .child(text_field(Access::new("register-username", phoenix_i18n::t!("register.username"), Kind::Text), "register-username-error", &f.username, user_err.as_deref(), None, window, cx)),
         )
-        .children(user_hint.map(|h| div().mb(z(20.)).child(h.mt(z(0.)))))
-        .child(div().flex().flex_col().child(label(phoenix_i18n::t!("register.password"))).child(text_field("register-password", &f.password, pass_err.as_deref(), Some(reveal(f.reveal, cx)), window, cx)))
+        .children(user_hint.map(|h| div().mb(z(20.)).child(h)))
+        .child(div().flex().flex_col().child(label(phoenix_i18n::t!("register.password"))).child(text_field(new_password_access(), "register-password-error", &f.password, pass_err.as_deref(), Some(reveal(f.reveal, cx)), window, cx)))
         .child(dob_field(f, cx))
         .children(promo_block(f, cx))
         .child(consent_block(f, cx))
@@ -770,7 +797,7 @@ pub fn render<H: LoginHost>(f: &RegisterForm, window: &mut Window, cx: &mut Cont
         .flex()
         .flex_col()
         .child(
-            div()
+            phoenix_ui_kit::a11y::named(div().id("register-heading"), gpui::Role::Heading, || phoenix_i18n::t!("register.title"))
                 .text_size(z(24.))
                 .line_height(z(32.))
                 .font_weight(FontWeight::SEMIBOLD)

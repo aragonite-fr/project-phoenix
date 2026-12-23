@@ -10,6 +10,7 @@ use phoenix_model::ChannelKind;
 thread_local! {
     static ACTIVE: Cell<bool> = const { Cell::new(false) };
     static ANNOUNCE: RefCell<Announcements> = RefCell::default();
+    static SPOKEN: RefCell<std::collections::HashMap<&'static str, String>> = RefCell::default();
 }
 
 pub fn sync(window: &Window) {
@@ -142,6 +143,25 @@ pub fn announce(text: impl Into<SharedString>, assertive: bool) {
             a.polite = entry;
         }
     });
+}
+
+pub fn announce_changed(key: &'static str, text: Option<&str>) {
+    if !on() {
+        return;
+    }
+    let changed = SPOKEN.with(|s| {
+        let mut s = s.borrow_mut();
+        match text {
+            Some(t) => s.insert(key, t.to_owned()).as_deref() != Some(t),
+            None => {
+                s.remove(key);
+                false
+            }
+        }
+    });
+    if changed && let Some(t) = text {
+        announce(t.to_owned(), true);
+    }
 }
 
 pub fn announced() -> (Option<SharedString>, Option<SharedString>) {

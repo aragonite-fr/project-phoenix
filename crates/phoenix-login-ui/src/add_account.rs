@@ -35,16 +35,16 @@ fn form<H: LoginHost>(app: &H, window: &Window, cx: &mut Context<H>) -> gpui::Di
                 .flex()
                 .flex_col()
                 .child(login::label(phoenix_i18n::t!("login.email")))
-                .child(login::field(&app.login().email, 44., 10., err_login.is_some(), None, window, cx))
-                .children(login::error_line(err_login)),
+                .child(login::field(&app.login().email, (44., 10.), err_login.is_some(), None, &login::email_access(), window, cx))
+                .children(login::error_line("addacct-email-error", err_login)),
         )
         .child(
             div()
                 .flex()
                 .flex_col()
                 .child(login::label(phoenix_i18n::t!("login.password")))
-                .child(login::field(&app.login().password, 40., 12., err_password.is_some(), Some(reveal), window, cx))
-                .children(login::error_line(err_password))
+                .child(login::field(&app.login().password, (40., 12.), err_password.is_some(), Some(reveal), &login::password_access(), window, cx))
+                .children(login::error_line("addacct-password-error", err_password))
                 .child(div().mt(z(4.)).flex().child(login::text_link("addacct-forgot", phoenix_i18n::t!("login.forgot")))),
         )
 }

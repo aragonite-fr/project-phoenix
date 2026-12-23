@@ -1,7 +1,6 @@
 use gpui::{
     AnyElement, Context, Focusable, FontWeight, IntoElement, ParentElement, SharedString, Styled, Window, div, prelude::*,
 };
-use gpui_component::input::Input;
 
 use phoenix_backend::types::auth::MfaSlide;
 use phoenix_theme::{c, generated::idx, tok, z};
@@ -30,7 +29,10 @@ fn header(subtitle: Option<SharedString>) -> impl IntoElement {
         .flex_col()
         .items_start()
         .gap(z(8.))
-        .child(text(phoenix_i18n::t!("login_mfa.title"), 24., 30., FontWeight::SEMIBOLD, idx::TEXT_STRONG))
+        .child(
+            phoenix_ui_kit::a11y::named(div().id("mfa-title"), gpui::Role::Heading, || phoenix_i18n::t!("login_mfa.title"))
+                .child(text(phoenix_i18n::t!("login_mfa.title"), 24., 30., FontWeight::SEMIBOLD, idx::TEXT_STRONG)),
+        )
         .children(subtitle.map(|s| text(s, 20., 24., FontWeight::SEMIBOLD, idx::TEXT_STRONG)))
 }
 
@@ -54,8 +56,12 @@ fn close<H: LoginHost>(cx: &mut Cx<H>) -> impl IntoElement {
     )
 }
 
-fn error(flow: &MfaFlow) -> Option<gpui::Div> {
-    flow.error.clone().map(|e| text(e, 14., 18., FontWeight::NORMAL, idx::TEXT_FEEDBACK_CRITICAL).mt(z(8.)))
+fn error(flow: &MfaFlow) -> Option<gpui::Stateful<gpui::Div>> {
+    phoenix_ui_kit::a11y::announce_changed("mfa-error", flow.error.as_deref());
+    flow.error.clone().map(|e| {
+        let spoken = SharedString::from(e.to_string());
+        phoenix_ui_kit::a11y::named(text(e, 14., 18., FontWeight::NORMAL, idx::TEXT_FEEDBACK_CRITICAL).mt(z(8.)).id("mfa-error"), gpui::Role::Alert, || spoken)
+    })
 }
 
 fn code_field<H: LoginHost>(app: &H, slide: MfaSlide, window: &Window, cx: &Cx<H>) -> gpui::Div {
@@ -82,7 +88,7 @@ fn code_field<H: LoginHost>(app: &H, slide: MfaSlide, window: &Window, cx: &Cx<H
                 .when(disabled, |d| d.opacity(0.5))
                 .child(
                     div().flex_1().min_w_0().child(
-                        Input::new(&app.login().mfa)
+                        crate::login::access_input(&app.login().mfa, &crate::login::mfa_access(phoenix_i18n::t!(slide.label_key())))
                             .appearance(false)
                             .bordered(false)
                             .disabled(disabled)
@@ -97,6 +103,7 @@ fn code_field<H: LoginHost>(app: &H, slide: MfaSlide, window: &Window, cx: &Cx<H
 fn action<H: LoginHost>(id: &'static str, label: SharedString, kind: BtnKind, enabled: bool, loading: bool, run: LoginAction, cx: &mut Cx<H>) -> AnyElement {
     let b = if loading { button(id, SharedString::default(), kind).child(phoenix_ui_kit::spinner::low_motion()) } else { button(id, label, kind) };
     let b = b.w_full();
+    let b = if loading { phoenix_ui_kit::a11y::named(b, gpui::Role::Button, || phoenix_i18n::t!("common.loading")) } else { b };
     let b = if enabled && !loading { b.on_click(cx.listener(move |a, _, w, cx| a.login_action(run, w, cx))) } else { b.opacity(0.5).cursor_default() };
     phoenix_ui_kit::focus_ring::ring(b.relative(), phoenix_ui_kit::hover::key(id), 8.).into_any_element()
 }
@@ -195,7 +202,7 @@ pub fn render<H: LoginHost>(app: &H, window: &mut Window, cx: &mut Cx<H>) -> Any
             };
             let sending = flow.sms_sending;
             let resend = if sending {
-                button("mfa-resend", SharedString::default(), BtnKind::Secondary).child(phoenix_ui_kit::spinner::low_motion())
+                phoenix_ui_kit::a11y::named(button("mfa-resend", SharedString::default(), BtnKind::Secondary), gpui::Role::Button, || phoenix_i18n::t!("login_mfa.resend")).child(phoenix_ui_kit::spinner::low_motion())
             } else {
                 button("mfa-resend", phoenix_i18n::t!("login_mfa.resend"), BtnKind::Secondary)
                     .on_click(cx.listener(|a, _, w, cx| a.login_action(LoginAction::MfaResendSms, w, cx)))
