@@ -253,9 +253,9 @@ The work backlog drawn from this list is kept outside the repository.
 | 103 | Roles, permissions, members: editing | important | present, not verified | writes coded and tested, never run |
 | 104 | Channel settings (overview, permissions, invites, webhooks) | important | verified for real | real writes on the test channel, values restored (channel-settings.md) |
 | 105 | Moderation (timeout, kick, ban, AutoMod, audit log) | detail | present, not verified | code present, never run |
-| 106 | Invites: create and join a server | important | present, not verified | `invite.rs`, `join_flow.rs`, nothing run outside the test channel |
+| 106 | Invites: create and join a server | important | present, not verified | `invite.rs`, `join_flow.rs`, nothing run outside the test channel; demo 23/12/2026: the "Invite friends to Rust Programming" dialog (server menu, Invite to Server) now shows a generated link (`https://discord.gg/phoenix1006`, expires in 7 days; the mock answers CreateInvite, `phoenix-mock` test `creating_an_invite_returns_a_discord_link`, `captures/inv-2.png`); the per-friend Invite button fails in the demo ("DMs can't be opened here", not investigated), joining was not exercised, so the row stays unverified |
 | 107 | Create a server, templates | detail | present, not verified | `add_server.rs` |
-| 108 | Events (view, create, sign up) | detail | present, not verified | `events.rs`, `modals/create_event.rs` |
+| 108 | Events (view, create, sign up) | detail | present, not verified | `events.rs`, `modals/create_event.rs`; demo 23/12/2026: the Events dialog lists a live and an upcoming event, Interested on "Community game night" turns the button green and raises the count from 12 to 13 (`captures/ev-1..3`); creating an event was not reachable because the demo account manages no server, so the row stays unverified |
 | 109 | Onboarding, rules, membership screening | detail | present, not verified | `server_pages/onboarding.rs`, `join_flow.rs` |
 
 ### Discovery and shop

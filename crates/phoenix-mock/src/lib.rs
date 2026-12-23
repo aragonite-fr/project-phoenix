@@ -1117,6 +1117,7 @@ impl Backend for MockBackend {
                     NavReply::Done
                 })
             }
+            NavRequest::CreateInvite(channel) => self.delayed(move || NavReply::Text(format!("https://discord.gg/phoenix{}", channel.0).into())),
             NavRequest::MessageRequestPreviews(ids) => {
                 let inner = self.inner.clone();
                 self.delayed(move || {
@@ -2612,6 +2613,14 @@ mod tests {
         assert!(snapshot().is_none());
         assert!(matches!(change(RelAction::Ignore), NavEvent::RelationshipUpsert(rel) if rel.user == user && rel.ignored && rel.kind == RelationshipKind::None));
         assert!(snapshot().unwrap().ignored);
+    }
+
+    #[test]
+    fn creating_an_invite_returns_a_discord_link() {
+        use phoenix_backend::types::home::{NavReply, NavRequest};
+        let backend = MockBackend::synchronous();
+        let reply = futures::executor::block_on(backend.nav(NavRequest::CreateInvite(Id(1001)))).unwrap();
+        assert!(matches!(reply, NavReply::Text(link) if link.as_ref() == "https://discord.gg/phoenix1001"));
     }
 
     #[test]
