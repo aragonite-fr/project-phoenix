@@ -114,7 +114,7 @@ pub fn sample_swapped(f: &VideoFrame, step: u32, mirror: bool) -> Option<Vec<u8>
     let mut buf = vec![0u8; w * h * 4];
     for (y, out) in buf.chunks_exact_mut(w * 4).enumerate() {
         let row = &src[y * step * sw * 4..];
-        for (x, o) in out.chunks_exact_mut(4).enumerate() {
+        for (x, o) in out.as_chunks_mut::<4>().0.iter_mut().enumerate() {
             let sx = if mirror { w - 1 - x } else { x };
             let p = &row[sx * step * 4..sx * step * 4 + 4];
             o.copy_from_slice(&[p[2], p[1], p[0], p[3]]);

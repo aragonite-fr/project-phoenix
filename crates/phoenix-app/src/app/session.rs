@@ -1,4 +1,3 @@
-use phoenix_chat_ui::history::HistoryHost as _;
 use super::*;
 
 impl PhoenixApp {
