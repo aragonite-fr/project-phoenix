@@ -7,3 +7,11 @@ The runner reads `~/.config/phoenix-test/salons` (or the absolute path in `PHX_T
 Steps: open channel, send text, typing, mention, emoji, reply, edit, react, unreact, pin, unpin, upload image, slash command list, thread create, poll create, delete own messages, mute, deafen, join voice, leave voice, undeafen, unmute. `PHX_QA_ONLY=send-text,edit` runs a subset.
 
 Voice steps only run with `PHX_QA_VOICE=1`. The QA host forbids every capture device (mic, camera, screen) before it logs in, so joining voice never opens a real device. Uploads use `attach_file`, which only accepts files under `/mnt/windata/project-phoenix/qa/assets/` (the run uses `qa-image.png` there).
+
+## AT-SPI demo check
+
+Run `scripts/qa/a11y.sh` to build the debug binary offline and check its accessible tree in an isolated English demo session. Set `CARGO_TARGET_DIR` to reuse an existing build. The runner needs Xvfb, xauth, xdotool, dbus-run-session, gdbus, at-spi-bus-launcher and the Atspi 2.0 GI bindings for system Python.
+
+The runner disables update checks and leaves the window at its original size. The initial report checks both sidebars as soon as the focused window exposes the message list, an article and the message input. It reports each of the five results.
+
+With `scripts/qa/a11y.sh --partial`, the runner checks both sidebars after clicking the input (`after focus`), hovering a visible message (`after hover`) and typing one letter (`after typing`). A missing sidebar at any stage leaves the remaining checks running and makes the command exit nonzero, even if the sidebar reappears. A missing initial message element or a failed run also returns nonzero.
