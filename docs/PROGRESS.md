@@ -14,7 +14,7 @@ Recount of 02/12: every "present, not verified" feature was checked against the 
 
 Update of 28/11 (overnight QA): the #phoenix test channel, deleted on 27/11, was recreated identically (`1576039645127385188`). The whole input QA in `docs/qa.md` passes again (39/39), and seven features move to "verified for real" through real writes in that channel, checked with GET: polls (creation and vote), GIFs, forwarding, threads, polls and scheduled messages, pins, voice message (generated tone) and keyboard shortcuts.
 
-<!-- real-progress {"score":83.4,"low":79.0,"high":89.0,"features":122,"verified":82,"unverified":33,"broken":3,"missing":4,"critical":26,"critical_verified":22,"critical_broken":3,"parity_rows":3302,"parity_done":3237,"at":"2026-12-23"} -->
+<!-- real-progress {"score":83.8,"low":79.0,"high":89.0,"features":122,"verified":83,"unverified":32,"broken":3,"missing":4,"critical":26,"critical_verified":22,"critical_broken":3,"parity_rows":3302,"parity_done":3237,"at":"2026-12-23"} -->
 
 ## Result
 
@@ -203,7 +203,7 @@ The work backlog drawn from this list is kept outside the repository.
 | 73 | Mute the microphone, deafen | important | verified | only `deafened=false` in the traces; 11/12 demo regression on int-bin `2f40477b4` and `ca751bf18` (no failure, no panic): voice join, mute and leave |
 | 74 | Push to talk, voice activity, sensitivity | important | present, not verified | `voice/ptt.rs`, `audio/device.rs`; 02/12: Windows background PTT, mute and deafen keybinds (8361807c) covered by tests only |
 | 75 | Noise suppression (Krisp) and echo cancellation | important | present, not verified | simple in-house filter; echo cancellation: a flag with no processing; no Krisp; 02/12: the chain is in the code (WebRTC NS, RNNoise via `nnnoiseless`, AEC3, AGC2, docs/VOICE.md) and the noise suppression bench (c2171230) measures it on synthetic voice; no Krisp, never heard in a live call |
-| 76 | Per-user volume, local mute | important | present, not verified | code present |
+| 76 | Per-user volume, local mute | important | verified | demo 23/12/2026: connected to Lounge in the demo, right-click on Clyde: User Volume slider dragged and Mute ticked, the tile shows the muted icon and the menu shows the same values when reopened (`captures/vol-1..4`); gain scaling for one speaker only covered by `phoenix-voice` mixer test `user_volume_and_local_mute_scale_one_speaker_only`; the demo has no audio, so the audible effect and the persistence across restarts were not measured, never run on a real call |
 | 77 | Soundboard (play a sound) | detail | verified | popout measured in the client; 02/12 on the demo (private instance, Lounge call): popout with the per-server categories and the server rail, hover preview (speaker, play overlay, favourite star) and a click on a sound run against the mock `send-soundboard-sound`; never sent on the real account (needs the test voice channel); 11/12 demo regression on int-bin `2f40477b4` and `ca751bf18` (no failure, no panic): soundboard in the call |
 | 78 | Call view (grid, focus, tiles) | important | verified | call-view.md: mostly demo; 11/12 release demo passes on int-bin `4174ec995` and `e0e5c7116`: call view, Go Live picker, tile menu and Unfocus |
 | 79 | Voice channel text chat | detail | verified | demo 23/12/2026: in a voice call the chat button opens the channel text panel (history shown, composer "Message Lounge"), a message typed there appears in the panel; "Open Chat" also in the channel menu. Never run on a real account |
