@@ -302,6 +302,11 @@ pub fn voice_allowed(automation: bool, channel: Option<ChannelId>) -> bool {
 }
 
 impl GatewayHandle {
+    pub fn detached() -> (Self, mpsc::UnboundedReceiver<GatewayCommand>) {
+        let (tx, rx) = mpsc::unbounded_channel();
+        (Self { tx }, rx)
+    }
+
     pub fn send(&self, cmd: GatewayCommand) -> crate::Result<()> {
         self.tx.send(cmd).map_err(|_| crate::Error::Closed)
     }
