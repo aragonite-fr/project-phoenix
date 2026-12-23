@@ -57,6 +57,10 @@ pub fn unread_icon(badge: bool, any_unread: bool, mentions: u32, pending: u32) -
     badge && (any_unread || mentions > 0 || pending > 0)
 }
 
+pub fn unread_totals(channels: impl IntoIterator<Item = (bool, u32, bool)>) -> (bool, u32) {
+    channels.into_iter().filter(|&(_, _, muted)| !muted).fold((false, 0), |(any, total), (unread, mentions, _)| (any || unread || mentions > 0, total + mentions))
+}
+
 pub const LAUNCHER_PATH: &str = "/com/canonical/unity/launcherentry/discord_phoenix";
 
 pub fn launcher_uri() -> String {
@@ -621,6 +625,14 @@ mod tests {
         assert_eq!(idle, vec![ID_OPEN, ID_SEP_META, ID_UPDATES, ID_ACK, ID_SEP_QUIT, ID_QUIT]);
         let call = menu_ids(&TrayState { connected: true, ..Default::default() });
         assert_eq!(call, vec![ID_OPEN, ID_SEP_VOICE, ID_MUTE, ID_DEAFEN, ID_VOICE_SETTINGS, ID_SEP_META, ID_UPDATES, ID_ACK, ID_SEP_QUIT, ID_QUIT]);
+    }
+
+    #[test]
+    fn muted_channels_do_not_count_toward_the_tray() {
+        assert_eq!(unread_totals([(true, 3, true), (false, 9, true)]), (false, 0));
+        assert_eq!(unread_totals([(true, 3, true), (true, 2, false), (false, 1, false)]), (true, 3));
+        assert_eq!(unread_totals([(false, 0, false)]), (false, 0));
+        assert_eq!(unread_totals([]), (false, 0));
     }
 
     #[test]

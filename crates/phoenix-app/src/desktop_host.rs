@@ -107,10 +107,12 @@ impl DesktopHost for PhoenixApp {
     fn tray_state(&self) -> phoenix_desktop::tray::TrayState {
         use phoenix_desktop::tray::{TrayState, unread_icon};
         let connected = self.vc.voice_channel.is_some();
-        let dms = || self.channels.values().filter(|c| c.guild.is_none());
-        let mentions = self.guilds.iter().map(|g| g.mentions).sum::<u32>() + dms().map(|c| c.mentions).sum::<u32>();
         let pending = self.nav.pending_requests();
-        let any_unread = self.guilds.iter().any(|g| g.unread) || dms().any(|c| c.unread);
+        let prefs = self.backend.notify_prefs();
+        let guild_muted = |g: Id| prefs.as_ref().is_some_and(|p| p.is_guild_muted(Some(g.0)));
+        let guilds = self.guilds.iter().map(|g| (g.unread, g.mentions, guild_muted(g.id)));
+        let dms = self.channels.values().filter(|c| c.guild.is_none()).map(|c| (c.unread, c.mentions, c.muted));
+        let (any_unread, mentions) = phoenix_desktop::tray::unread_totals(guilds.chain(dms));
         let f = if connected { crate::ui::voice_panel::flags(self.me.id) } else { Default::default() };
         TrayState {
             connected,
