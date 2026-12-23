@@ -202,6 +202,7 @@ impl PhoenixApp {
                 crate::app::members::roles_changed();
                 self.set_guild_channels(gid, channels);
                 self.refresh_selected_guild_channels(gid, cx);
+                crate::ui::add_server::open_created(self, gid, cx);
             }
             AppEvent::GuildDelete(gid) => {
                 let was_preview = ui::join_flow::is_lurking(gid);

@@ -697,6 +697,97 @@ impl MockBackend {
         })
     }
 
+    fn create_guild(&self, name: String, body: serde_json::Value) -> BoxFuture<phoenix_backend::types::home::NavReply> {
+        let inner = self.inner.clone();
+        self.delayed(move || {
+            let mut state = inner.lock().unwrap();
+            let gid = state.live_id();
+            let mut specs = body["channels"].as_array().cloned().unwrap_or_default();
+            if specs.is_empty() {
+                let fr = phoenix_i18n::locale() == "fr";
+                let ch = phoenix_backend::rest::add_server::tpl_ch;
+                specs = vec![
+                    ch("00", None, if fr { "Salons textuels" } else { "Text Channels" }, 4),
+                    ch("01", Some("00"), if fr { "général" } else { "general" }, 0),
+                    ch("10", None, if fr { "Salons vocaux" } else { "Voice Channels" }, 4),
+                    ch("11", Some("10"), if fr { "Général" } else { "General" }, 2),
+                ];
+            }
+            let mut parents = HashMap::new();
+            let mut channels = Vec::new();
+            for (position, spec) in specs.iter().enumerate() {
+                let id = state.live_id();
+                let kind = match spec["type"].as_u64() {
+                    Some(4) => ChannelKind::Category,
+                    Some(2) => ChannelKind::Voice,
+                    _ => ChannelKind::Text,
+                };
+                if kind == ChannelKind::Category {
+                    parents.insert(spec["id"].as_str().unwrap_or_default(), id);
+                } else {
+                    state.history.insert(id, Vec::new());
+                }
+                channels.push(Channel {
+                    id,
+                    guild: Some(gid),
+                    parent: spec["parent_id"].as_str().and_then(|p| parents.get(p).copied()),
+                    name: spec["name"].as_str().unwrap_or_default().to_owned().into(),
+                    topic: None,
+                    kind,
+                    position: position as _,
+                    unread: false,
+                    muted: false,
+                    mentions: 0,
+                    voice_users: vec![],
+                });
+            }
+            let guild = Guild {
+                id: gid,
+                name: name.clone().into(),
+                acronym: acronym(&name),
+                icon: ImageRef::Default((gid.0 % 5) as u8),
+                unread: false,
+                mentions: 0,
+                banner_color: None,
+                owner: Some(ME),
+                discoverable: false,
+                community: false,
+                boosts: 0,
+                boost_tier: 0,
+                afk_channel: None,
+                system_channel: channels.iter().find(|c| c.kind == ChannelKind::Text).map(|c| c.id),
+                system_channel_flags: 0,
+                rules_channel: None,
+                member_count: Some(1),
+                splash: None,
+                age_restricted: false,
+            };
+            let me = Member {
+                user: ME,
+                roles: Vec::new(),
+                presence: Presence::Online,
+                activity: None,
+                nick: None,
+                avatar: None,
+                decoration: None,
+                nameplate: None,
+                joined_at: None,
+                rejoined: false,
+                premium_since: None,
+            };
+            state.guilds.insert(0, guild.clone());
+            state.channels.extend(channels.iter().cloned());
+            state.members.insert(gid, vec![me]);
+            state.roles.push((gid, Vec::new()));
+            let sink = state.sink.clone();
+            drop(state);
+            if let Some(sink) = sink {
+                sink(AppEvent::GuildCreate { guild, channels, roles: Vec::new() });
+            }
+            phoenix_backend::types::home::NavReply::Json(serde_json::json!({ "id": gid.0.to_string(), "name": name }))
+        })
+    }
+
     fn push_sticker(&self, channel: Id, sticker: Id) -> BoxFuture<()> {
         let Ok(mut i) = self.inner.lock() else {
             return Box::pin(async { Err(BackendError("poisoned".into())) });
@@ -1150,6 +1241,10 @@ impl Backend for MockBackend {
                     }
                     NavReply::Done
                 })
+            }
+            NavRequest::CreateGuild { name, icon, template, community } => {
+                let body = phoenix_backend::rest::add_server::create_guild_body(&name, icon.as_deref(), template.as_deref(), community);
+                self.create_guild(name.trim().to_owned(), body)
             }
             NavRequest::CreateInvite(channel) => self.delayed(move || NavReply::Text(format!("https://discord.gg/phoenix{}", channel.0).into())),
             NavRequest::MessageRequestPreviews(ids) => {
@@ -2815,6 +2910,33 @@ mod tests {
         assert_eq!(replays.len(), 1);
         assert!(replays[0].contains(&("x-captcha-key", "P1_mock".to_owned())));
         assert!(replays[0].contains(&("x-captcha-rqtoken", "mock-rqtoken".to_owned())));
+    }
+
+    #[test]
+    fn creating_a_server_adds_an_owned_guild_with_text_and_voice_channels() {
+        use phoenix_backend::types::home::{NavReply, NavRequest};
+        let backend = MockBackend::synchronous();
+        let (tx, rx) = std::sync::mpsc::channel();
+        backend.set_event_sink(Arc::new(move |event| {
+            if let AppEvent::GuildCreate { guild, channels, .. } = event {
+                tx.send((guild, channels)).unwrap();
+            }
+        }));
+        for template in [None, Some("hvtBQMfw6uSJ".to_owned())] {
+            let request = NavRequest::CreateGuild { name: "Mon atelier".into(), icon: None, template, community: None };
+            let NavReply::Json(reply) = futures::executor::block_on(backend.nav(request)).unwrap() else { panic!("expected a guild") };
+            let (guild, channels) = rx.try_recv().unwrap();
+            assert_eq!(reply["id"].as_str().unwrap(), guild.id.0.to_string());
+            assert_eq!(guild.name.as_ref(), "Mon atelier");
+            assert_eq!(guild.owner, Some(ME));
+            for kind in [ChannelKind::Text, ChannelKind::Voice] {
+                assert!(channels.iter().any(|c| c.kind == kind && c.guild == Some(guild.id) && c.parent.is_some()));
+            }
+            let ready = futures::executor::block_on(backend.login(Credentials::Token("demo".into()))).unwrap();
+            assert!(ready.guilds.iter().any(|g| g.id == guild.id));
+            let text = channels.iter().find(|c| c.kind == ChannelKind::Text).unwrap().id;
+            assert!(MockBackend::history(&mut backend.inner.lock().unwrap(), text).is_empty());
+        }
     }
 
     #[test]

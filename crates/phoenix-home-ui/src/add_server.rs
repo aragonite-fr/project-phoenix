@@ -23,7 +23,7 @@ pub enum Step {
 }
 
 pub trait AddServerHost: InviteHost {
-    fn record_guild_creation(&mut self, guild: Id);
+    fn record_guild_creation(&mut self, guild: Id, cx: &mut Context<Self>);
 }
 
 pub const ROW_ARROW: &str = "https://discord.com/assets/050c2ac76232eff6.svg";
@@ -119,7 +119,7 @@ pub fn submit_create_guild<H: AddServerHost>(app: &mut H, cx: &mut Context<H>) {
                     if let NavReply::Json(guild) = reply
                         && let Some(id) = guild.get("id").and_then(serde_json::Value::as_str).and_then(|id| id.parse().ok())
                     {
-                        this.record_guild_creation(Id(id));
+                        this.record_guild_creation(Id(id), cx);
                     }
                     reset();
                     this.close_overlay(cx);

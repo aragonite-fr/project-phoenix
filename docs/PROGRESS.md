@@ -14,7 +14,7 @@ Recount of 02/12: every "present, not verified" feature was checked against the 
 
 Update of 28/11 (overnight QA): the #phoenix test channel, deleted on 27/11, was recreated identically (`1576039645127385188`). The whole input QA in `docs/qa.md` passes again (39/39), and seven features move to "verified for real" through real writes in that channel, checked with GET: polls (creation and vote), GIFs, forwarding, threads, polls and scheduled messages, pins, voice message (generated tone) and keyboard shortcuts.
 
-<!-- real-progress {"score":84.0,"low":79.0,"high":89.0,"features":122,"verified":84,"unverified":31,"broken":4,"missing":3,"critical":26,"critical_verified":22,"critical_broken":3,"parity_rows":3302,"parity_done":3237,"at":"2026-12-23"} -->
+<!-- real-progress {"score":84.1,"low":79.0,"high":89.0,"features":122,"verified":85,"unverified":30,"broken":4,"missing":3,"critical":26,"critical_verified":22,"critical_broken":3,"parity_rows":3302,"parity_done":3237,"at":"2026-12-23"} -->
 
 ## Result
 
@@ -254,7 +254,7 @@ The work backlog drawn from this list is kept outside the repository.
 | 104 | Channel settings (overview, permissions, invites, webhooks) | important | verified for real | real writes on the test channel, values restored (channel-settings.md) |
 | 105 | Moderation (timeout, kick, ban, AutoMod, audit log) | detail | present, not verified | code present, never run |
 | 106 | Invites: create and join a server | important | present, not verified | `invite.rs`, `join_flow.rs`, nothing run outside the test channel; demo 23/12/2026: the "Invite friends to Rust Programming" dialog (server menu, Invite to Server) now shows a generated link (`https://discord.gg/phoenix1006`, expires in 7 days; the mock answers CreateInvite, `phoenix-mock` test `creating_an_invite_returns_a_discord_link`, `captures/inv-2.png`); the per-friend Invite button sends the link into the existing DM (Aiko shows Sent, the message is in the conversation; the mock now implements `open_dm` for existing conversations, test `opening_a_dm_returns_the_existing_conversation`; a friend without a DM still gets the error) but the invite card stays on "Resolving Invite" (the mock does not resolve invites), `captures/md-1..2`; joining was not exercised, so the row stays unverified |
-| 107 | Create a server, templates | detail | present, not verified | `add_server.rs` |
+| 107 | Create a server, templates | detail | verified | demo 23/12/2026: Add a Server > Gaming template > community question > name > Create: the new server appears in the rail and opens by itself on #general with the template channels (clips-and-highlights, Lobby, Gaming), the user as sole member and owner (`captures/cs-9`); mock answers the creation (`phoenix-mock` test); template links, icon upload and template roles not covered by the mock, never run on a real account; `add_server.rs` |
 | 108 | Events (view, create, sign up) | detail | present, not verified | `events.rs`, `modals/create_event.rs`; demo 23/12/2026: the Events dialog lists a live and an upcoming event, Interested on "Community game night" turns the button green and raises the count from 12 to 13 (`captures/ev-1..3`); creating an event was not reachable because the demo account manages no server, so the row stays unverified |
 | 109 | Onboarding, rules, membership screening | detail | present, not verified | `server_pages/onboarding.rs`, `join_flow.rs` |
 
