@@ -97,6 +97,7 @@ struct Inner {
     members: HashMap<Id, Vec<Member>>,
     roles: Vec<(Id, Vec<Role>)>,
     sent_uploads: Vec<Vec<Upload>>,
+    group_dms: HashMap<Id, (Channel, phoenix_backend::types::home::ChannelExtra)>,
     posts: HashMap<Id, Vec<phoenix_backend::types::commands::ForumPost>>,
     archived: HashMap<Id, Vec<phoenix_backend::types::commands::ForumPost>>,
     saved: Vec<(Id, Id)>,
@@ -449,6 +450,7 @@ impl MockBackend {
                 members,
                 roles,
                 sent_uploads: Vec::new(),
+                group_dms: HashMap::new(),
                 posts: HashMap::new(),
                 archived: HashMap::new(),
                 saved: Vec::new(),
@@ -722,6 +724,38 @@ impl MockBackend {
         drop(i);
         self.emit_later(Duration::from_millis(120), move || AppEvent::MessageCreate(m));
         self.delayed(|| ())
+    }
+
+    fn apply_group_call(&self, call: &phoenix_api::rest::guild_manage::AdminCall) {
+        use phoenix_api::rest::guild_manage::AdminCall as C;
+        match call {
+            C::EditGroupDm { channel, name: Some(name), .. } => {
+                let Ok(mut guard) = self.inner.lock() else { return };
+                let i = &mut *guard;
+                let Some((ch, extra)) = i.group_dms.get_mut(&Id(channel.0)) else { return };
+                extra.group_named = !name.is_empty();
+                extra.group_name = extra.group_named.then(|| name.clone().into());
+                ch.name = extra.group_name.clone().unwrap_or_else(|| {
+                    let others = extra.members.iter().filter(|m| **m != ME);
+                    let names: Vec<&str> = others.filter_map(|m| i.users.iter().find(|u| u.id == *m)).map(|u| u.display_name.as_ref()).collect();
+                    names.join(", ").into()
+                });
+                let (ch, extra) = (ch.clone(), extra.clone());
+                let id = ch.id;
+                drop(guard);
+                self.emit_later(Duration::from_millis(20), move || AppEvent::Nav(phoenix_backend::types::home::NavEvent::Extras(vec![(id, extra)])));
+                self.emit_later(Duration::from_millis(40), move || AppEvent::DmUpsert(ch));
+            }
+            C::BulkLeaveGroupDms { channels } => {
+                for id in channels.iter().map(|c| Id(c.0)) {
+                    let known = self.inner.lock().is_ok_and(|mut i| i.group_dms.remove(&id).is_some());
+                    if known {
+                        self.emit_later(Duration::from_millis(20), move || AppEvent::DmDelete(id));
+                    }
+                }
+            }
+            _ => {}
+        }
     }
 
     fn emit_later(&self, delay: Duration, ev: impl FnOnce() -> AppEvent + Send + 'static) {
@@ -1692,7 +1726,7 @@ impl Backend for MockBackend {
             if !ok {
                 return Err(BackendError("Login or password is invalid.".into()));
             }
-            let i = inner.lock().map_err(|_| BackendError("poisoned".into()))?;
+            let mut i = inner.lock().map_err(|_| BackendError("poisoned".into()))?;
             let mut dm_channels: Vec<Channel> = i.users[1..8]
                 .iter()
                 .chain(i.users.get(WAVE_DM_PEER))
@@ -1727,6 +1761,11 @@ impl Backend for MockBackend {
                     voice_users: ex.members.clone(),
                 }))
                 .collect();
+            if let Some((id, extra)) = group_dm_extra()
+                && let Some(ch) = dm_channels.iter().find(|c| c.id == id)
+            {
+                i.group_dms.insert(id, (ch.clone(), extra));
+            }
             if parity::group_call() {
                 dm_channels.sort_by_key(|c| c.id != GROUP_DM);
             }
@@ -2177,6 +2216,9 @@ impl Backend for MockBackend {
                 self.emit_later(Duration::from_millis(30), move || AppEvent::MessageCreate(m));
             }
         }
+        if let phoenix_backend::types::actions::ActionRequest::Admin(call) = &req {
+            self.apply_group_call(call);
+        }
         let (users, guild_name) = {
             use phoenix_api::rest::guild_manage::AdminCall as C;
             use phoenix_backend::types::actions::ActionRequest as R;
@@ -2417,6 +2459,7 @@ impl Backend for MockBackend {
                 let (ch, extra) = forum_mock::group_dm(&i.users, &picked);
                 let id = ch.id;
                 i.history.insert(id, Vec::new());
+                i.group_dms.insert(id, (ch.clone(), extra.clone()));
                 drop(i);
                 self.emit_later(Duration::from_millis(20), move || AppEvent::Nav(phoenix_backend::types::home::NavEvent::Extras(vec![(id, extra)])));
                 self.emit_later(Duration::from_millis(40), move || AppEvent::DmUpsert(ch));
@@ -2643,6 +2686,46 @@ mod tests {
         let backend = MockBackend::synchronous();
         let reply = futures::executor::block_on(backend.nav(NavRequest::CreateInvite(Id(1001)))).unwrap();
         assert!(matches!(reply, NavReply::Text(link) if link.as_ref() == "https://discord.gg/phoenix1001"));
+    }
+
+    #[test]
+    fn group_dm_rename_and_bulk_leave_emit_channel_updates() {
+        use phoenix_api::{models::Snowflake, rest::guild_manage::AdminCall};
+        use phoenix_backend::types::actions::ActionRequest;
+        use phoenix_backend::types::commands::{ParityReply, ParityRequest};
+        use phoenix_backend::types::home::NavEvent;
+        let backend = MockBackend::synchronous();
+        let (tx, rx) = std::sync::mpsc::channel();
+        backend.set_event_sink(Arc::new(move |event| {
+            tx.send(event).unwrap();
+        }));
+        let ParityReply::Channel(id) = futures::executor::block_on(backend.parity(ParityRequest::CreateGroupDm(vec![Id(2), Id(3)]))).unwrap() else { panic!("expected the new group") };
+        let original = rx
+            .try_iter()
+            .find_map(|event| match event {
+                AppEvent::DmUpsert(ch) => Some(ch.name),
+                _ => None,
+            })
+            .unwrap();
+        let rename = |name: &str| {
+            let call = AdminCall::EditGroupDm { channel: Snowflake(id.0), name: Some(name.into()), icon: None };
+            futures::executor::block_on(backend.action(ActionRequest::Admin(call))).unwrap();
+            let events: Vec<AppEvent> = rx.try_iter().collect();
+            let extra = events.iter().find_map(|event| match event {
+                AppEvent::Nav(NavEvent::Extras(e)) => e.first().map(|(_, ex)| (ex.group_name.clone(), ex.group_named)),
+                _ => None,
+            });
+            let channel = events.iter().find_map(|event| match event {
+                AppEvent::DmUpsert(ch) if ch.id == id => Some(ch.name.clone()),
+                _ => None,
+            });
+            (extra.unwrap(), channel.unwrap())
+        };
+        assert_eq!(rename("Crabs"), ((Some("Crabs".into()), true), "Crabs".into()));
+        assert_eq!(rename(""), ((None, false), original));
+        let leave = AdminCall::BulkLeaveGroupDms { channels: vec![Snowflake(id.0)] };
+        futures::executor::block_on(backend.action(ActionRequest::Admin(leave))).unwrap();
+        assert!(rx.try_iter().any(|event| matches!(event, AppEvent::DmDelete(left) if left == id)));
     }
 
     #[test]
