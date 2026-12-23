@@ -130,7 +130,7 @@ The work backlog drawn from this list is kept outside the repository.
 | 25 | Load older history | critical | verified for real | input QA 27/11 (29718d29): #phoenix 51 → 110 items with the wheel up to "Welcome to #phoenix"; #général 51 → 2201 items in 6 wheel moves, messages from 24/11 shown while the first page stopped at 26/11 |
 | 26 | Jump back to present (jump bar) | important | verified for real | input QA of 27/11 on `29718d29` (after 8c7b358b): 30 wheel steps, "You're viewing older messages" bar, click, `at_bottom == 1`, two runs |
 | 27 | Jump to a message (reply, link, pin, result) | important | verified for real | QA 27/11 (81187596): click on a reply's quote, `flash` = quoted message; search result from 25/11 outside the loaded page, `flash` = 1575263335010799749. Jump to another channel unproven: a message link clicked in #général opens nothing (backlog) |
-| 28 | Typing indicator | important | present, not verified | typing.md: CSS values, never seen with a real third party typing |
+| 28 | Typing indicator | important | verified | demo 23/12/2026: after sending "is anybody home?" the mock makes Wumpus type: "Wumpus is typing..." with three dots shows above the composer and the typing dots appear on Wumpus in the member list; both disappear when the reply arrives. A simulated third party only: never seen with a real person typing; typing.md: CSS values |
 | 29 | Markdown (headings, lists, quotes, spoilers, highlighted code) | important | verified for real | real-glitches.md: glitches found on real screens, then fixed |
 | 30 | Mentions, custom and animated emoji, timestamps | important | verified for real | real renders compared (real-compare.md) |
 | 31 | Images and mosaics | critical | verified for real | real use: about 8 failures in 2 days (expired links), real renders |
@@ -206,7 +206,7 @@ The work backlog drawn from this list is kept outside the repository.
 | 76 | Per-user volume, local mute | important | present, not verified | code present |
 | 77 | Soundboard (play a sound) | detail | verified | popout measured in the client; 02/12 on the demo (private instance, Lounge call): popout with the per-server categories and the server rail, hover preview (speaker, play overlay, favourite star) and a click on a sound run against the mock `send-soundboard-sound`; never sent on the real account (needs the test voice channel); 11/12 demo regression on int-bin `2f40477b4` and `ca751bf18` (no failure, no panic): soundboard in the call |
 | 78 | Call view (grid, focus, tiles) | important | verified | call-view.md: mostly demo; 11/12 release demo passes on int-bin `4174ec995` and `e0e5c7116`: call view, Go Live picker, tile menu and Unfocus |
-| 79 | Voice channel text chat | detail | present, not verified | "Open chat" wired |
+| 79 | Voice channel text chat | detail | verified | demo 23/12/2026: in a voice call the chat button opens the channel text panel (history shown, composer "Message Lounge"), a message typed there appears in the panel; "Open Chat" also in the channel menu. Never run on a real account |
 | 80 | Voice channel status | detail | present, not verified | `modals/voice_status.rs` |
 
 ### Video and streaming
