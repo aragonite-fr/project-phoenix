@@ -229,7 +229,7 @@ The work backlog drawn from this list is kept outside the repository.
 | 89 | Member list (scrolling, click) | important | verified for real | 27/11: input QA with the list shown (wheel, popout on click, menu on right click OK) and real X11 input under Xvfb (wheel, popout, menu); the failures came from the QA, which copied the official client's hidden list; member menu submenu covering the menu fixed (289a08d8) |
 | 90 | Popout and full profile, notes | important | verified for real | QA: "User menu then profile modal" OK (run1); real renders |
 | 91 | Edit your profile (avatar, banner, bio, decorations) | important | present, not verified | writes blocked, never run; 02/12: editor layout measured against the live client and avatar/banner menus checked on the demo (settings.md, context-menus.md), writes still never run |
-| 92 | Block, ignore, report | detail | present, not verified | confirmation present, never run |
+| 92 | Block, ignore, report | detail | present, not verified | demo 23/12/2026: Ignore run (member menu, confirm "Ignore Nelly?", the message collapses into "1 ignored message" with Show; Block is proven on row 41; the mock now turns the Ignore action into a relationship update, `phoenix-mock` test `ignoring_through_an_action_updates_the_relationship_of_a_friend`); Report: the "What's going on?" dialog opens from the message menu but no report was submitted, so the row stays unverified; never run on a real account |
 
 ### User settings
 

@@ -73,6 +73,17 @@ const LINES: &[&str] = &[
     "nvidia moment",
 ];
 
+impl Inner {
+    fn upsert_relationship(&mut self, user: Id, change: impl FnOnce(&mut Relationship)) -> Relationship {
+        let rel = match self.relationships.iter().position(|rel| rel.user == user) {
+            Some(index) => &mut self.relationships[index],
+            None => self.relationships.push_mut(Relationship { user, kind: RelationshipKind::None, nickname: None, since: None, ignored: false, spam: false, note: None }),
+        };
+        change(rel);
+        rel.clone()
+    }
+}
+
 struct Inner {
     sink: Option<EventSink>,
     next_id: u64,
@@ -1064,24 +1075,14 @@ impl Backend for MockBackend {
                         state.relationships.retain(|rel| rel.user != user);
                         NavEvent::RelationshipRemove(user)
                     } else {
-                        let rel = match state.relationships.iter().position(|rel| rel.user == user) {
-                            Some(index) => &mut state.relationships[index],
-                            None => state.relationships.push_mut(Relationship {
-                                user,
-                                kind: RelationshipKind::None,
-                                nickname: None,
-                                since: None,
-                                ignored: false,
-                                spam: false,
-                                note: None,
-                            }),
-                        };
-                        if matches!(action, RelAction::Block) {
-                            rel.kind = RelationshipKind::Blocked;
-                        } else {
-                            rel.ignored = true;
-                        }
-                        NavEvent::RelationshipUpsert(rel.clone())
+                        let rel = state.upsert_relationship(user, |rel| {
+                            if matches!(action, RelAction::Block) {
+                                rel.kind = RelationshipKind::Blocked;
+                            } else {
+                                rel.ignored = true;
+                            }
+                        });
+                        NavEvent::RelationshipUpsert(rel)
                     };
                     let sink = state.sink.clone();
                     drop(state);
@@ -2093,6 +2094,16 @@ impl Backend for MockBackend {
                 i.reminders.retain(|&(_, m)| m != *msg);
                 i.reminders.push((*channel, *msg));
             }
+            phoenix_backend::types::actions::ActionRequest::Ignore { user, ignored } => {
+                let mut i = self.inner.lock().unwrap();
+                let rel = i.upsert_relationship(*user, |rel| rel.ignored = *ignored);
+                let event = phoenix_backend::types::home::NavEvent::RelationshipUpsert(rel);
+                let sink = i.sink.clone();
+                drop(i);
+                if let Some(sink) = sink {
+                    sink(AppEvent::Nav(event));
+                }
+            }
             phoenix_backend::types::actions::ActionRequest::Reminders => {
                 let i = self.inner.lock().unwrap();
                 let msgs = i.reminders.iter().filter_map(|(c, m)| i.history.get(c).and_then(|h| with_reply_preview(h, *m))).collect();
@@ -2576,6 +2587,42 @@ mod tests {
         assert!(snapshot().is_none());
         assert!(matches!(change(RelAction::Ignore), NavEvent::RelationshipUpsert(rel) if rel.user == user && rel.ignored && rel.kind == RelationshipKind::None));
         assert!(snapshot().unwrap().ignored);
+    }
+
+    #[test]
+    fn ignoring_through_an_action_updates_the_relationship_of_a_friend() {
+        use phoenix_backend::types::actions::ActionRequest;
+        use phoenix_backend::types::home::NavEvent;
+        let backend = MockBackend::synchronous();
+        let user = backend.inner.lock().unwrap().users.iter().find(|u| u.name.as_ref() == "nelly").unwrap().id;
+        let (tx, rx) = std::sync::mpsc::channel();
+        backend.set_event_sink(Arc::new(move |event| {
+            if let AppEvent::Nav(event) = event {
+                tx.send(event).unwrap();
+            }
+        }));
+        let ignore = |ignored| {
+            let _ = futures::executor::block_on(backend.action(ActionRequest::Ignore { user, ignored }));
+            rx.try_iter().find_map(|event| match event {
+                NavEvent::RelationshipUpsert(rel) => Some(rel),
+                _ => None,
+            }).expect("expected relationship upsert")
+        };
+        let snapshot = || {
+            futures::executor::block_on(backend.login(Credentials::Token("demo".into()))).unwrap();
+            let relationships = rx.try_iter().find_map(|event| match event {
+                NavEvent::Snapshot { relationships, .. } => Some(relationships),
+                _ => None,
+            }).expect("expected relationship snapshot");
+            relationships.into_iter().find(|rel| rel.user == user).unwrap()
+        };
+        let before = snapshot().kind;
+        let rel = ignore(true);
+        assert!(rel.user == user && rel.ignored && rel.kind == before);
+        assert!(snapshot().ignored && snapshot().kind == before);
+        let rel = ignore(false);
+        assert!(!rel.ignored && rel.kind == before);
+        assert!(!snapshot().ignored && snapshot().kind == before);
     }
 
     #[test]
