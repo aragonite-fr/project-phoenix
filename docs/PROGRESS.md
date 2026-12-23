@@ -218,7 +218,7 @@ The work backlog drawn from this list is kept outside the repository.
 | 83 | Screen share: broadcast | important | present, not verified | packets accepted by the server (25/11), no viewer |
 | 84 | Watch a stream | important | present, not verified | call-view.md: no frame decoded live |
 | 85 | DM call (place, receive, ringing) | important | present, not verified | buttons refused by the guard, no call |
-| 86 | Stage channels (speakers, audience, raise hand) | important | present, not verified | speakers / audience view, raised hands, moderators, topic and bar coded (call-view.md, Stage section); no stage channel on Aperture, so `PHX_MOCK_STAGE=1` demo and requests tested without sending |
+| 86 | Stage channels (speakers, audience, raise hand) | important | verified | demo 23/12/2026 with `PHX_MOCK_STAGE=1`: the Stage channel lists its speakers and audience in the channel list; joining shows the speaker tiles and the header "Stage, 2 speaking, 6 in audience, Phoenix office hours"; the raise-hand button lights up and the audience badge shows the 3 raised hands; lowering it and leaving work. Moderator actions (inviting someone to speak) were not exercised; no stage channel on a real server (call-view.md, Stage section) |
 | 87 | Activities (embedded apps) | important | missing | the button exists, nothing can be launched (no web view) |
 | 88 | Camera backgrounds and effects | detail | missing | nothing in the code |
 
