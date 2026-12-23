@@ -14,7 +14,7 @@ Recount of 02/12: every "present, not verified" feature was checked against the 
 
 Update of 28/11 (overnight QA): the #phoenix test channel, deleted on 27/11, was recreated identically (`1576039645127385188`). The whole input QA in `docs/qa.md` passes again (39/39), and seven features move to "verified for real" through real writes in that channel, checked with GET: polls (creation and vote), GIFs, forwarding, threads, polls and scheduled messages, pins, voice message (generated tone) and keyboard shortcuts.
 
-<!-- real-progress {"score":82.8,"low":78.0,"high":89.0,"features":122,"verified":80,"unverified":35,"broken":3,"missing":4,"critical":26,"critical_verified":22,"critical_broken":3,"parity_rows":3302,"parity_done":3237,"at":"2026-12-23"} -->
+<!-- real-progress {"score":83.1,"low":78.0,"high":89.0,"features":122,"verified":81,"unverified":34,"broken":3,"missing":4,"critical":26,"critical_verified":22,"critical_broken":3,"parity_rows":3302,"parity_done":3237,"at":"2026-12-23"} -->
 
 ## Result
 
@@ -101,7 +101,7 @@ The work backlog drawn from this list is kept outside the repository.
 | # | feature | weight | state | proof |
 |---|---|---|---|---|
 | 8 | Own status broadcast to others (online, idle, DND, invisible) | critical | known broken | account seen offline by everyone until 26/11 (4f4995e4), fix never verified from another account |
-| 9 | Custom status | important | present, not verified | modal present, never written on the account; 02/12: status emoji picker checked on the demo only (`compare/status-emoji/*.png`, popouts.md), nothing saved |
+| 9 | Custom status | important | verified | demo 23/12/2026: profile card, Add Status, typed "Coding in Rust", Save, reopened the card and the bubble shows the text (`captures/st-1..4`); the expiry choice, the emoji and the status seen by another account were not exercised, never run on a real account; 02/12: status emoji picker checked on the demo only (`compare/status-emoji/*.png`, popouts.md), nothing saved |
 | 10 | Others' statuses and activities (game, music, stream) | important | verified for real | real_shots renders of the member list and DMs (25-26/11), display only |
 
 ### Navigation
