@@ -86,10 +86,12 @@ fn bar(entity: &Entity<PhoenixApp>, key: Id, w: Why, n: usize, open: bool) -> An
                     .group_hover(g2, |s| s.text_color(tk(idx::ICON_FEEDBACK_CRITICAL))),
             ),
         )
-        .child(div().text_color(tk(idx::TEXT_DEFAULT)).child(label).child(" \u{2014} "))
+        .child(div().flex_none().whitespace_nowrap().text_color(tk(idx::TEXT_DEFAULT)).child(format!("{label} \u{2014} ")))
         .child(
             div()
                 .id(("blocked-toggle", key.0 as usize))
+                .flex_none()
+                .whitespace_nowrap()
                 .cursor_pointer()
                 .text_color(tk(idx::TEXT_MUTED))
                 .group_hover(g3, |s| s.text_color(tk(idx::TEXT_LINK)))
