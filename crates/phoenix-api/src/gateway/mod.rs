@@ -579,6 +579,7 @@ async fn run(
         let delay = match r.connection(&url).await {
             Outcome::Shutdown => return,
             Outcome::Fatal { code, reason } => {
+                tracing::warn!(code, %reason, "gateway closed for good");
                 let _ = r.ev_tx.send(GatewayEvent::Fatal { code, reason });
                 return;
             }
@@ -950,6 +951,7 @@ impl Runner {
                             }
                             match &ev {
                                 GatewayEvent::Ready(r) => {
+                                    tracing::info!("gateway ready");
                                     self.session.session_id = Some(r.session_id.clone());
                                     self.session.resume_url = r.resume_gateway_url.clone();
                                     self.derived_qos = r.qos_token.clone();
