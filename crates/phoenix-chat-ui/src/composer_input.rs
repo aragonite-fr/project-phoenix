@@ -187,7 +187,7 @@ pub fn apps_button<H: 'static>(probe: impl IntoElement, on_click: fn(&mut H, &mu
     let ic = c(Palette::INTERACTIVE);
     let k = key(("composer-btn", "apps"));
     phoenix_ui_kit::focus_ring::ring_inset(
-        track(div().id("apps"), k)
+        phoenix_ui_kit::a11y::named(track(div().id("apps"), k), gpui::Role::Button, || phoenix_i18n::t!("launcher.apps"))
             .relative()
             .size(z(32.))
             .rounded(z(8.))

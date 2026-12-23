@@ -129,9 +129,9 @@ fn quick_strip<H: MenuHost>(e: &Entity<H>, ch: Id, id: Id, quick: Vec<QuickReact
     let mut strip = div().flex().items_center().gap(z(4.)).p(z(8.));
     for (i, q) in quick.into_iter().enumerate() {
         let e = e.clone();
+        let spoken = q.emoji.clone();
         strip = strip.child(div().flex_1().min_w_0().flex().justify_center().child(
-            div()
-                .id(("menu-quick", i))
+            phoenix_ui_kit::a11y::named(div().id(("menu-quick", i)), gpui::Role::MenuItem, move || phoenix_ui_kit::a11y::emoji_name(&spoken).into())
                 .flex_none()
                 .size(z(44.))
                 .rounded(z(8.))

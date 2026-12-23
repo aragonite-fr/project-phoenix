@@ -25,6 +25,16 @@ pub fn bar_button(id: impl Into<gpui::ElementId>) -> gpui::Stateful<Div> {
 
 const ICON_EASE_MS: u64 = 400;
 
+trait NamedTip {
+    fn named_tip(self, label: SharedString) -> Self;
+}
+
+impl NamedTip for gpui::Stateful<Div> {
+    fn named_tip(self, label: SharedString) -> Self {
+        phoenix_ui_kit::a11y::named(self.tip(label.clone()), gpui::Role::Button, || label)
+    }
+}
+
 pub fn tool_button(id: &'static str, msg: u64, i: SharedString, _size: f32) -> gpui::Stateful<Div> {
     use gpui::AnimationExt;
     let k = phoenix_ui_kit::hover::key(("tb-icon", id, msg));
@@ -209,8 +219,8 @@ pub fn toolbar(p: ToolbarProps, on_event: impl Fn(ToolbarEvent, &mut Window, &mu
             return div().into_any_element();
         }
         return bar
-            .child(tool_button("tb-retry", id.0, ChatIcon::Retry.path(), 20.).tip(phoenix_i18n::t!("tb.retry")).on_click(fire(|| ToolbarEvent::Retry)))
-            .child(tool_button("tb-discard", id.0, ChatIcon::Trash.path(), 20.).tip(phoenix_i18n::t!("tb.delete")).on_click(fire(|| ToolbarEvent::Discard)))
+            .child(tool_button("tb-retry", id.0, ChatIcon::Retry.path(), 20.).named_tip(phoenix_i18n::t!("tb.retry")).on_click(fire(|| ToolbarEvent::Retry)))
+            .child(tool_button("tb-discard", id.0, ChatIcon::Trash.path(), 20.).named_tip(phoenix_i18n::t!("tb.delete")).on_click(fire(|| ToolbarEvent::Discard)))
             .into_any_element();
     }
     let bookmarked = p.bookmarked;
@@ -220,8 +230,9 @@ pub fn toolbar(p: ToolbarProps, on_event: impl Fn(ToolbarEvent, &mut Window, &mu
             B::Quick => {
                 for (i, (emoji, eid)) in p.quick.iter().cloned().enumerate() {
                     let on = on.clone();
+                    let spoken = emoji.clone();
                     bar = bar.child(
-                        bar_button(("quick", i))
+                        phoenix_ui_kit::a11y::named(bar_button(("quick", i)), gpui::Role::Button, move || phoenix_ui_kit::a11y::emoji_name(&spoken).into())
                             .node("button", move || format!("msg-toolbar-quick-{i}"))
                             .child(phoenix_media::emoji::emoji_element(&emoji, 20.))
                             .on_click(move |_, w, cx| on(ToolbarEvent::React(emoji.clone(), eid), w, cx)),
@@ -230,52 +241,52 @@ pub fn toolbar(p: ToolbarProps, on_event: impl Fn(ToolbarEvent, &mut Window, &mu
                 div().w(z(1.)).h(z(24.)).my(z(2.)).mx(z(4.)).rounded_full().bg(tk(idx::BORDER_SUBTLE)).into_any_element()
             }
             B::CopyId => tool_button("tb-copy-id", id.0, ChatIcon::IdBadge.path(), 20.)
-                .tip(phoenix_i18n::t!("msg.copy_id"))
+                .named_tip(phoenix_i18n::t!("msg.copy_id"))
                 .on_click(move |_, _, cx| cx.write_to_clipboard(gpui::ClipboardItem::new_string(id.0.to_string())))
                 .into_any_element(),
-            B::CopyLink => tool_button("tb-copy-link", id.0, ChatIcon::Link.path(), 20.).tip(phoenix_i18n::t!("tb.copy_link")).on_click(fire(|| ToolbarEvent::CopyLink)).into_any_element(),
-            B::Configure => tool_button("tb-configure", id.0, phoenix_theme::icons::path("help"), 20.).tip(phoenix_i18n::t!("tb.configure")).on_click(fire(|| ToolbarEvent::Configure)).into_any_element(),
-            B::MarkUnread => tool_button("tb-unread", id.0, ChatIcon::Unread.path(), 20.).tip(phoenix_i18n::t!("tb.mark_unread")).on_click(fire(|| ToolbarEvent::MarkUnread)).into_any_element(),
+            B::CopyLink => tool_button("tb-copy-link", id.0, ChatIcon::Link.path(), 20.).named_tip(phoenix_i18n::t!("tb.copy_link")).on_click(fire(|| ToolbarEvent::CopyLink)).into_any_element(),
+            B::Configure => tool_button("tb-configure", id.0, phoenix_theme::icons::path("help"), 20.).named_tip(phoenix_i18n::t!("tb.configure")).on_click(fire(|| ToolbarEvent::Configure)).into_any_element(),
+            B::MarkUnread => tool_button("tb-unread", id.0, ChatIcon::Unread.path(), 20.).named_tip(phoenix_i18n::t!("tb.mark_unread")).on_click(fire(|| ToolbarEvent::MarkUnread)).into_any_element(),
             B::Bookmark => {
                 let on = on.clone();
                 tool_button("tb-bookmark", id.0, phoenix_theme::icons::path(if bookmarked { "inbox/bookmark" } else { "menu/bookmark" }), 20.)
-                    .tip(if bookmarked { phoenix_i18n::t!("tb.remove_bookmark") } else { phoenix_i18n::t!("msg.bookmark") })
+                    .named_tip(if bookmarked { phoenix_i18n::t!("tb.remove_bookmark") } else { phoenix_i18n::t!("msg.bookmark") })
                     .on_click(move |_, w, cx| on(ToolbarEvent::Bookmark(bookmarked), w, cx))
                     .into_any_element()
             }
             B::Pin => {
                 let on = on.clone();
                 tool_button("tb-pin", id.0, Icon::Pin.path(), 20.)
-                    .tip(if p.pinned { phoenix_i18n::t!("msg.unpin") } else { phoenix_i18n::t!("msg.pin") })
+                    .named_tip(if p.pinned { phoenix_i18n::t!("msg.unpin") } else { phoenix_i18n::t!("msg.pin") })
                     .on_click(move |ev, w, cx| on(ToolbarEvent::Pin { skip_confirm: ev.modifiers().shift }, w, cx))
                     .into_any_element()
             }
-            B::Thread => tool_button("tb-thread", id.0, phoenix_theme::icons::path("chat/thread"), 20.).tip(phoenix_i18n::t!("msg.create_thread")).on_click(fire(|| ToolbarEvent::Thread)).into_any_element(),
+            B::Thread => tool_button("tb-thread", id.0, phoenix_theme::icons::path("chat/thread"), 20.).named_tip(phoenix_i18n::t!("msg.create_thread")).on_click(fire(|| ToolbarEvent::Thread)).into_any_element(),
             B::ReplySelf | B::Reply => tool_button(if b == B::Reply { "tb-reply" } else { "tb-reply-self" }, id.0, Icon::Reply.path(), 20.)
-                .tip(phoenix_i18n::t!("msg.reply"))
+                .named_tip(phoenix_i18n::t!("msg.reply"))
                 .on_click(fire(|| ToolbarEvent::Reply))
                 .into_any_element(),
-            B::AddReaction => tool_button("tb-react", id.0, ChatIcon::AddReaction.path(), 20.).tip(phoenix_i18n::t!("msg.add_reaction")).on_click(fire(|| ToolbarEvent::AddReaction)).into_any_element(),
-            B::Edit => tool_button("tb-edit", id.0, ChatIcon::Edit.path(), 18.).tip(phoenix_i18n::t!("tb.edit")).on_click(fire(|| ToolbarEvent::Edit)).into_any_element(),
-            B::Forward => tool_button("tb-forward", id.0, phoenix_theme::icons::path("chat/forwarded"), 20.).tip(phoenix_i18n::t!("msg.forward")).on_click(fire(|| ToolbarEvent::Forward)).into_any_element(),
-            B::ViewThread => tool_button("tb-view-thread", id.0, phoenix_theme::icons::path("chat/thread"), 20.).tip(phoenix_i18n::t!("tb.view_thread")).on_click(fire(|| ToolbarEvent::ViewThread)).into_any_element(),
+            B::AddReaction => tool_button("tb-react", id.0, ChatIcon::AddReaction.path(), 20.).named_tip(phoenix_i18n::t!("msg.add_reaction")).on_click(fire(|| ToolbarEvent::AddReaction)).into_any_element(),
+            B::Edit => tool_button("tb-edit", id.0, ChatIcon::Edit.path(), 18.).named_tip(phoenix_i18n::t!("tb.edit")).on_click(fire(|| ToolbarEvent::Edit)).into_any_element(),
+            B::Forward => tool_button("tb-forward", id.0, phoenix_theme::icons::path("chat/forwarded"), 20.).named_tip(phoenix_i18n::t!("msg.forward")).on_click(fire(|| ToolbarEvent::Forward)).into_any_element(),
+            B::ViewThread => tool_button("tb-view-thread", id.0, phoenix_theme::icons::path("chat/thread"), 20.).named_tip(phoenix_i18n::t!("tb.view_thread")).on_click(fire(|| ToolbarEvent::ViewThread)).into_any_element(),
             B::Publish if p.crossposted => tool_button("tb-publish", id.0, phoenix_theme::icons::path("megaphone"), 20.)
-                .tip(phoenix_i18n::t!("tb.published"))
+                .named_tip(phoenix_i18n::t!("tb.published"))
                 .opacity(0.5)
                 .cursor_not_allowed()
                 .into_any_element(),
-            B::Publish => tool_button("tb-publish", id.0, phoenix_theme::icons::path("megaphone"), 20.).tip(phoenix_i18n::t!("tb.publish")).on_click(fire(|| ToolbarEvent::Publish)).into_any_element(),
+            B::Publish => tool_button("tb-publish", id.0, phoenix_theme::icons::path("megaphone"), 20.).named_tip(phoenix_i18n::t!("tb.publish")).on_click(fire(|| ToolbarEvent::Publish)).into_any_element(),
             B::Delete => {
                 let on = on.clone();
                 bar_button("tb-delete")
                     .child(icon(ChatIcon::Trash, 20., tk(idx::CONTROL_CRITICAL_SECONDARY_TEXT_DEFAULT)))
-                    .tip(phoenix_i18n::t!("tb.delete"))
+                    .named_tip(phoenix_i18n::t!("tb.delete"))
                     .on_click(move |ev, w, cx| on(ToolbarEvent::Delete { skip_confirm: ev.modifiers().shift }, w, cx))
                     .into_any_element()
             }
             B::More => {
                 let on = on.clone();
-                tool_button("tb-more", id.0, ChatIcon::More.path(), 20.).tip(phoenix_i18n::t!("tb.more")).on_click(move |ev, w, cx| on(ToolbarEvent::More(ev.position()), w, cx)).into_any_element()
+                tool_button("tb-more", id.0, ChatIcon::More.path(), 20.).named_tip(phoenix_i18n::t!("tb.more")).on_click(move |ev, w, cx| on(ToolbarEvent::More(ev.position()), w, cx)).into_any_element()
             }
         };
         bar = bar.child(el);

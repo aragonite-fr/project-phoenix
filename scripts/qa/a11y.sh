@@ -2,8 +2,8 @@
 set -eu
 
 case "$#:${1:-}" in
-    0:|1:--partial) ;;
-    *) echo "usage: $0 [--partial]" >&2; exit 2 ;;
+    0:|1:--partial|1:--menu) ;;
+    *) echo "usage: $0 [--partial|--menu]" >&2; exit 2 ;;
 esac
 
 qa=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)

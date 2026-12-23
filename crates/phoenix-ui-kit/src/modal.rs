@@ -129,8 +129,7 @@ pub fn confirm_labeled(m: Confirm, cancel_label: SharedString, on_close: Action)
         })
         .child(
             crate::focus_ring::ring(
-                div()
-                    .id("modal-close")
+                crate::a11y::named(div().id("modal-close"), gpui::Role::Button, || phoenix_i18n::t!("common.close"))
                     .absolute()
                     .top(z(8.))
                     .right(z(8.))

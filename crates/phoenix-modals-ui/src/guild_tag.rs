@@ -219,8 +219,7 @@ pub fn render<H: ModalsHost>(app: &H, guild: Id, cx: &mut Context<H>) -> AnyElem
         .child(left)
         .child(right)
         .child(
-            div()
-                .id("tag-modal-close")
+            phoenix_ui_kit::a11y::named(div().id("tag-modal-close"), gpui::Role::Button, || phoenix_i18n::t!("common.close"))
                 .absolute()
                 .top(z(16.))
                 .right(z(16.))

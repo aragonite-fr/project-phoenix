@@ -265,8 +265,7 @@ pub fn char_counter(remaining: i64) -> gpui::Div {
 }
 
 pub fn send_button<H: 'static>(can_send: bool, on_send: fn(&mut H, &mut gpui::Window, &mut Context<H>), cx: &mut Context<H>) -> gpui::Stateful<gpui::Div> {
-    div()
-        .id("send")
+    phoenix_ui_kit::a11y::named(div().id("send"), gpui::Role::Button, || phoenix_i18n::t!("pe.send_message"))
         .size(z(32.))
         .rounded(z(8.))
         .flex()

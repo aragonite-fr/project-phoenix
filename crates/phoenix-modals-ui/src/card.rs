@@ -135,8 +135,7 @@ fn card_inner(
         .child(div().flex_none().h(z(8.)).when(scrolls, |d| d.h(z(8. + hair)).border_t(z(hair)).border_color(c(tok(idx::BORDER_SUBTLE)))))
         .children(footer.map(|f| div().flex_none().pt(z(16.)).px(z(24.)).pb(z(8.)).flex().gap(z(8.)).justify_end().node("footer", || "modal-footer".into()).child(f)))
         .child(
-            div()
-                .id("amodal-close")
+            phoenix_ui_kit::a11y::named(div().id("amodal-close"), gpui::Role::Button, || phoenix_i18n::t!("common.close"))
                 .absolute()
                 .top(z(8.))
                 .right(z(8.))
@@ -172,8 +171,7 @@ pub fn sub_frame(id: &'static str, width: f32, title: SharedString, body: AnyEle
         .child(body)
         .child(div().pt(z(16.)).px(z(24.)).pb(z(8.)).flex().gap(z(8.)).node("footer", || "modal-footer".into()).child(footer))
         .child(
-            div()
-                .id(SharedString::from(format!("{id}-x")))
+            phoenix_ui_kit::a11y::named(div().id(SharedString::from(format!("{id}-x"))), gpui::Role::Button, || phoenix_i18n::t!("common.close"))
                 .absolute()
                 .top(z(8.))
                 .right(z(8.))

@@ -338,8 +338,7 @@ pub fn tabs_column(bar: Div, scroller: Div) -> Stateful<Div> {
 pub fn close_button<H: CardHost>(mb: &ModalBox, e: Entity<H>) -> Stateful<Div> {
     let hair = phoenix_ui_kit::viewport::hairline_css();
     let side = if mb.border_inline { 1. } else { 0. };
-    div()
-        .id("profile-modal-close")
+    phoenix_ui_kit::a11y::named(div().id("profile-modal-close"), gpui::Role::Button, || phoenix_i18n::t!("common.close"))
         .absolute()
         .top(z(8. + mb.system_bar))
         .right(z(8. - side))

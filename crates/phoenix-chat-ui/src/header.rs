@@ -90,8 +90,7 @@ pub fn discovery_notice<H: ChatHeaderHost>(app: &H, cx: &mut Context<H>) -> Opti
                     .child(discovery_notice_text()),
             )
             .child(
-                div()
-                    .id("discovery-notice-close")
+                phoenix_ui_kit::a11y::named(div().id("discovery-notice-close"), gpui::Role::Button, || phoenix_i18n::t!("common.close"))
                     .group("discovery-notice-close")
                     .flex_none()
                     .size(z(32.))
@@ -192,6 +191,7 @@ fn call_chat_header<H: ChatHeaderHost>(app: &H, cx: &mut Context<H>) -> gpui::Di
         .child(
             hdr_named::<H>("close-voice-chat", "close", ic)
                 .flex_none()
+                .when(phoenix_ui_kit::a11y::on(), |d| d.aria_label(t!("call.hide_chat")))
                 .tip(t!("call.hide_chat"))
                 .on_click(cx.listener(|a, _, _, cx| {
                     if let Some(ch) = a.selected_channel() {

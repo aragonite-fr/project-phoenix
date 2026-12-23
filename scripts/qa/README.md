@@ -12,6 +12,8 @@ Voice steps only run with `PHX_QA_VOICE=1`. The QA host forbids every capture de
 
 Run `scripts/qa/a11y.sh` to build the debug binary offline and check its accessible tree in an isolated English demo session. Set `CARGO_TARGET_DIR` to reuse an existing build. The runner needs Xvfb, xauth, xdotool, dbus-run-session, gdbus, at-spi-bus-launcher and the Atspi 2.0 GI bindings for system Python.
 
-The runner disables update checks and leaves the window at its original size. The initial report checks both sidebars as soon as the focused window exposes the message list, an article and the message input. It reports each of the five results.
+The runner disables update checks and leaves the window at its original size. The initial report checks both sidebars as soon as the focused window exposes the message list, an article and the message input. It reports each of these five results, then the names of the header buttons (threads, notifications, pins, member list) and of the message bar buttons.
 
 With `scripts/qa/a11y.sh --partial`, the runner checks both sidebars after clicking the input (`after focus`), hovering a visible message (`after hover`) and typing one letter (`after typing`). A missing sidebar at any stage leaves the remaining checks running and makes the command exit nonzero, even if the sidebar reappears. A missing initial message element or a failed run also returns nonzero.
+
+With `scripts/qa/a11y.sh --menu`, the runner hovers a visible message and checks the `Add Reaction` and `More` buttons, then right-clicks it and checks that the context menu exposes a menu with the `Reply` and `Copy Text` items.

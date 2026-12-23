@@ -14,7 +14,13 @@ from gi.repository import Atspi, GLib
 SIDEBARS = ("Servers sidebar", "Channels")
 MESSAGES = "Messages in …"
 MESSAGE_ELEMENTS = (MESSAGES, "Article", "Message input")
-CHECKS = (*SIDEBARS, *MESSAGE_ELEMENTS)
+HEADER_BUTTONS = tuple(f"button: {name}" for name in ("Threads", "Notification Settings", "Pinned Messages"))
+MEMBER_BUTTONS = ("button: Show Member List", "button: Hide Member List")
+COMPOSER_BUTTONS = tuple(f"button: {name}" for name in ("Upload a File", "Gift Nitro", "GIFs", "Stickers", "Emoji", "Apps"))
+BUTTONS = (*HEADER_BUTTONS, "Member list button", *COMPOSER_BUTTONS)
+CHECKS = (*SIDEBARS, *MESSAGE_ELEMENTS, *BUTTONS)
+HOVER_BUTTONS = ("button: Add Reaction", "button: More")
+MENU_ENTRIES = ("Menu", "menu item: Reply", "menu item: Copy Text")
 
 
 def children(node):
@@ -44,6 +50,14 @@ def snapshot(desktop, pid):
                 found.setdefault("Article", []).append(node)
             elif role == Atspi.Role.ENTRY and name.startswith("Message "):
                 found["Message input"] = node
+            elif role == Atspi.Role.PUSH_BUTTON:
+                found[f"button: {name}"] = node
+                if f"button: {name}" in MEMBER_BUTTONS:
+                    found["Member list button"] = node
+            elif role == Atspi.Role.MENU:
+                found["Menu"] = node
+            elif role == Atspi.Role.MENU_ITEM:
+                found[f"menu item: {name}"] = node
             pending.extend(child for child in children(node) if child)
         break
     return found
@@ -75,7 +89,7 @@ def rect(node):
     return node.get_extents(Atspi.CoordType.SCREEN)
 
 
-def partial_check(desktop, pid, found):
+def visible_article(found):
     viewport = rect(found[MESSAGES])
     for article in found["Article"]:
         box = rect(article)
@@ -83,11 +97,23 @@ def partial_check(desktop, pid, found):
         right = min(viewport.x + viewport.width, box.x + box.width)
         bottom = min(viewport.y + viewport.height, box.y + box.height)
         if right > left and bottom > top:
-            hover = ((left + right) // 2, (top + bottom) // 2)
-            break
-    else:
-        raise RuntimeError("no visible article to hover")
+            return (left + right) // 2, (top + bottom) // 2
+    raise RuntimeError("no visible article to hover")
 
+
+def menu_check(desktop, pid, found):
+    hover = visible_article(found)
+    xdo("mousemove", *hover)
+    time.sleep(0.5)
+    hovered = report("after hover", HOVER_BUTTONS, snapshot(desktop, pid))
+    xdo("click", 3)
+    time.sleep(0.5)
+    opened = report("context menu", MENU_ENTRIES, snapshot(desktop, pid))
+    return hovered and opened
+
+
+def partial_check(desktop, pid, found):
+    hover = visible_article(found)
     entry = rect(found["Message input"])
     if entry.width <= 0 or entry.height <= 0:
         raise RuntimeError("message input has no bounds")
@@ -103,7 +129,7 @@ def partial_check(desktop, pid, found):
     return focused and hovered and typed
 
 
-def check(desktop, app, partial):
+def check(desktop, app, partial, menu):
     deadline = time.monotonic() + 40
     window = None
     found = {}
@@ -119,17 +145,23 @@ def check(desktop, app, partial):
             break
         time.sleep(0.2)
     initial = report("initial", CHECKS, found)
-    if not partial or not all(key in found for key in MESSAGE_ELEMENTS):
+    stage = partial_check if partial else menu_check if menu else None
+    if not stage or not all(key in found for key in MESSAGE_ELEMENTS):
         return initial
     if not window:
         raise RuntimeError("no focused demo window")
-    return partial_check(desktop, app.pid, found) and initial
+    passed = stage(desktop, app.pid, found)
+    if app.poll() is not None:
+        raise RuntimeError(f"demo exited with status {app.returncode}")
+    return passed and initial
 
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("binary")
-    parser.add_argument("--partial", action="store_true")
+    stage = parser.add_mutually_exclusive_group()
+    stage.add_argument("--partial", action="store_true")
+    stage.add_argument("--menu", action="store_true")
     args = parser.parse_args()
     bus = os.environ.get("PHX_QA_PRIVATE_BUS")
     if not bus or bus != os.environ.get("DBUS_SESSION_BUS_ADDRESS") or os.environ.get("PHOENIX_MOCK") != "1":
@@ -139,7 +171,7 @@ def main():
         raise RuntimeError("AT-SPI desktop unavailable")
     app = subprocess.Popen([args.binary])
     try:
-        return check(desktop, app, args.partial)
+        return check(desktop, app, args.partial, args.menu)
     finally:
         app.terminate()
         try:

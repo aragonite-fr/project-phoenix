@@ -546,6 +546,7 @@ fn row_with(depth: u8, id: (&'static str, usize), label: Option<SharedString>, l
         .line_height(z(18.))
         .font_weight(FontWeight::MEDIUM)
         .text_color(c(tok(if danger { idx::TEXT_FEEDBACK_CRITICAL } else { idx::TEXT_STRONG })))
+        .when_some(label.clone().filter(|_| crate::a11y::on()), |d, l| d.role(gpui::Role::MenuItem).aria_label(l))
         .when(lit, |d| {
             d.bg(c(tok(if danger { idx::BACKGROUND_FEEDBACK_MOD_CRITICAL } else { idx::INTERACTIVE_BACKGROUND_HOVER })))
         })
@@ -629,6 +630,7 @@ fn panel_at(id: &'static str, root_id: &'static str, depth: u8, items: Vec<MenuI
                 }
                 let dismiss_row = dismiss.clone();
                 row(depth, ("menu-sub", ix), Some(label.clone()), open || lit, danger)
+                    .when(crate::a11y::on(), |d| d.aria_expanded(open))
                     .on_click(move |ev, w, cx| {
                         if let Some(action) = &on_click {
                             action(ev, w, cx);
@@ -704,7 +706,8 @@ fn panel_at(id: &'static str, root_id: &'static str, depth: u8, items: Vec<MenuI
                         })
                 };
                 let lit = lit && !disabled;
-                row_with(depth, ("menu-check", ix), Some(label.clone()), lit, danger, !disabled)
+                let role = if radio { gpui::Role::MenuItemRadio } else { gpui::Role::MenuItemCheckBox };
+                crate::a11y::check(row_with(depth, ("menu-check", ix), Some(label.clone()), lit, danger, !disabled), role, label.clone(), checked)
                     .when(disabled, |d| d.opacity(0.5).cursor_default())
                     .on_hover(move |h, w, cx| {
                         if *h && !disabled {
@@ -759,6 +762,7 @@ fn panel_at(id: &'static str, root_id: &'static str, depth: u8, items: Vec<MenuI
             }
             MenuItem::Disabled { label, icon } => div()
                 .id(("menu-item", ix))
+                .when(crate::a11y::on(), |d| d.role(gpui::Role::MenuItem).aria_label(label.clone()))
                 .flex_none()
                 .min_h(z(32.))
                 .p(z(8.))
@@ -861,8 +865,7 @@ fn panel_at(id: &'static str, root_id: &'static str, depth: u8, items: Vec<MenuI
             }
         });
     }
-    div()
-        .id(id)
+    crate::a11y::role(div().id(id), gpui::Role::Menu)
         .relative()
         .min_w(z(min_w(depth)))
         .max_w(z(MENU_MAX_W))

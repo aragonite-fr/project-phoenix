@@ -212,8 +212,7 @@ pub fn modal<H: InviteHost>(id: &'static str, cx: &mut Context<H>, inner: gpui::
                 .relative()
                 .child(inner)
                 .child(
-                    div()
-                        .id("modal-close")
+                    phoenix_ui_kit::a11y::named(div().id("modal-close"), gpui::Role::Button, || phoenix_i18n::t!("common.close"))
                         .absolute()
                         .top(z(12.))
                         .right(z(12.))

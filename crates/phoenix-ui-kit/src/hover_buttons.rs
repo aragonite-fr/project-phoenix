@@ -23,6 +23,17 @@ pub fn composer_button_ext(id: &'static str, i: Icon, glyph: f32, hover_bg: bool
     composer_button_full(id, i, glyph, hover_bg, false)
 }
 
+fn composer_label(id: &str) -> Option<&'static str> {
+    match id {
+        "attach" => Some("attach.upload"),
+        "gift" => Some("nitro.gift"),
+        "gif" => Some("picker.gifs"),
+        "sticker" => Some("picker.stickers"),
+        "emoji" | "edit-emoji" | "forum-compose-emoji" => Some("picker.emoji"),
+        _ => None,
+    }
+}
+
 pub fn composer_button_full(id: &'static str, i: Icon, glyph: f32, hover_bg: bool, active: bool) -> gpui::Stateful<Div> {
     use gpui::IntoElement as _;
     let k = key(("composer-btn", id));
@@ -57,6 +68,10 @@ pub fn composer_button_full(id: &'static str, i: Icon, glyph: f32, hover_bg: boo
         .cursor_pointer()
         .child(glyph_el)
         .when(composer_lottie(id).is_some(), |d| d.on_click(move |_, _, _| crate::hover_icon::clicked(k)));
+    let el = match composer_label(id) {
+        Some(name) => crate::a11y::named(el, gpui::Role::Button, || phoenix_i18n::t!(name)),
+        None => el,
+    };
     let dx = if id == "emoji" { -4. } else { 0. };
     crate::focus_ring::ring_inset(el, k, if hover_bg { 8. } else { 4. }, dx, 4.)
 }
@@ -138,7 +153,7 @@ pub fn header_button(id: &'static str, path: gpui::SharedString, selected: bool,
     let k = key(("hdr-btn", id));
     let rest = c(tok(if selected { idx::ICON_STRONG } else { idx::ICON_MUTED }));
     let hover = c(tok(if selected { idx::ICON_STRONG } else { idx::ICON_SUBTLE }));
-    track(div().id(id), k)
+    crate::a11y::named(track(div().id(id), k), gpui::Role::Button, || label.clone())
         .group(id)
         .relative()
         .size(z(32.))
@@ -162,7 +177,7 @@ pub fn header_button(id: &'static str, path: gpui::SharedString, selected: bool,
 
 pub fn header_button_disabled(id: &'static str, path: gpui::SharedString, label: gpui::SharedString) -> gpui::Stateful<Div> {
     let k = key(("hdr-btn", id));
-    track(div().id(id), k)
+    crate::a11y::named(track(div().id(id), k), gpui::Role::Button, || label.clone())
         .relative()
         .size(z(32.))
         .flex_none()

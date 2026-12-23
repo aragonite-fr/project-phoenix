@@ -643,8 +643,7 @@ fn bare_card<H: ModalsHost>(width: f32, body: AnyElement, footer: AnyElement, cx
         .child(body)
         .child(footer)
         .child(
-            div()
-                .id("amodal-close")
+            phoenix_ui_kit::a11y::named(div().id("amodal-close"), gpui::Role::Button, || phoenix_i18n::t!("common.close"))
                 .absolute()
                 .top(z(8.))
                 .right(z(8.))
