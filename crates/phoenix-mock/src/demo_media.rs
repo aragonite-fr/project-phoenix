@@ -99,6 +99,9 @@ impl HttpClient for AliasClient {
     }
 
     fn send(&self, mut req: Request<AsyncBody>) -> BoxFuture<'static, anyhow::Result<Response<AsyncBody>>> {
+        if let Some((mime, bytes)) = req.uri().host().and_then(|host| crate::stickers::media(host, req.uri().path())) {
+            return Box::pin(async move { Ok(Response::builder().header("Content-Type", mime).body(AsyncBody::from(bytes))?) });
+        }
         if let Some(uri) = alias(&req.uri().to_string()).and_then(|u| u.parse().ok()) {
             *req.uri_mut() = uri;
         }
@@ -327,5 +330,85 @@ mod tests {
     #[test]
     fn demo_urls_pass_the_media_host_filter() {
         assert!(urls().iter().all(|u| phoenix_discord::http::host_allowed(u)));
+    }
+}
+
+#[cfg(test)]
+mod sticker_tests {
+    use super::*;
+    use crate::{MockBackend, PARITY_GUILD};
+    use futures::executor::block_on;
+    use phoenix_backend::backend::Backend;
+    use phoenix_model::{AttachmentKind, Id, StickerFormat};
+
+    #[test]
+    fn catalog_has_unique_guild_and_pack_stickers() {
+        let backend = MockBackend::synchronous();
+        let mut ids = std::collections::HashSet::new();
+        for guild in &backend.inner.lock().unwrap().guilds {
+            let stickers = backend.guild_stickers(guild.id);
+            assert!(!stickers.is_empty());
+            for sticker in stickers {
+                assert_eq!(sticker.guild, Some(guild.id));
+                assert_eq!(sticker.format, StickerFormat::Png);
+                assert!(ids.insert(sticker.id));
+            }
+        }
+        assert!(backend.guild_stickers(Id(0)).is_empty());
+        let packs = block_on(backend.sticker_packs()).unwrap();
+        assert!(!packs.is_empty());
+        for pack in packs {
+            assert!(ids.insert(pack.id));
+            assert!(!pack.stickers.is_empty());
+            for sticker in pack.stickers {
+                assert_eq!(sticker.guild, None);
+                assert_eq!(sticker.format, StickerFormat::Lottie);
+                assert!(ids.insert(sticker.id));
+            }
+        }
+    }
+
+    #[test]
+    fn picker_and_sent_stickers_render_from_local_bytes() {
+        let backend = MockBackend::synchronous();
+        let channel = backend.inner.lock().unwrap().channels.iter()
+            .find(|c| c.guild == Some(PARITY_GUILD) && c.name.as_ref() == "general").unwrap().id;
+        let client = AliasClient(gpui::http_client::FakeHttpClient::with_404_response());
+        let mut stickers = backend.guild_stickers(PARITY_GUILD);
+        for pack in block_on(backend.sticker_packs()).unwrap() {
+            stickers.extend(pack.stickers);
+        }
+        let mut history = block_on(backend.load_messages(channel, None, u32::MAX)).unwrap();
+        for sticker in stickers {
+            let preview = phoenix_media::sticker_url(sticker.id.0, sticker.format)
+                .unwrap_or_else(|| phoenix_media::lottie::url(sticker.id.0));
+            block_on(backend.send_sticker(channel, sticker.id)).unwrap();
+            let updated = block_on(backend.load_messages(channel, None, u32::MAX)).unwrap();
+            assert_eq!(updated.len(), history.len() + 1);
+            let sent = updated.last().unwrap();
+            assert_eq!(sent.channel, channel);
+            let [attachment] = sent.attachments.as_slice() else { panic!("expected one sticker") };
+            assert_eq!(attachment.kind, AttachmentKind::Sticker(sticker.format));
+            assert_eq!(attachment.url, preview);
+            let mut response = block_on(client.get(&preview, Default::default(), true)).unwrap();
+            assert!(response.status().is_success());
+            let mut bytes = Vec::new();
+            block_on(response.body_mut().read_to_end(&mut bytes)).unwrap();
+            match sticker.format {
+                StickerFormat::Png => {
+                    let image = image::load_from_memory_with_format(&bytes, image::ImageFormat::Png).unwrap();
+                    assert!(image.to_rgba8().pixels().any(|pixel| pixel[3] > 0));
+                }
+                StickerFormat::Lottie => {
+                    let root = serde_json::from_slice(&bytes).unwrap();
+                    let renderer = gpui::SvgRenderer::new(Arc::new(()));
+                    let image = phoenix_media::lottie::rasterize_value(&root, &renderer, 96, false).unwrap();
+                    assert!(image.frame_count() > 1);
+                    assert!(image.as_bytes(0).unwrap().as_chunks::<4>().0.iter().any(|pixel| pixel[3] > 0));
+                }
+                _ => panic!("unexpected demo sticker format"),
+            }
+            history = updated;
+        }
     }
 }

@@ -11,6 +11,7 @@ pub mod parity;
 pub mod server_mock;
 pub mod showcase;
 pub mod stage;
+mod stickers;
 
 use std::{
     collections::HashMap,
@@ -20,6 +21,7 @@ use std::{
 
 use phoenix_backend::backend::*;
 use phoenix_backend::types::home::{Relationship, RelationshipKind};
+use phoenix_backend::types::pickers::{StickerData, StickerPackData};
 use crate::demo_media::PEOPLE as NAMES;
 use phoenix_model::*;
 
@@ -686,6 +688,9 @@ impl MockBackend {
         let Ok(mut i) = self.inner.lock() else {
             return Box::pin(async { Err(BackendError("poisoned".into())) });
         };
+        let data = stickers::by_id(sticker);
+        let format = data.as_ref().map_or(StickerFormat::Lottie, |s| s.format);
+        Self::history(&mut i, channel);
         i.next_id += 1;
         let m = Message {
             id: Id(wave_dm().0.max(channel.0) + i.next_id),
@@ -693,10 +698,11 @@ impl MockBackend {
             author: ME,
             timestamp: now(),
             attachments: vec![Attachment {
-                url: phoenix_media::lottie::url(sticker.0),
+                filename: data.map(|s| s.name).unwrap_or_default(),
+                url: phoenix_media::sticker_url(sticker.0, format).unwrap_or_else(|| phoenix_media::lottie::url(sticker.0)),
                 width: 160,
                 height: 160,
-                kind: AttachmentKind::Sticker(StickerFormat::Lottie),
+                kind: AttachmentKind::Sticker(format),
                 ..Default::default()
             }],
             ..Default::default()
@@ -1357,6 +1363,12 @@ impl Backend for MockBackend {
     fn emoji_source(&self, emoji: Id) -> BoxFuture<serde_json::Value> {
         let v = crate::showcase::emoji_source(emoji.0);
         Box::pin(async move { Ok(v) })
+    }
+    fn guild_stickers(&self, guild: Id) -> Vec<StickerData> {
+        stickers::for_guild(guild).into_iter().collect()
+    }
+    fn sticker_packs(&self) -> BoxFuture<Vec<StickerPackData>> {
+        Box::pin(async { Ok(vec![stickers::pack()]) })
     }
     fn send_sticker(&self, channel: Id, sticker: Id) -> BoxFuture<()> {
         self.push_sticker(channel, sticker)
