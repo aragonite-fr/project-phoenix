@@ -1359,6 +1359,16 @@ impl Backend for MockBackend {
     fn user_affinities(&self) -> BoxFuture<Vec<phoenix_backend::types::friends::Affinity>> {
         Box::pin(async { Ok(profile_mock::affinities()) })
     }
+    fn open_dm(&self, user: Id) -> BoxFuture<Id> {
+        let found = self.inner.lock().unwrap().users.iter().take(WAVE_DM_PEER + 1).skip(1).position(|u| u.id == user);
+        Box::pin(async move {
+            match found {
+                Some(n) if n + 1 == WAVE_DM_PEER => Ok(wave_dm()),
+                Some(n) => Ok(Id(900 + n as u64)),
+                None => Err(BackendError(phoenix_i18n::t!("backend.dm_unavailable").to_string())),
+            }
+        })
+    }
     fn quests(&self) -> BoxFuture<serde_json::Value> {
         let v = std::env::var("PHX_MOCK_QUEST").ok().and_then(|p| p.parse::<f64>().ok()).map_or(serde_json::Value::Null, |p| {
             serde_json::json!({"quests": [{"id": "1", "config": {"expires_at": "2999-01-01T00:00:00+00:00",
@@ -2613,6 +2623,18 @@ mod tests {
         assert!(snapshot().is_none());
         assert!(matches!(change(RelAction::Ignore), NavEvent::RelationshipUpsert(rel) if rel.user == user && rel.ignored && rel.kind == RelationshipKind::None));
         assert!(snapshot().unwrap().ignored);
+    }
+
+    #[test]
+    fn opening_a_dm_returns_the_existing_conversation() {
+        let backend = MockBackend::synchronous();
+        let (first, last, stranger) = {
+            let state = backend.inner.lock().unwrap();
+            (state.users[1].id, state.users[WAVE_DM_PEER].id, state.users.last().unwrap().id)
+        };
+        assert_eq!(futures::executor::block_on(backend.open_dm(first)).unwrap(), Id(900));
+        assert_eq!(futures::executor::block_on(backend.open_dm(last)).unwrap(), wave_dm());
+        assert!(futures::executor::block_on(backend.open_dm(stranger)).is_err());
     }
 
     #[test]
