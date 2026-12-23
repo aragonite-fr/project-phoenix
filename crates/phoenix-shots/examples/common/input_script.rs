@@ -7,7 +7,7 @@ use gpui::{
 };
 use phoenix_app::app::PhoenixApp;
 
-const SANDBOX: u64 = 1576039645127385188;
+use phoenix_api::rest::agent_scope::{self, TestChannels};
 
 pub const SETTLE_BUDGET: Duration = Duration::from_millis(1500);
 
@@ -31,7 +31,21 @@ pub fn settle(cx: &HeadlessAppContext) {
     }
 }
 
-pub fn script_lines(script: &str) -> Vec<String> {
+pub fn load_script() -> anyhow::Result<Option<Vec<String>>> {
+    let Ok(spec) = std::env::var("PHX_SCRIPT") else { return Ok(None) };
+    let script = std::fs::read_to_string(&spec).unwrap_or(spec);
+    script_lines(&script, agent_scope::channels).map(Some)
+}
+
+fn script_lines(script: &str, channels: impl FnOnce() -> Option<TestChannels>) -> anyhow::Result<Vec<String>> {
+    let expanded;
+    let script = if ["$TEXTE", "$GENERAL", "$VOCAL"].iter().any(|key| script.contains(key)) {
+        let c = channels().ok_or_else(|| anyhow::anyhow!("script requires test channels: check PHX_TEST_SALONS or ~/.config/phoenix-test/salons"))?;
+        expanded = script.replace("$TEXTE", &c.text.to_string()).replace("$GENERAL", &c.general.to_string()).replace("$VOCAL", &c.voice.to_string());
+        &expanded
+    } else {
+        script
+    };
     let mut out = Vec::new();
     for raw in script.lines() {
         let raw = raw.trim_end_matches('\r');
@@ -42,7 +56,7 @@ pub fn script_lines(script: &str) -> Vec<String> {
         }
         out.extend(raw.split(';').map(str::trim).map(str::to_string));
     }
-    out
+    Ok(out)
 }
 
 fn split_item(a: &str) -> anyhow::Result<(&str, Option<i64>, &str)> {
@@ -83,7 +97,7 @@ struct Run<'a, 'b> {
     report: Report,
 }
 
-pub fn run(cx: &mut HeadlessAppContext, env: &Env, script: &str) -> anyhow::Result<Report> {
+pub fn run(cx: &mut HeadlessAppContext, env: &Env, lines: &[String]) -> anyhow::Result<Report> {
     let mut r = Run {
         env,
         step: String::new(),
@@ -102,7 +116,7 @@ pub fn run(cx: &mut HeadlessAppContext, env: &Env, script: &str) -> anyhow::Resu
     r.frames(cx, 200);
     let (zoom, vp) = cx.update_window(env.win, |_, window, _| (window.page_zoom(), window.viewport_size()))?;
     println!("QA window scale={scale} zoom={zoom} viewport={vp:?}");
-    for (n, line) in script_lines(script).iter().map(String::as_str).enumerate() {
+    for (n, line) in lines.iter().map(String::as_str).enumerate() {
         if line.is_empty() || line.starts_with('#') {
             continue;
         }
@@ -421,7 +435,7 @@ impl Run<'_, '_> {
                 "members_shown" => b(a.view.show_members),
                 "help" => b(phoenix_app::shortcuts::help_open()),
                 "last_app" => last(a).and_then(|m| m.application_id).map_or_else(|| "-".into(), |m| m.0.to_string()),
-                "last_text" => last(a).filter(|m| m.channel.0 == SANDBOX).map_or_else(|| "-".into(), |m| m.content.chars().take(90).collect()),
+                "last_text" => last(a).filter(|m| agent_scope::is_sandbox(m.channel.0)).map_or_else(|| "-".into(), |m| m.content.chars().take(90).collect()),
                 "sending" => a.chat.sending.len().to_string(),
                 "uploads" => a.chat.uploads.len().to_string(),
                 "chat_error" => a.chat.error.as_ref().map_or_else(|| "-".into(), ToString::to_string),
@@ -736,5 +750,19 @@ impl Run<'_, '_> {
             _ => anyhow::bail!("unknown command {cmd}"),
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn script_channel_substitution() {
+        let channels = TestChannels { text: 101, general: 102, voice: 103 };
+        let script = "click @chat; select $TEXTE\ntext $GENERAL;$VOCAL $TEXTE  ";
+        assert_eq!(script_lines(script, || Some(channels)).unwrap(), ["click @chat", "select 101", "text 102;103 101  "]);
+        assert!(script_lines(script, || None).is_err());
+        assert_eq!(script_lines("click @chat", || None).unwrap(), ["click @chat"]);
     }
 }

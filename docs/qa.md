@@ -9,11 +9,14 @@ down / up with a click count, moves with a pressed button for drags, and
 keystrokes through `window.dispatch_keystroke` (so key bindings and the text
 input handler both see them). Between steps it reads app state and compares.
 
+Set `GENERAL` in the shell to the ID configured under that key in `~/.config/phoenix-test/salons`
+(or the absolute path in `PHX_TEST_SALONS`). Scripts can use `$TEXTE`, `$GENERAL` and `$VOCAL` directly.
+
 ```sh
 cd /mnt/windata/project-phoenix/compare/qa-input
 PHX_AGENT=1 PHX_NO_SCROLL=1 PHX_MEMBERS=true PHX_IN_VOICE=false PHX_FOLDERS=0 \
-PHX_W=1280 PHX_H=800 PHX_SCALE=1.5 PHX_GUILD=1369382919948210248 \
-PHX_CHANNEL=1403447573389381652 PHX_SCRIPT=~/discord-phoenix/scripts/qa/basic_input.qa \
+PHX_W=1280 PHX_H=800 PHX_SCALE=1.5 \
+PHX_CHANNEL="${GENERAL:?}" PHX_SCRIPT=~/discord-phoenix/scripts/qa/basic_input.qa \
 flock /tmp/phoenix-render.lock phoenix-nice ~/discord-phoenix/int-bin/real_shots qa.png
 ```
 
@@ -23,14 +26,14 @@ With `PHX_AGENT=1`, every REST call that is not a GET goes through
 `phoenix_api::rest::agent_scope` before it leaves the process (examples and the
 full app alike). The allow list is closed:
 
-- #phoenix (`1576039645127385188`): new messages, edits and deletes of a message,
+- `TEXTE`: new messages, edits and deletes of a message,
   reactions, pins, polls, typing, attachment slots, threads created from it, and a
   PATCH of the channel itself that only sets `rate_limit_per_user` and/or `topic`.
-- threads that this process created in #phoenix: messages, join, archive/lock.
-- #général (`1403447573389381652`): new messages and attachment slots only.
-- the test voice channel: `send-soundboard-sound`, plus the stream preview of a
+- threads that this process created in `TEXTE`: messages, join, archive/lock.
+- `GENERAL`: new messages and attachment slots only.
+- `VOCAL`: `send-soundboard-sound`, plus the stream preview of a
   stream in that channel.
-- interactions and scheduled messages whose `channel_id` is #phoenix.
+- interactions and scheduled messages whose `channel_id` is `TEXTE`.
 - the POST routes that only read (member search, message search tabs).
 
 Everything else is refused with `write blocked`, in particular `DELETE` or any
@@ -54,9 +57,8 @@ The test channel #phoenix was deleted on 27/11 at 19:35 from the account. No
 agent process could send that request at that time (the only `real_shots` run
 was a read-only one still loading), but nothing in Phoenix itself refused it
 either; this scope closes that. It was recreated on 28/11 with the same name, category and
-private overwrites as the test voice channel: `〢💬・phoenix`, id `1576039645127385188`. It starts
-empty, so the scroll steps run in #général (read-only) and the video step uses a test clip
-uploaded to the new channel.
+private overwrites as the test voice channel. The scroll steps use `GENERAL` (read-only)
+and the video step uses a test clip in `TEXTE`.
 
 Without `PHX_NO_SCROLL`, `PHX_MEMBERS` and `PHX_IN_VOICE`, `real_shots` copies the
 sidebar scroll, the member list toggle and the voice panel from the official client
@@ -65,11 +67,9 @@ not laid out`, `members_y` stuck at 0) and a scrolled sidebar (channel click on 
 wrong row), so the scenario pins them. `PHX_FOLDERS=0` closes every rail folder, so the
 guild step opens the second folder (40,173) and clicks its first server (40,229).
 
-#phoenix gets new test messages all the time, so the video steps do not click a
-fixed point: `select` opens #phoenix and `jump <message id>` scrolls to the test video message (`1576040049177268324`, a generated 12 s test pattern) the way a reply
-or search jump does, `@video` is the bounds of the video player painted last
-(`region video @video` hashes its pixels, `@video.br+-16,-16` is the fullscreen
-button), and `action bottom` goes back to the present afterwards.
+The video steps open `$TEXTE` and need a test clip visible in that channel.
+`@video` is the bounds of the last video player painted. `region video @video` hashes its pixels,
+`@video.br+-16,-16` targets its fullscreen button, and `action bottom` returns to the present.
 
 The offscreen window runs on GPUI's test dispatcher, whose timers only fire when its
 clock moves. `wait`, `until` and every step that drives frames advance that clock by
@@ -175,7 +175,7 @@ unread guild), `search` (loaded results, -1 when closed), `picker` (open picker 
 
 Writes from a script: with `PHX_WRITE=1`, `real_shots` sends, replies, uploads, creates threads
 and polls (text or question starting with `[Test Phoenix]`), schedules messages, votes, and runs
-application commands and components, ONLY in the sandbox channel `1576039645127385188` and in the
+application commands and components, ONLY in the sandbox channel `TEXTE` and in the
 threads it created there. A GIF picked in the picker is sent there with the test prefix in front of
 its link. With `PHX_WRITE=1` the messages this run sent can also be edited, deleted, reacted to (super reactions included), pinned and forwarded to the sandbox itself; voice messages go out only with `PHOENIX_VOICE_MESSAGE_TONE=<secs>` set, so the recorder takes a generated 440 Hz tone and never the microphone. Everything else stays refused. Run setting changes with `XDG_CONFIG_HOME` pointing at a
 copy of the config, so the local preferences of the user's Phoenix are never rewritten.

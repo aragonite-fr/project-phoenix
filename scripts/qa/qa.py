@@ -1,17 +1,74 @@
 import json
 import os
+import re
 import subprocess
-import sys
 import time
 
 MCP = os.environ.get("PHX_MCP", os.path.expanduser("~/discord-phoenix/int-bin/phoenix-mcp"))
-GUILD = os.environ.get("PHX_QA_DRY_GUILD", "1369382919948210248")
-TEXT = os.environ.get("PHX_QA_DRY_TEXT", "1576039645127385188")
-VOICE = "1574900893613039696"
-VOICE_GUILD = "1369382919948210248"
-VOICE_NAME = "phoenix-vocal"
 PREFIX = "[Test Phoenix]"
 MIN_GAP = 30.0
+UNICODE_WHITESPACE = (
+    " \t\n\v\f\r\x85\xa0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007"
+    "\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000"
+)
+
+
+def load_channels(path):
+    keys = ("TEXTE", "GENERAL", "VOCAL")
+    channels = {}
+    with open(path, "rb") as source:
+        data = source.read(4097)
+    if len(data) > 4096:
+        raise ValueError("test channel configuration exceeds 4 KiB")
+    try:
+        content = data.decode("utf-8")
+    except UnicodeDecodeError:
+        raise ValueError("test channel configuration is not UTF-8") from None
+    lines = content.removesuffix("\n").split("\n") if content else []
+    for number, line in enumerate(lines, 1):
+        line = line.strip(UNICODE_WHITESPACE)
+        if not line:
+            continue
+        key, sep, value = line.partition("=")
+        key = key.strip(UNICODE_WHITESPACE)
+        if not sep:
+            word = re.split(f"[{UNICODE_WHITESPACE}]", line, maxsplit=1)[0]
+            label = word if word in keys else "<unknown>"
+            raise ValueError(f"line {number}, key {label}: missing '='")
+        if key not in keys:
+            label = key if re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*", key) else "<unknown>"
+            raise ValueError(f"line {number}, key {label}: unknown key")
+        if key in channels:
+            raise ValueError(f"line {number}, key {key}: duplicate key")
+        value = value.strip(UNICODE_WHITESPACE)
+        channel = value.lstrip("0")
+        if not re.fullmatch(r"[0-9]+", channel) or len(channel) > 20 or int(channel) >= 2**64:
+            raise ValueError(f"line {number}, key {key}: expected a nonzero channel ID")
+        if channel in channels.values():
+            raise ValueError(f"line {number}, key {key}: channel ID already assigned")
+        channels[key] = channel
+    for key in keys:
+        if key not in channels:
+            raise ValueError(f"line {len(lines) + 1}, key {key}: missing key")
+    return channels
+
+
+def configured_channels():
+    path = os.environ.get("PHX_TEST_SALONS", "")
+    if not os.path.isabs(path):
+        home = os.environ.get("HOME", "")
+        if os.environ.get("PHOENIX_DATA_DIR") or not os.path.isabs(home):
+            raise SystemExit("test channel configuration path unavailable: set PHX_TEST_SALONS")
+        path = os.path.join(home, ".config/phoenix-test/salons")
+    try:
+        return load_channels(path)
+    except (OSError, ValueError) as error:
+        raise SystemExit(f"cannot load test channels: {error}") from None
+
+
+CHANNELS = configured_channels()
+TEXT = CHANNELS["TEXTE"]
+VOICE = CHANNELS["VOCAL"]
 
 
 def gap_from(raw):

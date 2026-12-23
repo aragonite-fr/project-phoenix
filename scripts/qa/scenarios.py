@@ -3,12 +3,12 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from qa import (GUILD, PREFIX, TEXT, VOICE, VOICE_GUILD, VOICE_NAME, Run, StepFailed, clear_composer, find, focus_composer, get, last_row,
-                mcp, menu_items, menu_pick, open_menu, own_row, region_png, send, state, text_of, tree, wait_gone, wait_text)
+from qa import (PREFIX, TEXT, VOICE, Run, StepFailed, clear_composer, find, focus_composer, get, last_row,
+                mcp, menu_items, menu_pick, open_menu, own_row, pace, region_png, send, state, text_of, tree, wait_gone, wait_text)
 
 RUN = time.strftime("%H%M%S")
 TAG = f"{PREFIX} QA {RUN}"
-ROUTE = f"/channels/{GUILD}/{TEXT}"
+ROUTE = f"/channels/@me/{TEXT}"
 
 L_REPLY = ["Reply", "Répondre"]
 L_EDIT = ["Edit Message", "Modifier le message"]
@@ -172,7 +172,6 @@ def upload():
     time.sleep(1.5)
     focus_composer()
     mcp("type_text", {"text": f"{TAG} upload"})
-    from qa import pace
     pace()
     mcp("key", {"keys": "enter"})
     wait_text(f"{TAG} upload", timeout=30)
@@ -364,13 +363,7 @@ def speaking_on():
 
 
 def check_voice_target():
-    s = state()
-    if get(s, "guild.id") != VOICE_GUILD:
-        mcp("navigate", {"route": f"/channels/{VOICE_GUILD}"})
-        time.sleep(2)
-        s = state()
-    if get(s, "guild.id") != VOICE_GUILD:
-        raise StepFailed(f"guild is {get(s, 'guild.id')}, expected {VOICE_GUILD}")
+    open_channel()
     row = find(lambda e: e["id"] == f"channels___{VOICE}")
     for dy in [300] * 30 + [-300] * 60:
         if row:
@@ -378,8 +371,8 @@ def check_voice_target():
         mcp("scroll", {"id": "sidebar", "delta_y": dy})
         time.sleep(0.2)
         row = find(lambda e: e["id"] == f"channels___{VOICE}")
-    if not row or VOICE_NAME not in text_of(row[0]):
-        raise StepFailed(f"voice row channels___{VOICE} missing or not {VOICE_NAME}")
+    if not row:
+        raise StepFailed(f"voice row channels___{VOICE} missing")
 
 
 def voice_qa_node():

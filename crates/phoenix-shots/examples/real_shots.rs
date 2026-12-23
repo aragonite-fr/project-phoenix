@@ -898,6 +898,7 @@ fn main() -> anyhow::Result<()> {
         return Ok(());
     }
     anyhow::ensure!(channels().is_some(), "set {CHANNELS_ENV}");
+    let script = input_script::load_script()?;
     let writes = ["PHX_WRITE", "PHX_SEND", "PHX_VOICE"].iter().any(|k| std::env::var_os(k).is_some());
     anyhow::ensure!(!writes || phoenix_api::rest::guard::agent_session(), "PHX_WRITE, PHX_SEND and PHX_VOICE need PHX_AGENT=1 so the REST client keeps writes inside the test channels");
     let out = std::env::args().nth(1).unwrap_or_else(|| "real.png".into());
@@ -3210,8 +3211,7 @@ fn main() -> anyhow::Result<()> {
             shoot(&mut cx, &format!("{stem}-k{i}.png"))?;
         }
     }
-    if let Ok(spec) = std::env::var("PHX_SCRIPT") {
-        let script = std::fs::read_to_string(&spec).unwrap_or(spec);
+    if let Some(script) = script {
         let env = input_script::Env { win: win.into(), app: v.clone(), stem: out.trim_end_matches(".png").to_string(), shoot: &shoot };
         let report = input_script::run(&mut cx, &env, &script)?;
         if std::env::var_os("PHX_SCRIPT_STRICT").is_some() {

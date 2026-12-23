@@ -46,10 +46,9 @@ shot 05-present
 key escape
 wait 400
 step Vidéo : lecture au clic
-select 1576039645127385188
+select $TEXTE
 wait 3000
-expect channel == 1576039645127385188
-jump 1576040049177268324
+expect channel == $TEXTE
 wait 1500
 shot 06-video-jump
 region video @video

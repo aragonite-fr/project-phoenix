@@ -2,6 +2,8 @@
 set -eu
 BIN=${PHX_BIN:-$HOME/discord-phoenix/int-bin}
 OUT=${1:-/mnt/windata/project-phoenix/qa/$(date +%Y%m%d-%H%M)}
+PY=${PHX_QA_PY:-$HOME/discord-phoenix-ref/.venv/bin/python}
+"$PY" "$(dirname "$0")/qa.py"
 mkdir -p "$OUT"
 export PHX_AUTOMATION=1 PHX_QA_REAL=1 PHX_AUTOMATION_NAME=qa PHX_MCP_SESSION="qa-run-$$"
 export PHX_MCP="$BIN/phoenix-mcp"
@@ -16,5 +18,4 @@ until [ -S "$sock" ]; do
   kill -0 "$host" 2>/dev/null || { echo "qa host exited, see $OUT/host.log"; exit 1; }
   sleep 0.5
 done
-PY=${PHX_QA_PY:-$HOME/discord-phoenix-ref/.venv/bin/python}
 "$PY" "$(dirname "$0")/scenarios.py" "$OUT"

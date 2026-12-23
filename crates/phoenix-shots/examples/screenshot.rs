@@ -17,6 +17,7 @@ fn main() -> anyhow::Result<()> {
     if std::env::var_os("PHX_FRAMES").is_some() {
         return frames_impl::run();
     }
+    let script = input_script::load_script()?;
     let mut args = std::env::args().skip(1);
     let out = args.next().unwrap_or_else(|| "phoenix.png".into());
     let login_only = args.next().as_deref() == Some("login");
@@ -115,8 +116,7 @@ fn main() -> anyhow::Result<()> {
         })?;
         pump(&mut cx, 20);
     }
-    if let Ok(spec) = std::env::var("PHX_SCRIPT") {
-        let script = std::fs::read_to_string(&spec).unwrap_or(spec);
+    if let Some(script) = script {
         let shoot = |cx: &mut HeadlessAppContext, path: &str| -> anyhow::Result<()> {
             let mut img = None;
             for _ in 0..2 {
