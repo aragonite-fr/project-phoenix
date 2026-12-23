@@ -14,7 +14,7 @@ Recount of 02/12: every "present, not verified" feature was checked against the 
 
 Update of 28/11 (overnight QA): the #phoenix test channel, deleted on 27/11, was recreated identically (`1576039645127385188`). The whole input QA in `docs/qa.md` passes again (39/39), and seven features move to "verified for real" through real writes in that channel, checked with GET: polls (creation and vote), GIFs, forwarding, threads, polls and scheduled messages, pins, voice message (generated tone) and keyboard shortcuts.
 
-<!-- real-progress {"score":84.1,"low":79.0,"high":89.0,"features":122,"verified":85,"unverified":30,"broken":4,"missing":3,"critical":26,"critical_verified":22,"critical_broken":3,"parity_rows":3302,"parity_done":3237,"at":"2026-12-23"} -->
+<!-- real-progress {"score":84.3,"low":79.0,"high":89.0,"features":122,"verified":86,"unverified":29,"broken":4,"missing":3,"critical":26,"critical_verified":22,"critical_broken":3,"parity_rows":3302,"parity_done":3237,"at":"2026-12-23"} -->
 
 ## Result
 
@@ -207,7 +207,7 @@ The work backlog drawn from this list is kept outside the repository.
 | 77 | Soundboard (play a sound) | detail | verified | popout measured in the client; 02/12 on the demo (private instance, Lounge call): popout with the per-server categories and the server rail, hover preview (speaker, play overlay, favourite star) and a click on a sound run against the mock `send-soundboard-sound`; never sent on the real account (needs the test voice channel); 11/12 demo regression on int-bin `2f40477b4` and `ca751bf18` (no failure, no panic): soundboard in the call |
 | 78 | Call view (grid, focus, tiles) | important | verified | call-view.md: mostly demo; 11/12 release demo passes on int-bin `4174ec995` and `e0e5c7116`: call view, Go Live picker, tile menu and Unfocus |
 | 79 | Voice channel text chat | detail | verified | demo 23/12/2026: in a voice call the chat button opens the channel text panel (history shown, composer "Message Lounge"), a message typed there appears in the panel; "Open Chat" also in the channel menu. Never run on a real account |
-| 80 | Voice channel status | detail | present, not verified | `modals/voice_status.rs` |
+| 80 | Voice channel status | detail | verified | demo 23/12/2026: connected to Lounge in the demo, "Set a channel status" opens the dialog, "movie night" shows under the channel, emptying the field and pressing Enter clears it (with injected keys, the newline Enter leaves in the field used to be saved as a blank status, now stripped) (`captures/vs-13..16`); the mock only answers this write (`phoenix-mock` test), never run on a real account; `modals/voice_status.rs` |
 
 ### Video and streaming
 

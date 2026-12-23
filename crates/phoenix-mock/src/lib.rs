@@ -1108,6 +1108,24 @@ fn demo_gif_search(query: &str) -> Vec<phoenix_backend::types::pickers::GifItem>
 }
 
 impl Backend for MockBackend {
+    fn guarded_write(&self, w: phoenix_api::rest::guard::GuardedWrite) -> BoxFuture<()> {
+        let refused = BackendError(w.refusal().to_string());
+        let id = w.path.strip_prefix("/channels/").and_then(|p| p.strip_suffix("/voice-status")).and_then(|p| p.parse::<u64>().ok());
+        let target = id.and_then(|id| {
+            let probe = phoenix_api::rest::guard::GuardedWrite::voice_channel_status(id, "");
+            if w.method != probe.method || w.path != probe.path {
+                return None;
+            }
+            let status = w.body.as_ref()?.get("status")?.as_str()?.to_owned();
+            let i = self.inner.lock().ok()?;
+            let c = i.channels.iter().find(|c| c.id == Id(id) && c.kind == ChannelKind::Voice)?;
+            Some((c.id, c.unread, c.mentions, status))
+        });
+        let Some((channel, unread, mentions, status)) = target else { return Box::pin(async move { Err(refused) }) };
+        phoenix_backend::voice_start_time::set_channel_status(channel.0, Some(&status));
+        self.emit_later(self.latency, move || AppEvent::ChannelUnread { channel, unread, mentions });
+        Box::pin(async { Ok(()) })
+    }
     fn shop_storefront(&self) -> BoxFuture<serde_json::Value> {
         let v = parity::shop("storefront");
         Box::pin(async move { Ok(v) })
@@ -3084,5 +3102,43 @@ mod tests {
         let b = MockBackend::new();
         let w = phoenix_api::rest::guard::GuardedWrite::change_password("a", "b");
         assert!(futures::executor::block_on(phoenix_backend::backend::Backend::guarded_write(&b, w)).is_err());
+    }
+
+    #[test]
+    fn the_demo_backend_keeps_voice_channel_statuses() {
+        use phoenix_api::rest::guard::GuardedWrite;
+        use phoenix_backend::backend::Backend;
+        let b = MockBackend::new();
+        let (voice, text) = {
+            let i = b.inner.lock().unwrap();
+            let of = |kind| i.channels.iter().find(|c| c.kind == kind).unwrap().id;
+            (of(ChannelKind::Voice), of(ChannelKind::Text))
+        };
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let sink = seen.clone();
+        b.inner.lock().unwrap().sink = Some(Arc::new(move |e| {
+            if let AppEvent::ChannelUnread { channel, .. } = e {
+                sink.lock().unwrap().push(channel);
+            }
+        }));
+        let send = |channel: Id, status: &str| futures::executor::block_on(b.guarded_write(GuardedWrite::voice_channel_status(channel.0, status)));
+        let status = || phoenix_backend::voice_start_time::status(voice.0);
+        let redrawn = |n: usize| {
+            for _ in 0..200 {
+                if seen.lock().unwrap().len() >= n {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            assert_eq!(*seen.lock().unwrap(), vec![voice; n]);
+        };
+        assert!(send(voice, "pause").is_ok());
+        assert_eq!(status().as_deref(), Some("pause"));
+        redrawn(1);
+        assert!(send(voice, "").is_ok());
+        assert_eq!(status(), None);
+        redrawn(2);
+        assert!(send(text, "pause").is_err());
+        assert_eq!(phoenix_backend::voice_start_time::status(text.0), None);
     }
 }

@@ -113,7 +113,7 @@ impl PhoenixApp {
 
     pub fn submit_voice_status(&mut self, cx: &mut Context<Self>) {
         let got = with_modal(|m| match m {
-            Some(Modal::VoiceStatus(s)) if !s.saving => s.input.as_ref().map(|i| (s.channel, s.initial.clone(), i.read(cx).value().to_string())),
+            Some(Modal::VoiceStatus(s)) if !s.saving => s.input.as_ref().map(|i| (s.channel, s.initial.clone(), single_line(&i.read(cx).value()).trim().to_string())),
             _ => None,
         });
         let Some((channel, initial, text)) = got else { return };
