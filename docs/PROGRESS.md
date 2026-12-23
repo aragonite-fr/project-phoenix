@@ -264,7 +264,7 @@ The work backlog drawn from this list is kept outside the repository.
 |---|---|---|---|---|
 | 110 | Discover (servers, apps) | detail | verified for real | 03/12 QA host `PHX_QA_REAL=1` (int-bin `60c516a0`, phoenix-mcp only, read only, 20 s+ between actions, no 403/429/captcha): Discover opened from the rail, live featured servers with banners, icons and member counts, Gaming category loads its own list; partial comparison (inventory.md ⚠) |
 | 111 | Shop and Nitro (browsing) | detail | verified for real | `shop_*.rs`; 03/12 QA host `PHX_QA_REAL=1` (int-bin `60c516a0`, phoenix-mcp only, read only, 20 s+ between actions, no 403/429/captcha): Shop opens with the live collection, prices and Orbs balance, Nitro page shows the real subscription; gap: one product card preview (Yule Cat) is drawn small and offset |
-| 112 | Quests (list, accept, progress) | detail | present, not verified | page present; no quest completed |
+| 112 | Quests (list, accept, progress) | detail | present, not verified | page present; no quest completed; demo 23/12/2026 (`PHX_MOCK_QUEST=0.5`): the Quests page lists the Phoenix quest (700 Orbs) and the user panel shows "Quest 50% complete" (`captures/qu-2..5`); accepting and claiming a quest were not exercised |
 | 113 | Channel summaries, ICYMI | detail | verified | 10/12: channel summaries added (topics pill on the new messages bar, topic list, click jumps to the first message), exercised on the demo (int-bin, dashboard capture of 10/12 17:25); ICYMI still absent |
 | 114 | App directory and installing apps | detail | present, not verified | `app_profile.rs`, `modals/app_install.rs` |
 
