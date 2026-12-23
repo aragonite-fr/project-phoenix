@@ -540,6 +540,11 @@ pub fn effective_volume(st: &Store, key: &SharedString) -> f32 {
     if st.muted.contains(key) { 0. } else { st.volume.clamp(0., 1.) }
 }
 
+pub fn playback_offset(from: f32, rate: f32, src_rate: u32, channels: usize, len: usize) -> usize {
+    let frames = (from.max(0.) / rate * src_rate as f32) as usize;
+    frames.saturating_mul(channels).min(len)
+}
+
 pub fn start_playback(key: &SharedString, cx: &mut App) {
     pause(cx);
     let Some(Audio::Ready(pcm)) = audio_for(cx, key) else { return };
@@ -554,7 +559,8 @@ pub fn start_playback(key: &SharedString, cx: &mut App) {
     }
     let rate = vm::PLAYBACK_RATES[ix];
     let ch = usize::from(src.channels.max(1));
-    let off = ((from / rate) * src.rate as f32) as usize * ch;
+    let from = from.min(src.duration().as_secs_f32() * rate);
+    let off = playback_offset(from, rate, src.rate, ch, src.samples.len());
     let samples = src.samples.get(off..).map(<[f32]>::to_vec).unwrap_or_default();
     let volume = effective_volume(st, key);
     let handle = effects::play(Arc::new(Pcm { rate: src.rate, channels: src.channels, samples }), volume, false);
@@ -1911,7 +1917,8 @@ pub fn attachment_controls(url: &SharedString, cx: &App) -> AnyElement {
     let track = div()
         .relative()
         .flex_1()
-        .h(z(24.))
+        .h(z(32.))
+        .my(z(-4.))
         .mx(z(7.))
         .cursor_pointer()
         .child(attachment_track(key.clone(), frac, v.duration, cx).size_full())
@@ -1951,6 +1958,16 @@ mod tests {
         assert_eq!(canvas_width(60.), 290.);
         assert_eq!(canvas_width(4.), 56.);
         assert_eq!((canvas_width(10.) + 4.) % 6., 0.);
+    }
+
+    #[test]
+    fn playback_offset_stays_inside_the_samples() {
+        assert_eq!(playback_offset(0., 1., 48_000, 2, 1_000), 0);
+        assert_eq!(playback_offset(1., 1., 48_000, 2, 1_000_000), 96_000);
+        assert_eq!(playback_offset(1., 2., 48_000, 1, 1_000_000), 24_000);
+        assert_eq!(playback_offset(90., 1., 48_000, 2, 48_000), 48_000);
+        assert_eq!(playback_offset(-3., 1., 48_000, 2, 48_000), 0);
+        assert_eq!(playback_offset(1.5, 1., 44_100, 2, 1_000_000) % 2, 0);
     }
 
     #[test]
