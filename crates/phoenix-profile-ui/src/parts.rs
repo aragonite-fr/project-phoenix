@@ -265,8 +265,7 @@ pub fn badge_tip(b: &Badge) -> phoenix_ui_kit::tooltip::BadgeTip {
 pub fn badge_icon(b: &Badge, n: usize) -> gpui::Stateful<Div> {
     use phoenix_ui_kit::tooltip::Tipped as _;
     let link = b.link.clone();
-    div()
-        .id(("profile-badge", n as u64))
+    phoenix_ui_kit::a11y::named(div().id(("profile-badge", n as u64)), gpui::Role::Button, || badge_tip(b).title)
         .flex_none()
         .size(z(20.))
         .when(link.is_some(), |d| d.cursor_pointer())
@@ -367,8 +366,10 @@ pub fn mana_button_icon(id: impl Into<gpui::ElementId>, label: impl Into<SharedS
             idx::CONTROL_SECONDARY_BORDER_DEFAULT,
         )
     };
-    div()
-        .id(id)
+    let label: SharedString = label.into();
+    let root = div().id(id);
+    let root = if label.is_empty() { root } else { phoenix_ui_kit::a11y::named(root, gpui::Role::Button, || label.clone()) };
+    root
         .flex()
         .flex_none()
         .items_center()
@@ -388,7 +389,7 @@ pub fn mana_button_icon(id: impl Into<gpui::ElementId>, label: impl Into<SharedS
         .text_color(c(tok(fg)))
         .whitespace_nowrap()
         .when_some(icon, |d, i| d.gap(z(8.)).child(gpui::svg().path(phoenix_theme::icons::path(i)).size(z(16.)).flex_none().text_color(c(tok(fg)))))
-        .child(label.into())
+        .child(label)
 }
 
 pub fn banner_button(id: impl Into<gpui::ElementId>, icon: &str) -> gpui::Stateful<Div> {

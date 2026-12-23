@@ -296,6 +296,24 @@ CHAT_PAGES = (
 )
 
 
+SOCIAL_PAGES = (
+    ("friends online", ("tree item: Direct Messages", "link: Friends", "page tab: Online"), ("page tab: Online", "page tab: All", "page tab: Add Friend", "entry: Search", "list item: ", "button: Message", "button: More", "button: New Group DM", "button: Create DM", "link: Friends", "button: Inbox"), False),
+    ("friends all", ("page tab: All",), ("list item: ",), False),
+    ("friends pending", ("page tab: Pending",), ("list item: ", "button: Accept", "button: Ignore", "button: Cancel"), False),
+    ("add friend", ("page tab: Add Friend",), ("entry: Enter a username", "button: Send Friend Request", "button: Explore Discoverable Servers"), False),
+    ("message requests", ("link: Message Requests",), ("page tab: Requests", "list item: ", "button: Accept", "button: Ignore"), False),
+    ("spam requests", ("page tab: Spam",), ("page tab: Spam",), False),
+    ("direct message", ("link: Nelly (direct message)",), ("button: View Full Profile", "button: More", "entry: Message @Nelly", "button: 2 Mutual Servers"), False),
+    ("new message", ("button: Create DM",), ("entry: ", "check box: ", "button: Cancel", "button: Create DM"), True),
+    ("inbox unreads", ("button: Inbox",), ("page tab: Unreads", "page tab: Mentions", "button: Mark All as Read", "button: Collapse", "button: Mark As Read", "button: Notification Settings"), False),
+    ("inbox mentions", ("page tab: Mentions",), ("button: Jump", "button: Done", "button: Filter"), False),
+    ("inbox filter", ("button: Filter",), ("check box: ",), False),
+    ("inbox bookmarks", ("page tab: Bookmarks",), ("page tab: Bookmarks", "button: Jump", "button: Remove Bookmark"), False),
+    ("inbox reminders", ("page tab: Reminders",), ("page tab: Reminders",), False),
+    ("inbox scheduled", ("page tab: Scheduled",), ("page tab: Scheduled",), True),
+)
+
+
 def clickable(node):
     action = node.get_action_iface()
     return action is not None and Atspi.Action.get_n_actions(action) > 0
@@ -406,6 +424,82 @@ def search_page(desktop, app, window):
     ])
 
 
+def find(desktop, pid, prefix, timeout=8):
+    deadline = time.monotonic() + timeout
+    while True:
+        try:
+            for node in walk(desktop, pid):
+                if f"{role_name(node)}: {node.get_name() or ''}".startswith(prefix) and clickable(node):
+                    box = rect(node)
+                    if box.width > 0 and box.height > 0:
+                        return node
+        except GLib.Error:
+            pass
+        if time.monotonic() > deadline:
+            return None
+        time.sleep(0.2)
+
+
+def social_page(desktop, app, window, label, path, expected):
+    for prefix in path:
+        node = find(desktop, app.pid, prefix)
+        if node is None:
+            print("\n".join(sorted(elements(desktop, app.pid))), flush=True)
+            return verdict(f"{label} | {prefix} found", False)
+        click(window, node)
+    time.sleep(1.5)
+    if app.poll() is not None:
+        raise RuntimeError(f"demo exited with status {app.returncode}")
+    names, unnamed = set(), set()
+    survey(desktop, app.pid, names, unnamed)
+    found = elements(desktop, app.pid)
+    texts = [exposed(desktop, app.pid)]
+    if label.startswith("inbox"):
+        heading = rect(find(desktop, app.pid, "page tab: Unreads"))
+        xdo("mousemove", "--window", window, heading.x + heading.width // 2, heading.y + 250)
+        for _ in range(12):
+            xdo("click", "--repeat", 5, "--delay", 20, 5)
+            time.sleep(0.4)
+            survey(desktop, app.pid, names, unnamed)
+            texts.append(exposed(desktop, app.pid))
+    results = [verdict(f"{label} | {prefix}", any(key.startswith(prefix) for key in found)) for prefix in expected]
+    for item in sorted(unnamed):
+        print(f"{label} | unnamed | {item}", flush=True)
+    results.append(verdict(f"{label} | every control is named", not unnamed))
+    leaks = sorted({line for text in texts for line in text.splitlines() if "zorglub" in line})
+    for line in leaks:
+        print(f"{label} | leaked | {line}", flush=True)
+    results.append(verdict(f"{label} | hidden spoilers are not exposed", not leaks))
+    if not all(results):
+        print("\n".join(sorted(found)), flush=True)
+    return all(results)
+
+
+def social_check(desktop, app):
+    deadline = time.monotonic() + 40
+    window = None
+    while time.monotonic() < deadline:
+        if app.poll() is not None:
+            raise RuntimeError(f"demo exited with status {app.returncode}")
+        window = focus(app.pid, window)
+        try:
+            found = snapshot(desktop, app.pid)
+        except GLib.Error:
+            found = {}
+        if window and all(key in found for key in MESSAGE_ELEMENTS):
+            break
+        time.sleep(0.2)
+    if not window:
+        raise RuntimeError("no focused demo window")
+    results = []
+    for label, path, expected, leave in SOCIAL_PAGES:
+        results.append(social_page(desktop, app, window, label, path, expected))
+        if leave:
+            xdo("key", "--window", window, "Escape")
+            time.sleep(0.5)
+    return all(results)
+
+
 def secrets_hidden(text, where):
     for line in sorted({line for line in text.splitlines() if "zorglub" in line}):
         print(f"{where} | leaked | {line}", flush=True)
@@ -451,6 +545,7 @@ def main():
     stage.add_argument("--menu", action="store_true")
     stage.add_argument("--login", action="store_true")
     stage.add_argument("--chat", action="store_true")
+    stage.add_argument("--social", action="store_true")
     args = parser.parse_args()
     bus = os.environ.get("PHX_QA_PRIVATE_BUS")
     if not bus or bus != os.environ.get("DBUS_SESSION_BUS_ADDRESS") or os.environ.get("PHOENIX_MOCK") != "1":
@@ -464,6 +559,8 @@ def main():
             return login_check(desktop, app)
         if args.chat:
             return chat_check(desktop, app)
+        if args.social:
+            return social_check(desktop, app)
         return check(desktop, app, args.partial, args.menu)
     finally:
         app.terminate()

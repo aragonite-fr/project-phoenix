@@ -1,5 +1,5 @@
 use gpui::{AnyElement, App, ElementId, Entity, ParentElement, Styled, div};
-use phoenix_ui_kit::a11y::scoped;
+use phoenix_ui_kit::a11y::{scoped, veiled};
 
 use crate::app::PhoenixApp;
 use crate::model::{Embed, Message};
@@ -32,11 +32,12 @@ pub fn hides_text(app: &PhoenixApp, m: &Message) -> bool {
 }
 
 pub fn media(app: &PhoenixApp, entity: &Entity<PhoenixApp>, m: &Message, cx: &App) -> Vec<AnyElement> {
+    let covered = m.content.contains("||") && !phoenix_base::prefs::spoilers_always() && phoenix_text::markdown::has_spoiler_link(&m.content);
     m.attachments
         .iter()
         .enumerate()
         .map(|(i, a)| scoped(("list-attachment", i), super::attachment(a, cx)))
-        .chain(m.embeds.iter().filter(|e| shows_embed(app, e)).enumerate().map(|(i, e)| scoped(("list-embed", i), super::embed(app, entity, e, cx))))
+        .chain(m.embeds.iter().filter(|e| shows_embed(app, e)).enumerate().map(|(i, e)| veiled(("list-embed", i), covered, super::embed(app, entity, e, cx))))
         .chain(super::invite_embed::render(app, entity, m.author, &m.content, cx).into_iter().enumerate().map(|(i, e)| scoped(("list-invite", i), e)))
         .collect()
 }

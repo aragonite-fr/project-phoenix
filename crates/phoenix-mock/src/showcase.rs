@@ -405,7 +405,8 @@ pub fn a11y_messages(channel: Id, next_id: &mut u64, ts: i64) -> Vec<Message> {
         phoenix_discord::message_store::record(&m);
     }
 
-    let secret = message(id(), "zorg secret ||zorglub-content||");
+    let linked = Embed { title: Some("||zorglub-linked||".into()), url: Some("https://example.com/linked".into()), ..Default::default() };
+    let secret = Message { embeds: vec![linked], ..message(id(), "zorg secret ||zorglub-content||") };
     let reply = Message { reply_to: Some(secret.id), ..message(id(), "zorg reply") };
     let embed = Embed { title: Some("||zorglub-title||".into()), description: Some("||zorglub-description||".into()), ..Default::default() };
     let attachment = |kind: AttachmentKind, filename: &str, url: &str| Attachment {

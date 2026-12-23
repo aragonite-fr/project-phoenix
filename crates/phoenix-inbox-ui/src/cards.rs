@@ -157,6 +157,7 @@ pub fn cozy_message_with<H: AppHost>(app: &H, m: &Message, pad_y: f32, cx: &mut 
                         false,
                     )
                     .id(("inbox-author", m.id.0))
+                    .map(|d| phoenix_ui_kit::a11y::named(d, gpui::Role::Link, || name.clone()))
                     .cursor_pointer()
                     .hover(|s| s.underline())
                     .on_click(open_author)
@@ -262,15 +263,18 @@ pub fn message_entry<H: AppHost>(
         app,
         ch,
         vec![
-            sm_icon_button(("inbox-jump", id.0), "inbox/jump").on_click(cx.listener(move |a, _, _, cx| a.jump_from_inbox(ch, id, cx))),
-            sm_icon_button(("inbox-x", id.0), close_glyph).on_click(cx.listener(move |a, _, _, cx| close(a, cx))),
+            phoenix_ui_kit::a11y::named(sm_icon_button(("inbox-jump", id.0), "inbox/jump"), gpui::Role::Button, || phoenix_i18n::t!("inbox.jump")).on_click(cx.listener(move |a, _, _, cx| a.jump_from_inbox(ch, id, cx))),
+            phoenix_ui_kit::a11y::named(sm_icon_button(("inbox-x", id.0), close_glyph), gpui::Role::Button, || match close_glyph {
+                "close" => phoenix_i18n::t!("tb.remove_bookmark"),
+                _ => phoenix_i18n::t!("common.done"),
+            }).on_click(cx.listener(move |a, _, _, cx| close(a, cx))),
         ],
         s,
     );
     inbox_box()
         .node("listitem", move || format!("inbox-item-{}", id.0))
         .flex_col_reverse()
-        .child(div().pt(z(12.)).pb(z(12.)).child(cozy_message(app, m, 2., cx)))
+        .child(div().pt(z(12.)).pb(z(12.)).child(phoenix_ui_kit::a11y::scoped(("inbox-msg", id.0), cozy_message(app, m, 2., cx))))
         .child(sticky_head(div().id(("inbox-head", id.0)).child(head), s))
         .into_any_element()
 }

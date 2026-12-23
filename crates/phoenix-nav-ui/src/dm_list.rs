@@ -41,9 +41,14 @@ pub fn top<H: RailHost>(entity: &Entity<H>, cx: &App) -> impl IntoElement {
         let quest = if id == "quests" { entry.clone() } else { Default::default() };
         let strong = quest.onboarding;
         let hero = quest.hero.clone();
+        let spoken: SharedString = match count {
+            0 => label.clone(),
+            1 => format!("{label}, {}", phoenix_i18n::t!("a11y.mentions_one", n = count)).into(),
+            _ => format!("{label}, {}", phoenix_i18n::t!("a11y.mentions_other", n = count)).into(),
+        };
         div().w_full().pl(z(8.)).pr(z(8.)).py(z(1.)).child(
-            div()
-                .id(id)
+            phoenix_ui_kit::a11y::named(div().id(id), gpui::Role::Link, || spoken)
+                .when(selected && phoenix_ui_kit::a11y::on(), |d| d.aria_selected(true))
                 .when(id == "quests", |d| d.group("quests-row"))
                 .when(id == "quests" && hero.is_some(), |d| {
                     hover::track(d, hover::key("quests-hero-hover"))
@@ -169,7 +174,7 @@ pub fn top<H: RailHost>(entity: &Entity<H>, cx: &App) -> impl IntoElement {
                         .flex()
                         .gap(z(4.))
                         .child(
-                            btn("dm-more", gpui::svg().path(phoenix_theme::icons::path("more-horizontal")))
+                            phoenix_ui_kit::a11y::named(btn("dm-more", gpui::svg().path(phoenix_theme::icons::path("more-horizontal"))), gpui::Role::Button, || phoenix_i18n::t!("header.more"))
                                 .when(!dm_more_open, |d| d.opacity(0.))
                                 .group_hover("dm-header", |s| s.opacity(1.))
                                 .tip(phoenix_i18n::t!("header.more"))
@@ -180,7 +185,7 @@ pub fn top<H: RailHost>(entity: &Entity<H>, cx: &App) -> impl IntoElement {
                                 }),
                         )
                         .child(
-                            btn("new-dm", gpui::svg().path(phoenix_theme::icons::path("plus-medium")))
+                            phoenix_ui_kit::a11y::named(btn("new-dm", gpui::svg().path(phoenix_theme::icons::path("plus-medium"))), gpui::Role::Button, || phoenix_i18n::t!("groupdm.create"))
                                 .node("button", || "dm-new".into())
                                 .tip(phoenix_i18n::t!("groupdm.create"))
                                 .on_click(move |_, _, cx| e.update(cx, |a, cx| a.open_group_dm_picker(cx))),

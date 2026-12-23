@@ -29,8 +29,9 @@ pub fn group_dm<H: InboxHost>(app: &H, cx: &mut Context<H>) -> Option<AnyElement
     for u in friends {
         let on = p.picked.contains(&u);
         let user = app.user(u);
+        let spoken = user.map(|u| format!("{}, {}", u.display_name, u.name)).unwrap_or_default();
         list = list.child(
-            phoenix_ui_kit::hover::track(div().id(("gdm-friend", u.0)), phoenix_ui_kit::hover::key(("gdm-friend", u.0)))
+            phoenix_ui_kit::a11y::check(phoenix_ui_kit::hover::track(div().id(("gdm-friend", u.0)), phoenix_ui_kit::hover::key(("gdm-friend", u.0))), gpui::Role::CheckBox, spoken.into(), on)
                 .relative()
                 .child(phoenix_ui_kit::hover::fade_layer(
                     phoenix_ui_kit::hover::key(("gdm-friend", u.0)),
@@ -120,7 +121,7 @@ pub fn group_dm<H: InboxHost>(app: &H, cx: &mut Context<H>) -> Option<AnyElement
                         .flex()
                         .items_center()
                         .text_size(z(16.))
-                        .when_some(p.search.clone(), |d, s| d.child(Input::new(&s).appearance(false).bordered(false))),
+                        .when_some(p.search.clone(), |d, s| d.child(Input::new(&s).aria_label(phoenix_i18n::t!("groupdm.placeholder")).appearance(false).bordered(false))),
                 ),
         )
         .child(

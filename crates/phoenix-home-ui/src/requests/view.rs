@@ -87,8 +87,9 @@ fn open_request<H: FriendsHost>(app: &mut H, ch: Id, window: &mut gpui::Window, 
 
 fn header<H: FriendsHost>(app: &H, spam: bool, cx: &mut Context<H>) -> impl IntoElement {
     let pill = |id: &'static str, label: SharedString, sel: bool, to_spam: bool, cx: &mut Context<H>| {
-        div()
-            .id(id)
+        let spoken = label.clone();
+        phoenix_ui_kit::a11y::named(div().id(id), gpui::Role::Tab, || spoken)
+            .when(phoenix_ui_kit::a11y::on(), |d| d.aria_selected(sel))
             .mx(z(8.))
             .px(z(12.))
             .py(z(4.))
@@ -225,8 +226,8 @@ fn row<H: FriendsHost>(app: &H, ch: Id, first: bool, spam: bool, cx: &mut Contex
         .min_w_0()
         .child(div().group_hover(group.clone(), |s| s.invisible()).child(mutual_line))
         .child(div().absolute().top_0().left_0().right_0().invisible().group_hover(group.clone(), |s| s.visible()).child(preview_line(app, ch)));
-    div()
-        .id(("req", ch.0))
+    let spoken: SharedString = format!("{name}, {stamp}").into();
+    phoenix_ui_kit::a11y::named(div().id(("req", ch.0)), gpui::Role::ListItem, || spoken)
         .group(group)
         .flex_none()
         .px(z(10.))

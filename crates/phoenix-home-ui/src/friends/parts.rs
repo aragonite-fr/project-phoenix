@@ -3,8 +3,7 @@ use phoenix_theme::{Palette, c, generated::idx, tok, z};
 use phoenix_ui_kit::tooltip::Tipped as _;
 
 pub fn text_button(id: &'static str, label: SharedString, size: f32, line: f32, color: usize) -> gpui::Stateful<gpui::Div> {
-    div()
-        .id(id)
+    phoenix_ui_kit::a11y::named(div().id(id), gpui::Role::Button, || label.clone())
         .flex_none()
         .self_start()
         .cursor_pointer()
@@ -26,8 +25,7 @@ pub fn action_button(id: (&'static str, u64), name: &str, accept: bool, tip: Sha
 
 pub fn round_button(id: (&'static str, u64), name: &str, hover: Hsla, tip: SharedString) -> gpui::Stateful<gpui::Div> {
     let g = SharedString::from(format!("{}-{}", id.0, id.1));
-    div()
-        .id(id)
+    phoenix_ui_kit::a11y::named(div().id(id), gpui::Role::Button, || tip.clone())
         .group(g.clone())
         .size(z(36.))
         .flex_none()

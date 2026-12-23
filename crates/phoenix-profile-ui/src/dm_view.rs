@@ -186,6 +186,10 @@ pub fn activity_card<H: DmProfileHost>(app: &H, a: &Activity, n: usize, bot: boo
         Some(u) => img(u.clone()).size(z(60.)).rounded(z(8.)).flex_none().into_any_element(),
         None => div().size(z(60.)).rounded(z(8.)).flex_none().bg(c(tok(idx::BACKGROUND_MOD_NORMAL))).into_any_element(),
     });
+    let spoken: SharedString = match &heading {
+        Some(h) => format!("{title}, {h}").into(),
+        None => title.clone(),
+    };
     let text_default = c(tok(idx::TEXT_DEFAULT));
     let details = div()
         .self_center()
@@ -207,7 +211,7 @@ pub fn activity_card<H: DmProfileHost>(app: &H, a: &Activity, n: usize, bot: boo
         )
         .children(timer.map(|t| div().flex().flex_wrap().items_center().gap_x(z(8.)).child(t)))
         .children(progress_bar);
-    let card = overlay_card(("dm-panel-activity", key))
+    let card = phoenix_ui_kit::a11y::named(overlay_card(("dm-panel-activity", key)), gpui::Role::Button, || spoken)
         .gap(z(8.))
         .p(z(8.))
         .cursor_pointer()
@@ -226,8 +230,7 @@ pub fn activity_card<H: DmProfileHost>(app: &H, a: &Activity, n: usize, bot: boo
                 .text_color(c(tok(header_fg)))
                 .child(div().min_w_0().text_ellipsis().whitespace_nowrap().child(title))
                 .child(
-                    div()
-                        .id(("profile-activity-more", key))
+                    phoenix_ui_kit::a11y::named(div().id(("profile-activity-more", key)), gpui::Role::Button, || t!("profile.more"))
                         .flex()
                         .flex_none()
                         .mr(z(4.))
@@ -279,8 +282,7 @@ fn commands_card<H: DmProfileHost>(app: &H, i: &Info, uid: Id, cx: &mut Context<
     let e = cx.entity();
     let rows = list.into_iter().enumerate().map(|(n, (id, name, desc))| {
         let e = e.clone();
-        div()
-            .id(("dm-panel-command", uid.0.wrapping_mul(64).wrapping_add(n as u64)))
+        phoenix_ui_kit::a11y::named(div().id(("dm-panel-command", uid.0.wrapping_mul(64).wrapping_add(n as u64))), gpui::Role::Button, || format!("/{name}").into())
             .flex()
             .flex_col()
             .px(z(8.))
@@ -319,8 +321,7 @@ fn wishlist_card<H: DmProfileHost>(app: &H, i: &Info, uid: Id, cx: &mut Context<
             .child(label)
     });
     let view_all = (board.wishlist.len() > 3 || fresh > 0).then(|| {
-        div()
-            .id(("dm-panel-wishlist-all", uid.0))
+        phoenix_ui_kit::a11y::named(div().id(("dm-panel-wishlist-all", uid.0)), gpui::Role::Button, || t!("wishlist.view_all"))
             .px(z(8.))
             .h(z(24.))
             .flex()
@@ -338,8 +339,7 @@ fn wishlist_card<H: DmProfileHost>(app: &H, i: &Info, uid: Id, cx: &mut Context<
     let tiles = board.wishlist.iter().take(3).enumerate().map(|(n, it)| {
         let e = cx.entity();
         let sku = it.sku.clone();
-        div()
-            .id(("dm-panel-wishlist-item", uid.0.wrapping_mul(4).wrapping_add(n as u64)))
+        phoenix_ui_kit::a11y::named(div().id(("dm-panel-wishlist-item", uid.0.wrapping_mul(4).wrapping_add(n as u64))), gpui::Role::Button, || it.name.clone())
             .size(z(78.))
             .flex_none()
             .rounded(z(8.))
@@ -381,7 +381,7 @@ fn widget_card<H: DmProfileHost>(app: &H, uid: Id, themed: bool, cx: &mut Contex
     }
     let e = cx.entity();
     games::breadcrumb(&board.games, themed)
-        .map(|b| b.on_click(move |_, _, cx| e.update(cx, |a, cx| a.open_profile_modal(uid, cx))).into_any_element())
+        .map(|b| phoenix_ui_kit::a11y::named(b, gpui::Role::Button, || t!("board.game_collection")).on_click(move |_, _, cx| e.update(cx, |a, cx| a.open_profile_modal(uid, cx))).into_any_element())
 }
 
 fn load_failed_notice<H: DmProfileHost>(app: &H, uid: Id) -> Option<Div> {
@@ -581,8 +581,7 @@ fn blocked_notice<H: DmProfileHost>(app: &H, uid: Id, blocked: bool, ignored: bo
             .when(blocked, |d| d.child(text(t!("dm_panel.you_blocked"))))
             .when(ignored, |d| {
                 d.child(text(t!("dm_panel.you_ignored"))).child(text("\u{2022}".into())).child(
-                    div()
-                        .id(("dm-panel-unignore", uid.0))
+                    phoenix_ui_kit::a11y::named(div().id(("dm-panel-unignore", uid.0)), gpui::Role::Button, || t!("menu.unignore"))
                         .text_size(z(14.))
                         .line_height(z(18.))
                         .font_weight(FontWeight::SEMIBOLD)
@@ -619,8 +618,7 @@ fn hidden_panel<H: DmProfileHost>(app: &H, uid: Id, i: &Info, blocked: bool, cx:
     });
     let e2 = cx.entity();
     let dismiss = (!blocked).then(|| {
-        div()
-            .id(("dm-panel-hide-again", uid.0))
+        phoenix_ui_kit::a11y::named(div().id(("dm-panel-hide-again", uid.0)), gpui::Role::Button, || t!("dm_panel.dont_show_again"))
             .text_size(z(14.))
             .line_height(z(18.))
             .font_weight(FontWeight::MEDIUM)
@@ -749,8 +747,7 @@ fn panel<H: DmProfileHost>(app: &H, uid: Id, cx: &mut Context<H>) -> AnyElement 
                     .flex_col()
                     .child(bio_lines(&b))
                     .when(more, |d| d.child(
-                        div()
-                            .id("dm-panel-full-bio")
+                        phoenix_ui_kit::a11y::named(div().id("dm-panel-full-bio"), gpui::Role::Button, || t!("profile.view_full_bio"))
                             .mt(z(8.))
                             .text_size(z(12.))
                             .line_height(z(16.))
@@ -784,8 +781,7 @@ fn panel<H: DmProfileHost>(app: &H, uid: Id, cx: &mut Context<H>) -> AnyElement 
         let e3 = e.clone();
         let system = i.user.as_deref().is_some_and(User::is_system);
         let footer = div().flex_none().when(!system, |d| d.p(z(16.))).when(!system, |d| d.child(
-            div()
-                .id("dm-panel-view-full")
+            phoenix_ui_kit::a11y::named(div().id("dm-panel-view-full"), gpui::Role::Button, || t!("profile.view_full"))
                 .w_full()
                 .h(z(39.))
                 .rounded(z(8.))

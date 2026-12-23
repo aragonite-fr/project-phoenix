@@ -105,7 +105,7 @@ pub fn pins_popout<H: PinsHost>(app: &H, cx: &mut Context<H>) -> Option<AnyEleme
                         .invisible()
                         .group_hover("pin", |s| s.visible())
                         .child(sm_text_button(("pin-jump", id.0), phoenix_i18n::t!("pins.jump"), false).on_click(cx.listener(move |a, _, _, cx| a.jump_to_message(ch, id, cx))))
-                        .child(sm_icon_button(("pin-unpin", id.0), "close").on_click({
+                        .child(phoenix_ui_kit::a11y::named(sm_icon_button(("pin-unpin", id.0), "close"), gpui::Role::Button, || phoenix_i18n::t!("msg.unpin")).on_click({
                             let mut m = m.clone();
                             m.pinned = true;
                             cx.listener(move |a, ev: &gpui::ClickEvent, _, cx| {

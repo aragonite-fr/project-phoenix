@@ -633,7 +633,7 @@ pub fn embed_for_msg<H: ChatHost>(app: &H, entity: &Entity<H>, e: &Embed, sel: O
             .when(url.is_some(), |d| d.hover(|s| s.underline()))
             .child(embed_title_el(entity, rich, 0, sel.map(|(m, b)| (m, b + selection::EMBED_TITLE))))
             .when_some(url, |d, u| {
-                phoenix_ui_kit::a11y::named(d, gpui::Role::Link, || t.clone()).cursor_pointer().on_click(move |_, _, cx| {
+                phoenix_ui_kit::a11y::named(d, gpui::Role::Link, || phoenix_ui_kit::a11y::spoken_source(&t, &phoenix_ui_kit::a11y::spoiler_label())).cursor_pointer().on_click(move |_, _, cx| {
                     if !selection::has_selection() {
                         cx.open_url(&u);
                     }

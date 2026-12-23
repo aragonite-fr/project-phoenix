@@ -29,8 +29,7 @@ pub fn sm_icon_button(id: impl Into<gpui::ElementId>, glyph: &str) -> gpui::Stat
 }
 
 pub fn sm_text_button(id: impl Into<gpui::ElementId>, label: SharedString, primary: bool) -> gpui::Stateful<gpui::Div> {
-    div()
-        .id(id)
+    phoenix_ui_kit::a11y::named(div().id(id), gpui::Role::Button, || label.clone())
         .h(z(32.))
         .flex_none()
         .px(z(12.))
@@ -80,8 +79,8 @@ pub fn tab_bar<H: AppHost>(sel: InboxTab, on_tab: OnTab<H>, cx: &mut Context<H>)
     for (i, (t, id, key)) in TABS.into_iter().enumerate() {
         let on = t == sel;
         bar = bar.child(
-            div()
-                .id(id)
+            phoenix_ui_kit::a11y::named(div().id(id), gpui::Role::Tab, || phoenix_i18n::t!(key))
+                .when(phoenix_ui_kit::a11y::on(), |d| d.aria_selected(on))
                 .debug_selector(move || id.to_owned())
                 .flex_1()
                 .min_w_0()
@@ -329,8 +328,7 @@ pub fn inbox_box() -> gpui::Div {
 }
 
 pub fn unread_jump_button(id: Id) -> gpui::Stateful<gpui::Div> {
-    div()
-        .id(("inbox-unread-jump", id.0))
+    phoenix_ui_kit::a11y::named(div().id(("inbox-unread-jump", id.0)), gpui::Role::Button, || phoenix_i18n::t!("inbox.jump"))
         .group("inbox-unread-jump")
         .flex()
         .items_center()

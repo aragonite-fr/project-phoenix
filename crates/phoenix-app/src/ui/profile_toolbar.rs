@@ -124,20 +124,20 @@ pub fn relationship_button(app: &PhoenixApp, uid: Id, cx: &mut Context<PhoenixAp
         return None;
     }
     let rel = app.nav.relationship(uid).map(|r| r.kind).unwrap_or(RelationshipKind::None);
-    let b = |id: &'static str, icon: &str| crate::ui::profile::banner_button((id, uid.0), icon);
+    let b = |id: &'static str, icon: &str, key: &'static str| phoenix_ui_kit::a11y::named(crate::ui::profile::banner_button((id, uid.0), icon), gpui::Role::Button, || crate::t!(key));
     Some(match rel {
         RelationshipKind::Blocked => return None,
-        RelationshipKind::Friend => b("profile-friend", "user-check")
+        RelationshipKind::Friend => b("profile-friend", "user-check", "ptb.friend")
             .tooltip(crate::ui::tooltip::tip(crate::t!("ptb.friend")))
             .on_click(move |ev, w, _| crate::ui::extra_menus::open(crate::ui::extra_menus::Target::FriendActions(uid), ev.position(), w)),
-        RelationshipKind::Incoming => b("profile-pending-in", "user-clock")
+        RelationshipKind::Incoming => b("profile-pending-in", "user-clock", "ptb.incoming")
             .tooltip(crate::ui::tooltip::tip(crate::t!("ptb.incoming")))
             .on_click(move |ev, w, _| crate::ui::extra_menus::open(crate::ui::extra_menus::Target::FriendActions(uid), ev.position(), w)),
-        RelationshipKind::Outgoing => b("profile-pending-out", "user-clock")
+        RelationshipKind::Outgoing => b("profile-pending-out", "user-clock", "ptb.outgoing")
             .tooltip(crate::ui::tooltip::tip(crate::t!("ptb.outgoing")))
             .opacity(0.5)
             .cursor_default(),
-        RelationshipKind::None => b("profile-add-friend", "invite").tooltip(crate::ui::tooltip::tip(crate::t!("ptb.add_friend"))).on_click(cx.listener(
+        RelationshipKind::None => b("profile-add-friend", "invite", "ptb.add_friend").tooltip(crate::ui::tooltip::tip(crate::t!("ptb.add_friend"))).on_click(cx.listener(
             move |a, _, _, cx| a.friend_menu_action(uid, cx),
         )),
     })

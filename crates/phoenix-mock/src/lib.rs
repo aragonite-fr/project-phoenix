@@ -691,7 +691,9 @@ impl MockBackend {
             out.extend(crate::showcase::messages(channel, guild, general, &mut inner.next_id, ts));
             if std::env::var_os("PHX_MOCK_A11Y").is_some() {
                 let after = out.last().map_or(ts, |m| m.timestamp) + 60;
-                out.extend(crate::showcase::a11y_messages(channel, &mut inner.next_id, after));
+                let fixtures = crate::showcase::a11y_messages(channel, &mut inner.next_id, after);
+                inner.saved.extend(fixtures.iter().map(|m| (channel, m.id)));
+                out.extend(fixtures);
             }
         }
         let last = out.last().map_or(ts, |m| m.timestamp);

@@ -513,8 +513,8 @@ fn unread_card(app: &PhoenixApp, card: &crate::commands::state::UnreadCard, ix: 
     if card.entry.kind == crate::ui::inbox_unreads::Kind::GuildEvents {
         let gid = card.entry.guild.unwrap_or(ch);
         let gname = app.guilds.iter().find(|g| g.id == gid).map(|g| g.name.clone()).unwrap_or_default();
-        return div()
-            .id(("inbox-events", gid.0))
+        let spoken: SharedString = format!("{}, {gname}", crate::t!("events.server_events")).into();
+        return phoenix_ui_kit::a11y::named(div().id(("inbox-events", gid.0)), gpui::Role::Button, || spoken)
             .rounded(z(8.))
             .border_1()
             .border_color(tk(idx::BORDER_SUBTLE))
@@ -546,7 +546,7 @@ fn unread_card(app: &PhoenixApp, card: &crate::commands::state::UnreadCard, ix: 
     let guild = card.entry.guild;
     let guild_mode = app.chat.shift_held && guild.is_some();
     let read_tip = crate::t!(if guild_mode { "inbox.mark_guild_read" } else { "menu.mark_read" });
-    let bell = sm_icon_button(("inbox-unread-bell", ch.0), "bell")
+    let bell = phoenix_ui_kit::a11y::named(sm_icon_button(("inbox-unread-bell", ch.0), "bell"), gpui::Role::Button, || crate::t!("menu.notify_settings"))
         .when(crate::ui::nav_menus::is_inbox_bell_open(ch), |d| d.bg(tk(idx::CONTROL_SECONDARY_BACKGROUND_ACTIVE)))
         .tip(crate::t!("menu.notify_settings"))
         .on_click(cx.listener(move |_, ev: &gpui::ClickEvent, w, cx| {
@@ -554,7 +554,7 @@ fn unread_card(app: &PhoenixApp, card: &crate::commands::state::UnreadCard, ix: 
             crate::ui::nav_menus::toggle_inbox_bell(ch, ev.position(), w);
             cx.notify();
         }));
-    let read = sm_icon_button(("inbox-unread-read", ch.0), if guild_mode { "inbox/read-all" } else { "check" })
+    let read = phoenix_ui_kit::a11y::named(sm_icon_button(("inbox-unread-read", ch.0), if guild_mode { "inbox/read-all" } else { "check" }), gpui::Role::Button, || read_tip.clone())
         .tip(read_tip)
         .on_click(cx.listener(move |a, ev: &gpui::ClickEvent, _, cx| {
             cx.stop_propagation();
@@ -563,8 +563,8 @@ fn unread_card(app: &PhoenixApp, card: &crate::commands::state::UnreadCard, ix: 
                 None => a.mark_unread_card_read(ch, cx),
             }
         }));
-    let chevron = div()
-        .id(("inbox-unread-collapse", ch.0))
+    let chevron = phoenix_ui_kit::a11y::named(div().id(("inbox-unread-collapse", ch.0)), gpui::Role::Button, || crate::t!(if collapsed { "inbox.expand" } else { "inbox.collapse" }))
+        .when(phoenix_ui_kit::a11y::on(), |d| d.aria_expanded(!collapsed))
         .flex_none()
         .p(z(4.))
         .flex()
@@ -593,8 +593,13 @@ fn unread_card(app: &PhoenixApp, card: &crate::commands::state::UnreadCard, ix: 
             cx.notify();
         }));
     let s = stick(ix, head_height(app, ch, collapsed));
-    let head = div()
-        .id(("inbox-unread", ch.0))
+    let head = phoenix_ui_kit::a11y::named(div().id(("inbox-unread", ch.0)), gpui::Role::Button, || {
+        let (name, guild) = phoenix_inbox_ui::cards::channel_label(app, ch);
+        match guild {
+            Some(guild) => format!("{name}, {guild}").into(),
+            None => name,
+        }
+    })
         .cursor_pointer()
         .on_click(cx.listener(move |a, _, _, cx| match first {
             Some(id) => a.jump_from_inbox(ch, id, cx),
@@ -656,7 +661,7 @@ fn unread_card(app: &PhoenixApp, card: &crate::commands::state::UnreadCard, ix: 
         };
         let group: SharedString = format!("inbox-unread-msg-{}", id.0).into();
         body = body.child(
-            div().relative().group(group.clone()).child(row).child(
+            div().relative().group(group.clone()).child(phoenix_ui_kit::a11y::scoped(("inbox-msg", id.0), row)).child(
                 div()
                     .absolute()
                     .top(z(8.))
@@ -677,8 +682,7 @@ fn unread_card(app: &PhoenixApp, card: &crate::commands::state::UnreadCard, ix: 
     {
         body = body.child(
             div().py(z(8.)).pl(z(16.)).flex().child(
-                div()
-                    .id(("inbox-unread-all", ch.0))
+                phoenix_ui_kit::a11y::named(div().id(("inbox-unread-all", ch.0)), gpui::Role::Button, || crate::t!("inbox.view_all"))
                     .flex_none()
                     .cursor_pointer()
                     .whitespace_nowrap()

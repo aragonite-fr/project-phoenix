@@ -199,8 +199,7 @@ pub fn card<H: VoiceCardHost>(app: &H, user: Id, col: Colors, entity: Entity<H>)
         .gap(z(4.))
         .child(header_text)
         .when(col.menu && !app.user(user).is_some_and(|u| u.bot), |d| d.child(
-            div()
-                .id(("profile-voice-more", user.0))
+            phoenix_ui_kit::a11y::named(div().id(("profile-voice-more", user.0)), gpui::Role::Button, || phoenix_i18n::t!("profile.more"))
                 .mr(z(4.))
                 .flex_none()
                 .cursor_pointer()
@@ -225,6 +224,7 @@ pub fn card<H: VoiceCardHost>(app: &H, user: Id, col: Colors, entity: Entity<H>)
         .child(
             div()
                 .id(("profile-voice-name", user.0))
+                .map(|d| if can_connect { phoenix_ui_kit::a11y::named(d, gpui::Role::Button, || cname.clone()) } else { d })
                 .min_w_0()
                 .text_ellipsis()
                 .whitespace_nowrap()
@@ -238,8 +238,7 @@ pub fn card<H: VoiceCardHost>(app: &H, user: Id, col: Colors, entity: Entity<H>)
         );
     let e_guild = entity.clone();
     let guild_row = gname.map(|n| {
-        div()
-            .id(("profile-voice-guild", user.0))
+        phoenix_ui_kit::a11y::named(div().id(("profile-voice-guild", user.0)), gpui::Role::Button, || phoenix_i18n::t!("profile.voice_in_guild", guild = n))
             .min_w_0()
             .whitespace_nowrap()
             .overflow_hidden()
@@ -260,8 +259,7 @@ pub fn card<H: VoiceCardHost>(app: &H, user: Id, col: Colors, entity: Entity<H>)
     let e_status = entity.clone();
     let status_row = if can_set_status {
         Some(
-            div()
-                .id(("profile-voice-status", user.0))
+            phoenix_ui_kit::a11y::named(div().id(("profile-voice-status", user.0)), gpui::Role::Button, || phoenix_i18n::t!("voice.set_status"))
                 .group("profile-voice-status")
                 .flex()
                 .items_center()

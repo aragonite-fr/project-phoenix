@@ -135,7 +135,7 @@ fn cell<H: MosaicHost>(a: &Attachment, frame: (f32, f32), k: Corners, single: bo
         .when_some(fav, |d, g| d.child(scoped(("cell-fav", n), H::favorite_in_media(fav_id, g, fav_group, cx))))
         .when(video && !spoiler && player, |d| {
             d.child(
-                div().absolute().inset_0().child(video_player::attachment(
+                div().absolute().inset_0().child(scoped(("cell-video", n), video_player::attachment(
                     video_player::Spec {
                         key: a.url.clone(),
                         src: original_src.clone(),
@@ -147,7 +147,7 @@ fn cell<H: MosaicHost>(a: &Attachment, frame: (f32, f32), k: Corners, single: bo
                         viewer: Some(player_viewer.clone()),
                     },
                     cx,
-                )),
+                ))),
             )
         })
         .children(actions.into_iter().map(|a| scoped(("cell-actions", n), a)))

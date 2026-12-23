@@ -163,8 +163,7 @@ pub fn stack<H: AppHost>(cards: Vec<AnyElement>, uid: Id, e: Entity<H>) -> Optio
     }
     let hkey = hover::key(("dm-panel-activity-stack", uid.0));
     let ms = phoenix_base::prefs::motion(200).as_millis() as u64;
-    let back = div()
-        .id(("dm-panel-activity-more", uid.0))
+    let back = phoenix_ui_kit::a11y::named(div().id(("dm-panel-activity-more", uid.0)), gpui::Role::Button, || phoenix_i18n::t!("profile.view_all_activity"))
         .group("dm-panel-activity-more")
         .absolute()
         .left_0()

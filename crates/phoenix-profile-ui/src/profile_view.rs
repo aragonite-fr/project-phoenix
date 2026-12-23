@@ -70,13 +70,13 @@ pub fn roles_section<H: HeaderHost + RolesHost>(app: &H, guild: Option<Id>, uid:
 pub fn banner_buttons<H: ProfileViewHost>(app: &H, uid: Id, guild: Option<Id>, end: f32, cx: &mut Context<H>) -> Div {
     let friend_btn = app.relationship_button(uid, cx);
     let more = (uid != app.me().id).then(|| {
-        banner_button(("profile-more", uid.0), "chat/more").tooltip(tip(t!("profile.more"))).on_click(cx.listener(move |_, ev: &gpui::ClickEvent, w, cx| {
+        phoenix_ui_kit::a11y::named(banner_button(("profile-more", uid.0), "chat/more"), gpui::Role::Button, || t!("profile.more")).tooltip(tip(t!("profile.more"))).on_click(cx.listener(move |_, ev: &gpui::ClickEvent, w, cx| {
             H::open_profile_overflow(uid, guild, ev.position(), w);
             cx.notify();
         }))
     });
     let mod_view = (uid != app.me().id && mod_view_allowed(app, guild)).then(|| {
-        banner_button(("profile-mod-view", uid.0), "moderation").tooltip(tip(t!("profile.open_mod_view"))).on_click(cx.listener(move |a: &mut H, _, _, cx| {
+        phoenix_ui_kit::a11y::named(banner_button(("profile-mod-view", uid.0), "moderation"), gpui::Role::Button, || t!("profile.open_mod_view")).tooltip(tip(t!("profile.open_mod_view"))).on_click(cx.listener(move |a: &mut H, _, _, cx| {
             if let Some(g) = guild {
                 ProfileViewHost::open_mod_view(a, g, uid, cx);
             }

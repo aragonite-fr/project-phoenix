@@ -615,8 +615,7 @@ pub fn status<H: ToolbarHost>(
                     .text_color(c(tok(if hover { idx::TEXT_DEFAULT } else { idx::TEXT_MUTED })))
                     .child(phoenix_i18n::t!("ptb.add_status")),
             );
-        let el = div()
-            .id(("ptb-add-status", uid.0 + lk))
+        let el = phoenix_ui_kit::a11y::named(div().id(("ptb-add-status", uid.0 + lk)), gpui::Role::Button, || phoenix_i18n::t!("ptb.add_custom_status"))
             .relative()
             .on_click(move |_, _, cx| e.update(cx, |a, cx| a.open_custom_status(cx)))
             .node("button", || "ptb-add-status".into())
@@ -710,11 +709,11 @@ pub fn status<H: ToolbarHost>(
     let bar = if me {
         let e1 = e.clone();
         let e2 = e.clone();
-        let edit = toolbar_button(("ptb-edit", uid.0 + lk), phoenix_ui_kit::hover::key(("ptb-edit", uid.0, lk)), "pen", true, false, false, themed)
+        let edit = phoenix_ui_kit::a11y::named(toolbar_button(("ptb-edit", uid.0 + lk), phoenix_ui_kit::hover::key(("ptb-edit", uid.0, lk)), "pen", true, false, false, themed), gpui::Role::Button, || phoenix_i18n::t!("ptb.edit"))
             .tooltip(phoenix_ui_kit::tooltip::tip(phoenix_i18n::t!("ptb.edit")))
             .on_click(move |_, _, cx| e1.update(cx, |a, cx| a.open_custom_status(cx)))
             .node("button", || "ptb-edit".into());
-        let clear = toolbar_button(("ptb-clear", uid.0 + lk), phoenix_ui_kit::hover::key(("ptb-clear", uid.0, lk)), "chat/trash", false, true, false, themed)
+        let clear = phoenix_ui_kit::a11y::named(toolbar_button(("ptb-clear", uid.0 + lk), phoenix_ui_kit::hover::key(("ptb-clear", uid.0, lk)), "chat/trash", false, true, false, themed), gpui::Role::Button, || phoenix_i18n::t!("ptb.clear"))
             .tooltip(phoenix_ui_kit::tooltip::tip(phoenix_i18n::t!("ptb.clear")))
             .on_click(move |_, _, cx| e2.update(cx, |a, cx| a.clear_custom_status_from_profile(cx)))
             .node("button", || "ptb-clear".into());
@@ -722,11 +721,11 @@ pub fn status<H: ToolbarHost>(
     } else if app.others_toolbar_shown(uid, guild) {
         let e1 = e.clone();
         let e2 = e.clone();
-        let react = toolbar_button(("ptb-react", uid.0 + lk), phoenix_ui_kit::hover::key(("ptb-react", uid.0, lk)), "chat/add-reaction", true, false, true, themed)
+        let react = phoenix_ui_kit::a11y::named(toolbar_button(("ptb-react", uid.0 + lk), phoenix_ui_kit::hover::key(("ptb-react", uid.0, lk)), "chat/add-reaction", true, false, true, themed), gpui::Role::Button, || phoenix_i18n::t!("ptb.send_reaction"))
             .tooltip(phoenix_ui_kit::tooltip::tip(phoenix_i18n::t!("ptb.send_reaction")))
             .on_click(move |_, w, cx| e1.update(cx, |a, cx| a.start_profile_interaction(uid, layout, Interaction::React, w, cx)))
             .node("button", || "ptb-react".into());
-        let reply = toolbar_button(("ptb-reply", uid.0 + lk), phoenix_ui_kit::hover::key(("ptb-reply-btn", uid.0, lk)), "reply", false, true, true, themed)
+        let reply = phoenix_ui_kit::a11y::named(toolbar_button(("ptb-reply", uid.0 + lk), phoenix_ui_kit::hover::key(("ptb-reply-btn", uid.0, lk)), "reply", false, true, true, themed), gpui::Role::Button, || phoenix_i18n::t!("ptb.reply"))
             .tooltip(phoenix_ui_kit::tooltip::tip(phoenix_i18n::t!("ptb.reply")))
             .on_click(move |_, w, cx| e2.update(cx, |a, cx| a.start_profile_interaction(uid, layout, Interaction::Reply, w, cx)))
             .node("button", || "ptb-reply".into());
@@ -755,8 +754,7 @@ fn expand_button<H: ToolbarHost>(uid: Id, layout: Layout, open: bool, hover: boo
     let e = cx.entity();
     let e2 = e.clone();
     let label = if open { phoenix_i18n::t!("ptb.collapse_status") } else { phoenix_i18n::t!("ptb.expand_status") };
-    let btn = div()
-        .id(("ptb-expand", uid.0 + layout as u64))
+    let btn = phoenix_ui_kit::a11y::named(div().id(("ptb-expand", uid.0 + layout as u64)), gpui::Role::Button, || label.clone())
         .absolute()
         .bottom(z(-12.))
         .right(z(8.))

@@ -201,8 +201,12 @@ fn header<H: FriendsHost>(app: &H, cx: &mut Context<H>) -> impl IntoElement {
     };
     let tab = |id: &'static str, label: SharedString, t: FriendsTab, cx: &mut Context<H>| {
         let sel = app.nav().friends_tab == t;
-        pill()
-            .id(id)
+        let spoken = label.clone();
+        phoenix_ui_kit::a11y::named(pill().id(id), gpui::Role::Tab, || match t {
+            FriendsTab::Pending if pending > 0 => format!("{spoken}, {pending}").into(),
+            _ => spoken.clone(),
+        })
+            .when(phoenix_ui_kit::a11y::on(), |d| d.aria_selected(sel))
             .text_color(c(tok(if sel { idx::TEXT_STRONG } else { idx::TEXT_SUBTLE })))
             .when(sel, |d| d.bg(c(tok(idx::BACKGROUND_MOD_STRONG))))
             .when(!sel, |d| {
@@ -245,8 +249,8 @@ fn header<H: FriendsHost>(app: &H, cx: &mut Context<H>) -> impl IntoElement {
         .when(friends > 0, |d| d.child(tab("tab-all", phoenix_i18n::t!("friends.all"), FriendsTab::All, cx)))
         .when(has_pending, |d| d.child(tab("tab-pending", phoenix_i18n::t!("friends.pending"), FriendsTab::Pending, cx)))
         .child(
-            pill()
-                .id("tab-add")
+            phoenix_ui_kit::a11y::named(pill().id("tab-add"), gpui::Role::Tab, || phoenix_i18n::t!("friends.add_tab"))
+                .when(phoenix_ui_kit::a11y::on(), |d| d.aria_selected(add_sel))
                 .when(add_sel, |d| d.bg(c(tok(idx::OPACITY_BLURPLE_16))).text_color(c(tok(idx::TEXT_BRAND))))
                 .when(!add_sel, |d| {
                     d.bg(c(tok(idx::CONTROL_PRIMARY_BACKGROUND_DEFAULT)))
@@ -268,8 +272,7 @@ fn header<H: FriendsHost>(app: &H, cx: &mut Context<H>) -> impl IntoElement {
                     .pl(z(10.))
                     .pr(z(8.))
                     .child(
-                        div()
-                            .id("fr-new-group-dm")
+                        phoenix_ui_kit::a11y::named(div().id("fr-new-group-dm"), gpui::Role::Button, || phoenix_i18n::t!("friends.new_group_dm"))
                             .group("fr-new-group-dm")
                             .size(z(32.))
                             .flex()
@@ -339,7 +342,7 @@ fn list<H: FriendsHost>(app: &H, tab: FriendsTab, cx: &mut Context<H>) -> impl I
         .node("searchbox", || "friends-search".into())
         .child(div().size(z(30.)).flex().items_center().justify_center().child(icon(Icon::Search, 16. * phoenix_theme::zoom(), c(Palette::TEXT_MUTED))))
         .when_some(app.nav().friends_search.clone(), |d, i| {
-            d.child(div().flex_1().child(Input::new(&i).appearance(false).bordered(false).pl(z(0.)).text_size(z(16.)).line_height(z(20.))))
+            d.child(div().flex_1().child(Input::new(&i).aria_label(phoenix_i18n::t!("search.placeholder")).appearance(false).bordered(false).pl(z(0.)).text_size(z(16.)).line_height(z(20.))))
         });
     if rows.is_empty() && q.is_empty() {
         return empty_state(tab, others, cx).into_any_element();
@@ -513,6 +516,7 @@ fn friend_row<H: FriendsHost>(app: &H, r: &Relationship, cx: &mut Context<H>) ->
         }),
     };
     let pending = matches!(r.kind, RelationshipKind::Incoming | RelationshipKind::Outgoing);
+    let spoken = if phoenix_ui_kit::a11y::on() { friend_label(app, user, r.kind, &name, &sub) } else { SharedString::default() };
     let sub = friend_activity(app, user, r.kind).unwrap_or_else(|| sub.into_any_element());
     let mut actions = div().flex().gap(z(10.)).when(pending, |d| d.ml(z(8.)));
     let act = |action: RelAction| {
@@ -559,8 +563,7 @@ fn friend_row<H: FriendsHost>(app: &H, r: &Relationship, cx: &mut Context<H>) ->
     let revealed = app.nav().revealed_notes.contains(&user);
     let note_line: Option<AnyElement> = r.note.clone().filter(|_| pending && app.synced().flag("fr-msg")).map(|note| {
         if r.kind == RelationshipKind::Incoming && !revealed {
-            div()
-                .id(("fr-note", user.0))
+            phoenix_ui_kit::a11y::named(div().id(("fr-note", user.0)), gpui::Role::Button, || phoenix_i18n::t!("friends.view_request"))
                 .flex()
                 .items_center()
                 .gap(z(4.))
@@ -593,8 +596,7 @@ fn friend_row<H: FriendsHost>(app: &H, r: &Relationship, cx: &mut Context<H>) ->
         }
     });
     let tag = u.and_then(|u| u.tag.clone());
-    div()
-        .id(("friend", user.0))
+    phoenix_ui_kit::a11y::named(div().id(("friend", user.0)), gpui::Role::ListItem, || spoken)
         .group("friend-row")
         .h(z(61.))
         .flex_none()
@@ -681,6 +683,28 @@ fn friend_row<H: FriendsHost>(app: &H, r: &Relationship, cx: &mut Context<H>) ->
                 }),
         ))
         .child(actions)
+}
+
+fn friend_label<H: FriendsHost>(app: &H, user: Id, kind: RelationshipKind, name: &str, sub: &str) -> SharedString {
+    use phoenix_backend::types::presence::ActivityKind as K;
+    let mut parts = vec![name.to_owned()];
+    let online = kind == RelationshipKind::Friend && app.presence_of(user) != Presence::Offline;
+    let acts: Vec<SharedString> = app
+        .activities(user)
+        .filter(|_| online)
+        .map(|acts| {
+            let main = acts.iter().find(|a| a.kind != K::Custom).and_then(|a| H::activity_text(a));
+            let custom = acts.iter().find(|a| a.kind == K::Custom).and_then(|a| a.state.clone()).filter(|t| !t.trim().is_empty());
+            let label = phoenix_ui_kit::a11y::spoiler_label();
+            main.into_iter().chain(custom.map(|t| phoenix_ui_kit::a11y::spoken_source(&t, &label))).collect()
+        })
+        .unwrap_or_default();
+    if acts.is_empty() {
+        parts.extend((!sub.is_empty()).then(|| sub.to_owned()));
+    } else {
+        parts.extend(acts.iter().map(|t| t.to_string()));
+    }
+    parts.join(", ").into()
 }
 
 fn friend_activity<H: FriendsHost>(app: &H, user: Id, kind: RelationshipKind) -> Option<gpui::AnyElement> {
@@ -807,7 +831,7 @@ fn add_friend<H: FriendsHost>(app: &H, window: &Window, cx: &mut Context<H>) -> 
                         .font_weight(field_weight)
                         .text_color(c(tok(idx::TEXT_DEFAULT)))
                         .node("textbox", || "add-friend-input".into())
-                        .when_some(input, |d, i| d.child(Input::new(&i).appearance(false).bordered(false).pl(z(0.)).text_size(z(16.)).line_height(z(20.)).letter_spacing(z(16. * 0.04)))),
+                        .when_some(input, |d, i| d.child(Input::new(&i).aria_label(phoenix_i18n::t!("friends.add_placeholder")).appearance(false).bordered(false).pl(z(0.)).text_size(z(16.)).line_height(z(20.)).letter_spacing(z(16. * 0.04)))),
                 )
                 .child(send),
         )
@@ -830,6 +854,7 @@ fn add_friend<H: FriendsHost>(app: &H, window: &Window, cx: &mut Context<H>) -> 
                         .when_some(note, |d, n| {
                             d.child(
                                 gpui_component::input::Textarea::new(&n)
+                                    .aria_label(phoenix_i18n::t!("friends.add_note_placeholder"))
                                     .appearance(false)
                                     .bordered(false)
                                     .xsmall()
@@ -857,8 +882,7 @@ fn add_friend<H: FriendsHost>(app: &H, window: &Window, cx: &mut Context<H>) -> 
         let run = gpui::TextRun { len: explore_label.len(), font, color: c(tok(idx::TEXT_DEFAULT)), background_color: None, underline: None, strikethrough: None };
         window.text_system().shape_line(explore_label.clone(), z(16.), &[run], None).width
     };
-    let explore = div()
-        .id("add-friend-discovery")
+    let explore = phoenix_ui_kit::a11y::named(div().id("add-friend-discovery"), gpui::Role::Button, || phoenix_i18n::t!("friends.explore_discovery"))
         .group("add-friend-discovery")
         .w_full()
         .min_w_0()

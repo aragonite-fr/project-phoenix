@@ -18,4 +18,6 @@ With `scripts/qa/a11y.sh --partial`, the runner checks both sidebars after click
 
 With `scripts/qa/a11y.sh --menu`, the runner hovers a visible message and checks the `Add Reaction` and `More` buttons, then right-clicks it and checks that the context menu exposes a menu with the `Reply` and `Copy Text` items.
 
+With `scripts/qa/a11y.sh --social`, the runner opens the Friends tabs, Add Friend, the message requests (`PHX_MOCK_REQUESTS`), a direct message with its profile panel, the new message window and every inbox tab (the `PHX_MOCK_A11Y` messages are bookmarked). It fails on a missing control, on any control or clickable node without a name, and if spoiler text is exposed.
+
 With `scripts/qa/a11y.sh --chat`, the runner opens the showcase and general text channels (scrolling up through their history) and then the help forum, checks a few expected controls and fails on any button, link, check box or clickable node without a name. In this mode the mock adds messages (`PHX_MOCK_A11Y`) with repeated component ids, repeated attachments and hidden spoilers; it also searches them and fails if spoiler text is exposed. Elements that have no AccessKit role are not in the tree, so this mode cannot detect them.

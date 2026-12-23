@@ -262,8 +262,11 @@ fn now_card<H: FriendsHost>(app: &H, card_info: NowCard, cx: &mut Context<H>) ->
             sections.push(s);
         }
     }
-    div()
-        .id(("active", user.0))
+    let spoken: SharedString = match &sub {
+        Some(sub) => format!("{title}, {sub}").into(),
+        None => title.clone(),
+    };
+    phoenix_ui_kit::a11y::named(div().id(("active", user.0)), gpui::Role::Button, || spoken)
         .flex_none()
         .mt(z(12.))
         .rounded(z(16.))
@@ -320,7 +323,7 @@ fn now_card<H: FriendsHost>(app: &H, card_info: NowCard, cx: &mut Context<H>) ->
                 ),
         )
         .children(sections.into_iter().enumerate().map(|(i, s)| {
-            div().when(i > 0, |d| d.border_t_1().border_color(c(tok(idx::BORDER_SUBTLE)))).child(s).into_any_element()
+            div().when(i > 0, |d| d.border_t_1().border_color(c(tok(idx::BORDER_SUBTLE)))).child(phoenix_ui_kit::a11y::scoped(("active-section", i), s)).into_any_element()
         }))
         .into_any_element()
 }
@@ -575,8 +578,7 @@ fn voice_section<H: FriendsHost>(app: &H, voice: Id, cx: &mut Context<H>) -> Any
                 .into_any_element()
         }
     };
-    let assets = div()
-        .id(("active-voice-guild", voice.0))
+    let assets = phoenix_ui_kit::a11y::named(div().id(("active-voice-guild", voice.0)), gpui::Role::Button, || guild.map(|g| g.name.clone()).unwrap_or_default())
         .size(z(32.))
         .flex_none()
         .relative()
@@ -607,8 +609,7 @@ fn voice_section<H: FriendsHost>(app: &H, voice: Id, cx: &mut Context<H>) -> Any
         .gap(z(12.))
         .child(assets)
         .child(
-            div()
-                .id(("active-voice-join", voice.0))
+            phoenix_ui_kit::a11y::named(div().id(("active-voice-join", voice.0)), gpui::Role::Button, || format!("{}, {}", guild.map(|g| g.name.as_ref()).unwrap_or_default(), ch.map(|c| c.name.as_ref()).unwrap_or_default()).into())
                 .group(group.clone())
                 .flex_1()
                 .min_w_0()
@@ -712,7 +713,7 @@ fn go_live_section<H: FriendsHost>(app: &H, owner: Id, cx: &mut Context<H>) -> A
                 ),
         )
         .child(
-            phoenix_ui_kit::hover::track(div().id(("active-stream-preview", owner.0)), hover_key)
+            phoenix_ui_kit::a11y::named(phoenix_ui_kit::hover::track(div().id(("active-stream-preview", owner.0)), hover_key), gpui::Role::Button, || action.clone())
                 .relative()
                 .mt(z(12.))
                 .w_full()

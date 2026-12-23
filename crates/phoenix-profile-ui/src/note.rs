@@ -125,8 +125,7 @@ pub fn note_button<H: AppHost>(uid: Id, note: Option<SharedString>, cx: &mut Con
     let note = note.filter(|n| !n.is_empty());
     let icon = if note.is_some() { "note-filled" } else { "note" };
     let tip = note.unwrap_or_else(|| phoenix_i18n::t!("profile.add_note"));
-    div()
-        .id(("profile-note-btn", uid.0))
+    phoenix_ui_kit::a11y::named(div().id(("profile-note-btn", uid.0)), gpui::Role::Button, || phoenix_i18n::t!("profile.note"))
         .size(z(24.))
         .p(z(4.))
         .flex_none()
@@ -166,8 +165,7 @@ pub fn note_section<H: AppHost>(note: Option<SharedString>, uid: Id, cx: &mut Co
     }
     let note = note.filter(|n| !n.is_empty())?;
     Some(
-        div()
-            .id(("profile-note", uid.0))
+        phoenix_ui_kit::a11y::named(div().id(("profile-note", uid.0)), gpui::Role::Button, || phoenix_ui_kit::a11y::spoken_source(&note, &phoenix_ui_kit::a11y::spoiler_label()))
             .m(z(-4.))
             .p(z(4.))
             .rounded(z(3.))

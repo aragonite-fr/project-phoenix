@@ -45,8 +45,8 @@ pub fn filter_menu<H: InboxViewHost>(i: &InboxState, cx: &mut Context<H>) -> Any
         })
     };
     let row = |id: &'static str, label: SharedString, on: bool| {
-        div()
-            .id(id)
+        let spoken = label.clone();
+        phoenix_ui_kit::a11y::check(div().id(id), gpui::Role::CheckBox, spoken, on)
             .min_h(z(32.))
             .p(z(8.))
             .rounded(z(4.))
@@ -104,7 +104,7 @@ pub fn inbox_popout<H: InboxViewHost>(app: &H, cx: &mut Context<H>) -> Option<An
     match i.tab {
         InboxTab::Unreads => {
             controls = controls.child(
-                sm_icon_button("inbox-read-all", "inbox/read-all")
+                phoenix_ui_kit::a11y::named(sm_icon_button("inbox-read-all", "inbox/read-all"), gpui::Role::Button, || phoenix_i18n::t!("inbox.read_all"))
                     .node("button", || "inbox-read-all".into())
                     .tip(phoenix_i18n::t!("inbox.read_all"))
                     .on_click(cx.listener(|a, ev: &gpui::ClickEvent, _, cx| {
@@ -117,7 +117,7 @@ pub fn inbox_popout<H: InboxViewHost>(app: &H, cx: &mut Context<H>) -> Option<An
             )
         }
         InboxTab::Mentions => {
-            controls = controls.child(sm_icon_button("inbox-filter", "inbox/filter").node("button", || "inbox-filter".into()).on_click(cx.listener(|a, _, _, cx| {
+            controls = controls.child(phoenix_ui_kit::a11y::named(sm_icon_button("inbox-filter", "inbox/filter"), gpui::Role::Button, || phoenix_i18n::t!("inbox.filter")).node("button", || "inbox-filter".into()).on_click(cx.listener(|a, _, _, cx| {
                 a.inbox_mut().filter_menu = !a.inbox().filter_menu;
                 cx.notify();
             })))
@@ -125,7 +125,7 @@ pub fn inbox_popout<H: InboxViewHost>(app: &H, cx: &mut Context<H>) -> Option<An
         _ => {}
     }
     controls = controls.child(
-        sm_icon_button("inbox-friend-requests", "friends")
+        phoenix_ui_kit::a11y::named(sm_icon_button("inbox-friend-requests", "friends"), gpui::Role::Button, || match pending { 0 => phoenix_i18n::t!("friends.pending"), n => format!("{}, {n}", phoenix_i18n::t!("friends.pending")).into() })
             .px(z(8.))
             .w_auto()
             .min_w(z(32.))
@@ -218,16 +218,16 @@ pub fn inbox_popout<H: InboxViewHost>(app: &H, cx: &mut Context<H>) -> Option<An
                 let (id, at) = (m.id, m.timestamp);
                 let tip = phoenix_ui_kit::tooltip::tip;
                 let buttons = vec![
-                    sm_icon_button(("sched-send", id.0), "send")
+                    phoenix_ui_kit::a11y::named(sm_icon_button(("sched-send", id.0), "send"), gpui::Role::Button, || phoenix_i18n::t!("sched.send_now"))
                         .tooltip(tip(phoenix_i18n::t!("sched.send_now")))
                         .on_click(cx.listener(move |a, _, _, cx| a.inbox_sched_send_now(id, cx))),
-                    sm_icon_button(("sched-text", id.0), "pen")
+                    phoenix_ui_kit::a11y::named(sm_icon_button(("sched-text", id.0), "pen"), gpui::Role::Button, || phoenix_i18n::t!("sched.edit_message"))
                         .tooltip(tip(phoenix_i18n::t!("sched.edit_message")))
                         .on_click(cx.listener(move |a, _, w, cx| a.inbox_sched_edit_message(id, w, cx))),
-                    sm_icon_button(("sched-edit", id.0), "inbox/clock")
+                    phoenix_ui_kit::a11y::named(sm_icon_button(("sched-edit", id.0), "inbox/clock"), gpui::Role::Button, || phoenix_i18n::t!("sched.edit_time"))
                         .tooltip(tip(phoenix_i18n::t!("sched.edit_time")))
                         .on_click(cx.listener(move |a, _, _, cx| a.inbox_sched_edit_time(id, at, cx))),
-                    sm_icon_button(("sched-cancel", id.0), "settings/circle-x")
+                    phoenix_ui_kit::a11y::named(sm_icon_button(("sched-cancel", id.0), "settings/circle-x"), gpui::Role::Button, || phoenix_i18n::t!("sched.cancel"))
                         .tooltip(tip(phoenix_i18n::t!("sched.cancel")))
                         .on_click(cx.listener(move |a, _, _, cx| a.inbox_sched_cancel(id, cx))),
                 ];
@@ -252,7 +252,7 @@ pub fn inbox_popout<H: InboxViewHost>(app: &H, cx: &mut Context<H>) -> Option<An
                                         .text_color(tk(idx::TEXT_MUTED))
                                         .child(phoenix_chat_ui::scheduled::done_text(at)),
                                 )
-                                .child(div().pt(z(12.)).pb(z(12.)).child(cozy_message_with(app, m, 2., cx, editor))),
+                                .child(div().pt(z(12.)).pb(z(12.)).child(phoenix_ui_kit::a11y::scoped(("inbox-msg", id.0), cozy_message_with(app, m, 2., cx, editor)))),
                         )
                         .child(sticky_head(div().id(("sched-head", id.0)).child(channel_head(app, m.channel, buttons, s)), s)),
                 );
