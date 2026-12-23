@@ -129,9 +129,9 @@ fn relative_times(v: &mut Value, now: i64) {
     }
 }
 
-pub fn guild_permissions(guild: Id) -> u64 {
+pub fn guild_permissions(guild: Id, owner: bool) -> u64 {
     let listed = |d: &&Value| guild == crate::PARITY_GUILD || d.get("admin_guilds").and_then(Value::as_array).is_some_and(|a| a.iter().any(|v| v.as_u64() == Some(guild.0)));
-    let base = load().filter(listed).and_then(|d| d.get("permissions")).and_then(Value::as_u64).unwrap_or(0);
+    let base = load().filter(listed).and_then(|d| d.get("permissions")).and_then(Value::as_u64).unwrap_or(if owner && !not_owned(guild) { u64::MAX } else { 0 });
     let deny = std::env::var(DENY_ENV).ok().and_then(|v| v.trim().parse::<u64>().ok()).unwrap_or(0);
     without(base, deny)
 }
@@ -563,6 +563,16 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn the_owner_has_every_permission_unless_denied() {
+        let nick = 1 << 27;
+        assert_eq!(guild_permissions(Id(7), false) & 8, 0);
+        let all = guild_permissions(Id(7), true);
+        assert_ne!(all & 8, 0);
+        assert_eq!(without(u64::MAX, nick) & nick, 0);
+        assert_ne!(without(u64::MAX, nick) & (1 << 1), 0);
+    }
 
     #[test]
     fn deny_expands_administrator_then_removes_bits() {

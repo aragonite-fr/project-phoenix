@@ -47,21 +47,28 @@ fn mod_dropdown<H: InboxHost>(
 ) -> AnyElement {
     let (e1, e2) = (cx.entity(), cx.entity());
     let toggle: std::rc::Rc<dyn Fn(&mut App)> = std::rc::Rc::new(move |cx: &mut App| {
-        e1.update(cx, |a, cx| {
-            if let Some(m) = a.moderation_mut() {
-                m.open_select = if m.open_select == Some(slot) { None } else { Some(slot) };
-            }
-            cx.notify();
-        })
+        let e1 = e1.clone();
+        cx.defer(move |cx| {
+            e1.update(cx, |a, cx| {
+                if let Some(m) = a.moderation_mut() {
+                    m.open_select = if m.open_select == Some(slot) { None } else { Some(slot) };
+                }
+                cx.notify();
+            })
+        });
     });
+    let pick = std::rc::Rc::new(pick);
     let pick: crate::host::OnPick = std::rc::Rc::new(move |i: usize, _: &mut Window, cx: &mut App| {
-        e2.update(cx, |a, cx| {
-            if let Some(m) = a.moderation_mut() {
-                pick(m, i);
-                m.open_select = None;
-            }
-            cx.notify();
-        })
+        let (e2, pick) = (e2.clone(), pick.clone());
+        cx.defer(move |cx| {
+            e2.update(cx, |a, cx| {
+                if let Some(m) = a.moderation_mut() {
+                    pick(m, i);
+                    m.open_select = None;
+                }
+                cx.notify();
+            })
+        });
     });
     H::dropdown(id, options, selected, d.open_select == Some(slot), toggle, pick, cx)
 }

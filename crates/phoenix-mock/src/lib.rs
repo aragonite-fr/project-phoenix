@@ -7,6 +7,7 @@ pub mod demo_account;
 pub mod demo_commands;
 pub mod demo_media;
 pub mod forum_mock;
+pub mod moderation_mock;
 pub mod parity;
 pub mod server_mock;
 pub mod showcase;
@@ -107,6 +108,7 @@ struct Inner {
     ip_authorized: bool,
     suspended: Option<String>,
     settings: phoenix_backend::types::synced::SyncedSettings,
+    moderation: moderation_mock::State,
 }
 
 impl Inner {
@@ -460,6 +462,7 @@ impl MockBackend {
                 ip_authorized: false,
                 suspended: None,
                 settings,
+                moderation: Default::default(),
             })),
             latency: Duration::from_millis(120),
         }
@@ -1151,7 +1154,8 @@ impl Backend for MockBackend {
         Box::pin(async move { Ok(v) })
     }
     fn guild_permissions(&self, guild: Id) -> u64 {
-        parity::guild_permissions(guild)
+        let owner = self.inner.lock().ok().is_some_and(|i| i.guilds.iter().any(|g| g.id == guild && g.owner == Some(ME)));
+        parity::guild_permissions(guild, owner)
     }
     fn guild_emojis(&self, guild: Id) -> Vec<phoenix_backend::types::pickers::GuildEmoji> {
         if guild != Id(100) {
@@ -2332,6 +2336,11 @@ impl Backend for MockBackend {
         if let phoenix_backend::types::actions::ActionRequest::Admin(call) = &req {
             self.apply_group_call(call);
         }
+        if let phoenix_backend::types::actions::ActionRequest::Admin(c) | phoenix_backend::types::actions::ActionRequest::AdminMfa(c, _, _) = &req
+            && let Some(v) = moderation_mock::reply(&self.inner.lock().unwrap(), c)
+        {
+            return Box::pin(async move { Ok(phoenix_backend::types::actions::ActionReply::Json(v)) });
+        }
         let (users, guild_name) = {
             use phoenix_api::rest::guild_manage::AdminCall as C;
             use phoenix_backend::types::actions::ActionRequest as R;
@@ -2645,6 +2654,13 @@ impl Backend for MockBackend {
                 let out = m.clone();
                 self.emit_later(Duration::from_millis(20), move || AppEvent::MessageCreate(out));
                 Box::pin(async move { Ok(ParityReply::Messages(vec![m])) })
+            }
+            ParityRequest::Moderate { guild, user, action, reason } => {
+                let left = moderation_mock::apply(&mut self.inner.lock().unwrap(), guild, user, &action, reason);
+                if let Some(members) = left {
+                    self.emit_later(Duration::from_millis(30), move || AppEvent::GuildMembers { guild, members });
+                }
+                Box::pin(async { Ok(ParityReply::Done) })
             }
             ParityRequest::VotePoll { .. } => Box::pin(async { Ok(ParityReply::Done) }),
             ParityRequest::EndPoll { message, .. } => {
