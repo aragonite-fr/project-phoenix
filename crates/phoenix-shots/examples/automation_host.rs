@@ -102,6 +102,9 @@ mod imp {
     pub fn main() -> anyhow::Result<()> {
 
         phoenix_shots::isolate_prefs();
+        if let Ok(f) = std::env::var("RUST_LOG") {
+            let _ = tracing_subscriber::fmt().with_env_filter(phoenix_app::logging::filter_from(Some(&f))).with_writer(std::io::stderr).with_ansi(false).try_init();
+        }
         if std::env::var_os("PHX_CSD").is_some_and(|v| v == "1") {
             phoenix_app::ui::title_bar::FORCE_CLIENT_DECORATIONS.store(true, std::sync::atomic::Ordering::Relaxed);
         }
