@@ -11,6 +11,18 @@ fn onboarding_enabled() -> bool {
     ONBOARDING_ON.load(std::sync::atomic::Ordering::Relaxed)
 }
 
+pub fn default_rules() -> Value {
+    json!([
+        { "id": "31", "name": "Block Words in Member Profile Names", "event_type": 2, "trigger_type": 6, "enabled": true,
+          "actions": [{ "type": 4, "metadata": {} }], "trigger_metadata": { "keyword_filter": ["spam"] }, "exempt_roles": [], "exempt_channels": [] },
+        { "id": "32", "name": "Block Mention Spam", "event_type": 1, "trigger_type": 5, "enabled": true,
+          "actions": [{ "type": 1, "metadata": {} }], "trigger_metadata": { "mention_total_limit": 20 }, "exempt_roles": [], "exempt_channels": [] },
+        { "id": "33", "name": "Mots personnalisés", "event_type": 1, "trigger_type": 1, "enabled": false,
+          "actions": [{ "type": 1, "metadata": {} }, { "type": 2, "metadata": { "channel_id": "10" } }, { "type": 3, "metadata": { "duration_seconds": 300 } }],
+          "trigger_metadata": { "keyword_filter": ["*crab*", "rouille"], "regex_patterns": ["fe+r+is"], "allow_list": [] }, "exempt_roles": [], "exempt_channels": ["10"] }
+    ])
+}
+
 pub fn reply(c: &ServerCall) -> Value {
     use ServerCall as S;
     match c {
@@ -21,15 +33,7 @@ pub fn reply(c: &ServerCall) -> Value {
             "description": "Un serveur de démonstration pour Phoenix.", "banner": null, "splash": null, "discovery_splash": null,
             "roles": [{ "id": guild, "permissions": "1024" }]
         }),
-        S::AutomodRules { .. } => json!([
-            { "id": "31", "name": "Block Words in Member Profile Names", "event_type": 2, "trigger_type": 6, "enabled": true,
-              "actions": [{ "type": 4, "metadata": {} }], "trigger_metadata": { "keyword_filter": ["spam"] }, "exempt_roles": [], "exempt_channels": [] },
-            { "id": "32", "name": "Block Mention Spam", "event_type": 1, "trigger_type": 5, "enabled": true,
-              "actions": [{ "type": 1, "metadata": {} }], "trigger_metadata": { "mention_total_limit": 20 }, "exempt_roles": [], "exempt_channels": [] },
-            { "id": "33", "name": "Mots personnalisés", "event_type": 1, "trigger_type": 1, "enabled": false,
-              "actions": [{ "type": 1, "metadata": {} }, { "type": 2, "metadata": { "channel_id": "10" } }, { "type": 3, "metadata": { "duration_seconds": 300 } }],
-              "trigger_metadata": { "keyword_filter": ["*crab*", "rouille"], "regex_patterns": ["fe+r+is"], "allow_list": [] }, "exempt_roles": [], "exempt_channels": ["10"] }
-        ]),
+        S::AutomodRules { .. } => default_rules(),
         S::Integrations { .. } => json!([
             { "id": "1450000000000000000", "type": "discord", "name": "Phoenix Bot", "scopes": ["applications.commands", "bot"], "user": { "username": "ferris" },
               "application": { "id": "40", "name": "Phoenix Bot", "icon": null, "description": "Un bot de démonstration.", "is_verified": true, "bot": { "id": "40", "avatar": null } } }

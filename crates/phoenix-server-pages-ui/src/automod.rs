@@ -3,7 +3,7 @@ use std::rc::Rc;
 use gpui::{AnyElement, Context, FontWeight, IntoElement, ParentElement, SharedString, Styled, div, prelude::*};
 use phoenix_api::rest::guild_server::{AutomodRule, ServerCall, action, parse_rules, trigger};
 
-use super::{back, fetch, icon, lead, link, page, sf, t, text, title, write};
+use super::{back, fetch, icon, lead, link, page, sf, t, text, title};
 use phoenix_model::Id;
 use phoenix_theme::{generated::idx, z};
 use phoenix_ui_kit::controls::switch;
@@ -123,7 +123,15 @@ fn header<H: crate::Host>(app: &H, guild: Id, r: &AutomodRule, open: bool, cx: &
                         cx.stop_propagation();
                         let mut r = r.clone();
                         r.enabled = !r.enabled;
-                        write(a, ServerCall::EditAutomodRule { guild: sf(guild), rule: r }, None, cx);
+                        let req = phoenix_backend::types::actions::ActionRequest::Admin(phoenix_api::rest::guild_manage::AdminCall::Server(ServerCall::EditAutomodRule { guild: sf(guild), rule: r }));
+                        super::action(a, req, cx, move |a, res, cx| match res {
+                            Ok(phoenix_backend::types::actions::ActionReply::Json(rule)) if rule.is_object() => {
+                                super::update_cached(guild, &ServerCall::AutomodRules { guild: sf(guild) }, |list| super::upsert_by_id(list, &rule));
+                                cx.notify();
+                            }
+                            Ok(_) => {}
+                            Err(e) => a.toast(e.0.into(), cx),
+                        });
                     })
                 }))
                 .child(
@@ -494,7 +502,21 @@ pub fn rule_menu<H: crate::Host>(guild: Id, m: super::AutomodMenu, cx: &mut Cont
         MenuItem::danger(phoenix_i18n::t!("gs2.am_delete_rule"), None, move |_, _, cx| {
             super::with(|s| s.menu = None);
             let rule = del_rule.id.unwrap_or_default();
-            e2.update(cx, |a, cx| write(a, ServerCall::DeleteAutomodRule { guild: sf(guild), rule }, None, cx));
+            e2.update(cx, |a, cx| {
+                let req = phoenix_backend::types::actions::ActionRequest::Admin(phoenix_api::rest::guild_manage::AdminCall::Server(ServerCall::DeleteAutomodRule { guild: sf(guild), rule }));
+                super::action(a, req, cx, move |a, res, cx| match res {
+                    Ok(_) => {
+                        let id = serde_json::json!(rule.0.to_string());
+                        super::update_cached(guild, &ServerCall::AutomodRules { guild: sf(guild) }, |list| {
+                            if let Some(l) = list.as_array_mut() {
+                                l.retain(|x| x.get("id") != Some(&id));
+                            }
+                        });
+                        cx.notify();
+                    }
+                    Err(e) => a.toast(e.0.into(), cx),
+                });
+            });
         }),
         MenuItem::Separator,
         MenuItem::action(phoenix_i18n::t!("gs2.am_copy_id"), None, move |_, _, cx| {

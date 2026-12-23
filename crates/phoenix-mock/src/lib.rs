@@ -7,6 +7,7 @@ pub mod demo_account;
 pub mod demo_commands;
 pub mod demo_media;
 pub mod forum_mock;
+pub mod automod_mock;
 pub mod moderation_mock;
 pub mod parity;
 pub mod server_mock;
@@ -109,6 +110,7 @@ struct Inner {
     suspended: Option<String>,
     settings: phoenix_backend::types::synced::SyncedSettings,
     moderation: moderation_mock::State,
+    automod: automod_mock::State,
 }
 
 impl Inner {
@@ -463,6 +465,7 @@ impl MockBackend {
                 suspended: None,
                 settings,
                 moderation: Default::default(),
+                automod: Default::default(),
             })),
             latency: Duration::from_millis(120),
         }
@@ -491,6 +494,13 @@ impl MockBackend {
             let Ok(mut i) = inner.lock() else {
                 return Box::pin(async { Err(BackendError("poisoned".into())) });
             };
+            if let Some(alerts) = automod_mock::evaluate(&mut i, channel, &content) {
+                drop(i);
+                for alert in alerts {
+                    self.emit_later(Duration::from_millis(30), move || AppEvent::MessageCreate(alert));
+                }
+                return Box::pin(async { Err(BackendError::rejected(automod_mock::BLOCKED)) });
+            }
             let m = Message {
                 id: i.live_id(),
                 channel,
@@ -2335,6 +2345,11 @@ impl Backend for MockBackend {
         }
         if let phoenix_backend::types::actions::ActionRequest::Admin(call) = &req {
             self.apply_group_call(call);
+        }
+        if let phoenix_backend::types::actions::ActionRequest::Admin(c) | phoenix_backend::types::actions::ActionRequest::AdminMfa(c, _, _) = &req
+            && let Some(v) = automod_mock::handle(&mut self.inner.lock().unwrap(), c)
+        {
+            return Box::pin(async move { Ok(phoenix_backend::types::actions::ActionReply::Json(v)) });
         }
         if let phoenix_backend::types::actions::ActionRequest::Admin(c) | phoenix_backend::types::actions::ActionRequest::AdminMfa(c, _, _) = &req
             && let Some(v) = moderation_mock::reply(&self.inner.lock().unwrap(), c)
