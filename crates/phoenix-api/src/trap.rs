@@ -86,7 +86,7 @@ mod tests {
         assert!(refusal(&Method::GET, &format!("{c}/messages?limit=50"), None).is_none());
         assert!(refusal(&Method::POST, "/interactions", Some(&json!({ "channel_id": HONEYPOT.to_string() }))).is_some());
         assert!(refusal(&Method::POST, "/users/@me/scheduled-messages", Some(&json!({ "channel_id": HONEYPOT }))).is_some());
-        assert!(refusal(&Method::POST, "/channels/1403447573389381652/messages", None).is_none());
+        assert!(refusal(&Method::POST, "/channels/9000000000000000002/messages", None).is_none());
     }
 
     #[test]

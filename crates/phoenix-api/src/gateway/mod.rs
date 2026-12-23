@@ -21,6 +21,7 @@ pub use events::*;
 
 use crate::models::{ChannelId, GuildId, MessageId};
 use crate::props::ClientProperties;
+use crate::rest::agent_scope::{self, TestChannels};
 use zlib::ZlibStream;
 use zstd::ZstdStream;
 
@@ -298,7 +299,12 @@ pub struct GatewayHandle {
 }
 
 pub fn voice_allowed(automation: bool, channel: Option<ChannelId>) -> bool {
-    !automation || channel.is_none_or(|c| c.0 == crate::rest::agent_scope::VOICE)
+    let channels = if automation && channel.is_some() { agent_scope::channels() } else { None };
+    voice_allowed_in(channels.as_ref(), automation, channel)
+}
+
+fn voice_allowed_in(channels: Option<&TestChannels>, automation: bool, channel: Option<ChannelId>) -> bool {
+    !automation || channel.is_none_or(|channel| channels.is_some_and(|c| channel.0 == c.voice))
 }
 
 impl GatewayHandle {
@@ -1053,11 +1059,15 @@ mod tests {
 
     #[test]
     fn automation_sessions_only_join_the_test_voice_channel() {
-        let voice = Some(crate::models::Snowflake(crate::rest::agent_scope::VOICE));
+        let c = &agent_scope::FIXTURE;
+        let voice = Some(crate::models::Snowflake(c.voice));
+        let general = Some(crate::models::Snowflake(c.general));
         assert!(voice_allowed(true, voice));
-        assert!(voice_allowed(true, None));
-        assert!(!voice_allowed(true, Some(crate::models::Snowflake(1403447573389381652))));
-        assert!(voice_allowed(false, Some(crate::models::Snowflake(1403447573389381652))));
+        assert!(voice_allowed_in(Some(c), true, None));
+        assert!(!voice_allowed_in(Some(c), true, general));
+        assert!(voice_allowed_in(Some(c), false, general));
+        assert!(!voice_allowed_in(None, true, voice));
+        assert!(voice_allowed_in(None, true, None));
     }
 
     #[test]

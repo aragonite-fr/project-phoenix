@@ -3,7 +3,7 @@ use gpui::{App, Bounds, Context, Entity, Focusable, Pixels, Window};
 use serde_json::{Value, json};
 
 use crate::app::{MemberRow, PhoenixApp, SidebarRow};
-use phoenix_api::rest::agent_scope::{SANDBOX, VOICE};
+use phoenix_api::rest::agent_scope::{is_sandbox, is_test_voice};
 pub use phoenix_automation::*;
 
 impl AutomationHost for PhoenixApp {
@@ -82,7 +82,7 @@ impl AutomationHost for PhoenixApp {
     }
 
     fn channel_allows_writes(&self) -> bool {
-        self.sel.channel.is_some_and(|c| c.0 == SANDBOX || c.0 == VOICE)
+        self.sel.channel.is_some_and(|c| is_sandbox(c.0) || is_test_voice(c.0))
     }
 
     fn enter_is_read_only(_this: &Entity<Self>, window: &Window, cx: &App) -> bool {

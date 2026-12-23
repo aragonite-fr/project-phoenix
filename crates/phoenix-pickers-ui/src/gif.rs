@@ -308,6 +308,8 @@ mod tests {
 
     #[test]
     fn picked_gif_message_is_built_and_kept_inside_the_test_channels() {
+        const FIX: agent_scope::TestChannels = agent_scope::TestChannels { text: 9000000000000000001, general: 9000000000000000002, voice: 9000000000000000003 };
+        assert!(agent_scope::install(FIX));
         let gif = GifItem { url: "https://klipy.com/gifs/scuba-scuba-cat".into(), preview: "https://static.klipy.com/ii/k/4f/0f/x.gif".into(), width: 498, height: 280 };
         let content = picked_gif_content(&gif);
         assert_eq!(content, "https://klipy.com/gifs/scuba-scuba-cat");
@@ -318,10 +320,10 @@ mod tests {
         let body = serde_json::to_value(CreateMessage::text(format!("[Test Phoenix] envoyé depuis le client Rust (Phoenix) — GIF du sélecteur\n{content}"))).unwrap();
         assert!(body["content"].as_str().is_some_and(|c| c.starts_with("[Test Phoenix]") && c.ends_with(&content)));
         let path = |c: u64| format!("/channels/{c}/messages");
-        assert!(agent_scope::allows(&Method::POST, &path(agent_scope::SANDBOX), Some(&body)));
-        assert!(agent_scope::allows(&Method::POST, &path(agent_scope::GENERAL), Some(&body)));
+        assert!(agent_scope::allows(&Method::POST, &path(FIX.text), Some(&body)));
+        assert!(agent_scope::allows(&Method::POST, &path(FIX.general), Some(&body)));
         assert!(!agent_scope::allows(&Method::POST, &path(1507838362562859119), Some(&body)));
-        assert!(!agent_scope::allows(&Method::POST, &path(agent_scope::VOICE), Some(&body)));
+        assert!(!agent_scope::allows(&Method::POST, &path(FIX.voice), Some(&body)));
         assert!(phoenix_api::trap::refusal(&Method::POST, &path(1507838362562859119), Some(&body)).is_some());
     }
 }
