@@ -113,7 +113,7 @@ The work backlog drawn from this list is kept outside the repository.
 | 13 | Unreads, mention badges, mark as read | critical | verified for real | real mention badge: a third party's DM received during a real_shots render (27/11 3:30 pm), badge "1" on the DM avatar in the rail, identical to the client at the same moment; server unreads: QA of 28/11, `unreads` = Aperture Sciences and the project server, the same two servers as "Unread messages" in the client bar at the same moment; mark as read not run (acks forbidden) |
 | 14 | Ctrl+K quick switcher | important | verified for real | QA 27/11 OK |
 | 15 | Reorder servers and channels (drag and drop) | detail | present, not verified | `rail_dnd.rs`, `channel_dnd.rs`, writes never run |
-| 16 | Favorites | detail | present, not verified | `favorites.rs`, demo and real renders, writes not run |
+| 16 | Favorites | detail | verified | demo 23/12/2026: channel context menu, Add to Favorites, tick Favorites: toast "Added to Favorites" and the star appears in the rail; the star opens the Favorites view with the channel; unticking in the same menu empties the view. Local to the demo (no write sent to Discord); never run on a real account |
 | 17 | Friends list (online, all, pending) | important | verified for real | real home renders and `home.md` dumps |
 | 18 | Add, accept, remove a friend | important | present, not verified | code present, no real action |
 | 19 | DM list and opening a DM | critical | verified for real | real opening during a sweep (25/11) |
@@ -143,7 +143,7 @@ The work backlog drawn from this list is kept outside the repository.
 | 38 | Stickers (display) | detail | present, not verified | sticker 404s in phoenix.log |
 | 39 | Super reactions (display, animation) | detail | verified for real | 27/11: mouse hover (input QA) over the Super pill of a real message in #annonces: "… used a super reaction" tooltip, effect played, no crash |
 | 40 | Polls (display, vote, creation) | important | verified for real | input QA of 28/11 on the new #phoenix (`1576039645127385188`, int-bin `6d24e386`/`eb489280`), checked with GET: poll created from the + menu (question, two answers, Post), "Yes" vote by click then Vote, `me_voted` and 1 vote on the server |
-| 41 | Blocked or ignored users (hidden messages) | detail | present, not verified | `chat/blocked.rs` |
+| 41 | Blocked or ignored users (hidden messages) | detail | verified | demo 23/12/2026: member context menu, Block, confirm: the author's messages collapse into "2 blocked messages" and Show / Hide expands and collapses them (mock now answers Block, Ignore and Remove, `phoenix-mock` test `yuzu_relationship_changes_emit_events_and_update_snapshots`); never run on a real account; `chat/blocked.rs` |
 
 ### Writing
 

@@ -19,6 +19,7 @@ use std::{
 };
 
 use phoenix_backend::backend::*;
+use phoenix_backend::types::home::{Relationship, RelationshipKind};
 use crate::demo_media::PEOPLE as NAMES;
 use phoenix_model::*;
 
@@ -76,6 +77,7 @@ struct Inner {
     last_live: u64,
     reminders: Vec<(Id, Id)>,
     history: HashMap<Id, Vec<Message>>,
+    relationships: Vec<Relationship>,
     users: Vec<User>,
     guilds: Vec<Guild>,
     channels: Vec<Channel>,
@@ -141,6 +143,27 @@ pub fn now() -> i64 {
 
 fn dm_peer_state() -> Option<String> {
     std::env::var("PHX_MOCK_DM_PEER").ok()
+}
+
+fn initial_relationships() -> Vec<Relationship> {
+    let peer = dm_peer_state();
+    (1..NAMES.len().min(15) as u64)
+        .filter(|n| *n != 1 || peer.is_none() || peer.as_deref() == Some("incoming"))
+        .map(|n| Relationship {
+            user: Id(n + 1),
+            kind: match n {
+                1 if peer.as_deref() == Some("incoming") => RelationshipKind::Incoming,
+                12 if parity::load().is_none() => RelationshipKind::Incoming,
+                12 | 13 => RelationshipKind::Outgoing,
+                _ => RelationshipKind::Friend,
+            },
+            nickname: None,
+            since: Some(1_700_000_000),
+            ignored: false,
+            spam: false,
+            note: None,
+        })
+        .collect()
 }
 
 pub const GROUP_DM: Id = Id(950);
@@ -406,6 +429,7 @@ impl MockBackend {
                 last_live: 0,
                 reminders: Vec::new(),
                 history: HashMap::new(),
+                relationships: initial_relationships(),
                 users,
                 guilds,
                 channels,
@@ -1006,7 +1030,7 @@ impl Backend for MockBackend {
     }
 
     fn nav(&self, req: phoenix_backend::types::home::NavRequest) -> BoxFuture<phoenix_backend::types::home::NavReply> {
-        use phoenix_backend::types::home::InvitePreview;
+        use phoenix_backend::types::home::{InvitePreview, NavEvent, RelAction};
         use phoenix_backend::types::home::NavReply;
         use phoenix_backend::types::home::NavRequest;
         match req {
@@ -1024,6 +1048,41 @@ impl Backend for MockBackend {
                         members: 128,
                         ..Default::default()
                     }))
+                })
+            }
+            NavRequest::Relationship { user, action: action @ (RelAction::Block | RelAction::Ignore | RelAction::Remove) } => {
+                let inner = self.inner.clone();
+                self.delayed(move || {
+                    let mut state = inner.lock().unwrap();
+                    let event = if matches!(action, RelAction::Remove) {
+                        state.relationships.retain(|rel| rel.user != user);
+                        NavEvent::RelationshipRemove(user)
+                    } else {
+                        let rel = match state.relationships.iter().position(|rel| rel.user == user) {
+                            Some(index) => &mut state.relationships[index],
+                            None => state.relationships.push_mut(Relationship {
+                                user,
+                                kind: RelationshipKind::None,
+                                nickname: None,
+                                since: None,
+                                ignored: false,
+                                spam: false,
+                                note: None,
+                            }),
+                        };
+                        if matches!(action, RelAction::Block) {
+                            rel.kind = RelationshipKind::Blocked;
+                        } else {
+                            rel.ignored = true;
+                        }
+                        NavEvent::RelationshipUpsert(rel.clone())
+                    };
+                    let sink = state.sink.clone();
+                    drop(state);
+                    if let Some(sink) = sink {
+                        sink(AppEvent::Nav(event));
+                    }
+                    NavReply::Done
                 })
             }
             NavRequest::MessageRequestPreviews(ids) => {
@@ -1526,23 +1585,6 @@ impl Backend for MockBackend {
         };
         if ok {
             let peer = dm_peer_state();
-            let rels: Vec<_> = (1..NAMES.len().min(15) as u64)
-                .filter(|n| *n != 1 || peer.is_none() || peer.as_deref() == Some("incoming"))
-                .map(|n| phoenix_backend::types::home::Relationship {
-                    user: Id(n + 1),
-                    kind: match n {
-                        1 if peer.as_deref() == Some("incoming") => phoenix_backend::types::home::RelationshipKind::Incoming,
-                        12 if parity::load().is_none() => phoenix_backend::types::home::RelationshipKind::Incoming,
-                        12 | 13 => phoenix_backend::types::home::RelationshipKind::Outgoing,
-                        _ => phoenix_backend::types::home::RelationshipKind::Friend,
-                    },
-                    nickname: None,
-                    since: Some(1_700_000_000),
-                    ignored: false,
-                    spam: false,
-                    note: None,
-                })
-                .collect();
             if matches!(peer.as_deref(), Some("game" | "provisional")) {
                 self.emit_later(Duration::from_millis(35), || AppEvent::Nav(phoenix_backend::types::home::NavEvent::GameRequests(vec![(Id(2), Id(50))])));
             }
@@ -1565,9 +1607,10 @@ impl Backend for MockBackend {
             } else {
                 vec![]
             };
+            let snapshot_inner = inner.clone();
             self.emit_later(Duration::from_millis(30), move || {
                 AppEvent::Nav(phoenix_backend::types::home::NavEvent::Snapshot {
-                    relationships: rels,
+                    relationships: snapshot_inner.lock().unwrap().relationships.clone(),
                     folders,
                     threads: thread.into_iter().collect(),
                     extras: group_dm_extra().into_iter().chain(spoiler_extra()).collect(),
@@ -2494,6 +2537,34 @@ fn demo_directory_app(path: &str) -> Option<serde_json::Value> {
 mod tests {
     use super::*;
     use phoenix_backend::types::synced::SettingsPatch;
+
+    #[test]
+    fn yuzu_relationship_changes_emit_events_and_update_snapshots() {
+        use phoenix_backend::types::home::{NavEvent, NavReply, NavRequest, RelAction};
+        let backend = MockBackend::synchronous();
+        let user = backend.inner.lock().unwrap().users.iter().find(|u| u.name.as_ref() == "yuzu").unwrap().id;
+        let (tx, rx) = std::sync::mpsc::channel();
+        backend.set_event_sink(Arc::new(move |event| {
+            if let AppEvent::Nav(nav @ (NavEvent::Snapshot { .. } | NavEvent::RelationshipUpsert(_) | NavEvent::RelationshipRemove(_))) = event {
+                tx.send(nav).unwrap();
+            }
+        }));
+        let change = |action| {
+            assert!(matches!(futures::executor::block_on(backend.nav(NavRequest::Relationship { user, action })).unwrap(), NavReply::Done));
+            rx.try_recv().unwrap()
+        };
+        let snapshot = || {
+            futures::executor::block_on(backend.login(Credentials::Token("demo".into()))).unwrap();
+            let NavEvent::Snapshot { relationships, .. } = rx.try_recv().unwrap() else { panic!("expected relationship snapshot") };
+            relationships.into_iter().find(|rel| rel.user == user)
+        };
+        assert!(matches!(change(RelAction::Block), NavEvent::RelationshipUpsert(rel) if rel.user == user && rel.kind == RelationshipKind::Blocked));
+        assert_eq!(snapshot().unwrap().kind, RelationshipKind::Blocked);
+        assert!(matches!(change(RelAction::Remove), NavEvent::RelationshipRemove(id) if id == user));
+        assert!(snapshot().is_none());
+        assert!(matches!(change(RelAction::Ignore), NavEvent::RelationshipUpsert(rel) if rel.user == user && rel.ignored && rel.kind == RelationshipKind::None));
+        assert!(snapshot().unwrap().ignored);
+    }
 
     #[test]
     fn captcha_message_is_sent_once_the_challenge_is_solved() {
