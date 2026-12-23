@@ -88,8 +88,7 @@ fn bar(entity: &Entity<PhoenixApp>, key: Id, w: Why, n: usize, open: bool) -> An
         )
         .child(div().flex_none().whitespace_nowrap().text_color(tk(idx::TEXT_DEFAULT)).child(format!("{label} \u{2014} ")))
         .child(
-            div()
-                .id(("blocked-toggle", key.0 as usize))
+            phoenix_ui_kit::a11y::named(div().id(("blocked-toggle", key.0 as usize)), gpui::Role::Button, || if open { phoenix_i18n::t!("a11y.collapse") } else { phoenix_i18n::t!("a11y.expand") })
                 .flex_none()
                 .whitespace_nowrap()
                 .cursor_pointer()

@@ -1,5 +1,11 @@
 use std::cell::{Cell, RefCell};
 
+use std::collections::HashSet;
+use std::ops::Range;
+
+use phoenix_text::markdown::{Block, NoResolve};
+use phoenix_text::richtext::{ClickTarget, RBlock, RichText};
+
 use gpui::{
     AnyElement, App, Bounds, Element, ElementId, GlobalElementId, InspectorElementId, InteractiveElement, Interactivity,
     IntoElement, LayoutId, ParentElement, Pixels, Role, SharedString, Styled, Window, accesskit, div, prelude::*, px,
@@ -118,6 +124,234 @@ impl<E: Element> Element for Live<E> {
 
     fn a11y_synthetic_children(&mut self, prepaint: &mut Self::PrepaintState, builder: &mut gpui::A11ySubtreeBuilder) {
         self.inner.a11y_synthetic_children(prepaint, builder);
+    }
+}
+
+pub struct Pressable<E> {
+    inner: E,
+    label: Option<SharedString>,
+}
+
+pub fn pressable<E: Element>(inner: E, label: impl FnOnce() -> SharedString) -> Pressable<E> {
+    Pressable { inner, label: on().then(label) }
+}
+
+impl<E: Element> IntoElement for Pressable<E> {
+    type Element = Self;
+
+    fn into_element(self) -> Self {
+        self
+    }
+}
+
+impl<E: Element> Element for Pressable<E> {
+    type RequestLayoutState = E::RequestLayoutState;
+    type PrepaintState = E::PrepaintState;
+
+    fn id(&self) -> Option<ElementId> {
+        self.inner.id()
+    }
+
+    fn source_location(&self) -> Option<&'static std::panic::Location<'static>> {
+        self.inner.source_location()
+    }
+
+    fn request_layout(
+        &mut self,
+        id: Option<&GlobalElementId>,
+        inspector: Option<&InspectorElementId>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> (LayoutId, Self::RequestLayoutState) {
+        self.inner.request_layout(id, inspector, window, cx)
+    }
+
+    fn prepaint(
+        &mut self,
+        id: Option<&GlobalElementId>,
+        inspector: Option<&InspectorElementId>,
+        bounds: Bounds<Pixels>,
+        layout: &mut Self::RequestLayoutState,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Self::PrepaintState {
+        self.inner.prepaint(id, inspector, bounds, layout, window, cx)
+    }
+
+    fn paint(
+        &mut self,
+        id: Option<&GlobalElementId>,
+        inspector: Option<&InspectorElementId>,
+        bounds: Bounds<Pixels>,
+        layout: &mut Self::RequestLayoutState,
+        prepaint: &mut Self::PrepaintState,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        self.inner.paint(id, inspector, bounds, layout, prepaint, window, cx)
+    }
+
+    fn a11y_role(&self) -> Option<Role> {
+        self.label.as_ref().map(|_| Role::Button)
+    }
+
+    fn write_a11y_info(&self, node: &mut accesskit::Node) {
+        if let Some(label) = &self.label {
+            node.set_label(label.to_string());
+            node.add_action(accesskit::Action::Click);
+        }
+    }
+}
+
+pub struct Scoped {
+    id: Option<ElementId>,
+    node: Option<Cover>,
+    child: AnyElement,
+}
+
+enum Cover {
+    Hidden,
+    Spoken(String),
+}
+
+pub fn scoped(id: impl Into<ElementId>, child: impl IntoElement) -> AnyElement {
+    Scoped { id: on().then(|| id.into()), node: None, child: child.into_any_element() }.into_any_element()
+}
+
+pub fn veiled(id: impl Into<ElementId>, hidden: bool, child: impl IntoElement) -> AnyElement {
+    Scoped { id: on().then(|| id.into()), node: hidden.then_some(Cover::Hidden), child: child.into_any_element() }.into_any_element()
+}
+
+pub fn masked(id: impl Into<ElementId>, spoken: Option<String>, child: impl IntoElement) -> AnyElement {
+    match spoken {
+        None => child.into_any_element(),
+        Some(s) if s.is_empty() => veiled(id, true, child),
+        Some(s) => Scoped { id: on().then(|| id.into()), node: Some(Cover::Spoken(s)), child: veiled("veil", true, child) }.into_any_element(),
+    }
+}
+
+pub fn spoiler_label() -> SharedString {
+    phoenix_i18n::t!("tts.spoiler")
+}
+
+fn veil_text(text: &str, range: Range<usize>, hidden: &[Range<usize>], label: &str) -> String {
+    let mut out = String::new();
+    let mut at = range.start;
+    for h in hidden {
+        if h.end <= at || h.start >= range.end {
+            continue;
+        }
+        if h.start > at {
+            out.push_str(&text[at..h.start]);
+        }
+        if h.start >= range.start {
+            out.push_str(label);
+        }
+        at = h.end.min(range.end);
+    }
+    out.push_str(&text[at..range.end]);
+    out
+}
+
+fn merged(ranges: impl Iterator<Item = Range<usize>>) -> Vec<Range<usize>> {
+    let mut out: Vec<Range<usize>> = Vec::new();
+    for r in ranges {
+        match out.last_mut() {
+            Some(last) if r.start <= last.end => last.end = last.end.max(r.end),
+            _ => out.push(r),
+        }
+    }
+    out
+}
+
+pub fn spoken_ranges(text: &str, range: Range<usize>, hidden: impl Iterator<Item = Range<usize>>, label: &str) -> Option<String> {
+    let hidden = merged(hidden.filter(|r| r.start < range.end && range.start < r.end));
+    (!hidden.is_empty()).then(|| veil_text(text, range, &hidden, label))
+}
+
+pub fn spoken_rich(t: &RichText, range: Range<usize>, label: &str) -> Option<String> {
+    let hidden = t.click_ranges.iter().zip(&t.click_targets).filter(|(_, target)| matches!(target, ClickTarget::Spoiler(_))).map(|(r, _)| r.clone());
+    spoken_ranges(&t.text, range, hidden, label)
+}
+
+pub fn hidden_spoilers(blocks: &[RBlock]) -> HashSet<usize> {
+    blocks
+        .iter()
+        .filter_map(RBlock::text)
+        .flat_map(|t| &t.click_targets)
+        .filter_map(|target| match target {
+            ClickTarget::Spoiler(i) => Some(*i),
+            _ => None,
+        })
+        .collect()
+}
+
+pub fn spoken_blocks(parsed: &[Block], hidden: &dyn Fn(usize) -> bool, label: &str) -> String {
+    let parts: Vec<String> = parsed
+        .iter()
+        .map(|b| match b {
+            Block::Code { code, .. } => code.clone(),
+            b => b.inline().map_or_else(String::new, |i| {
+                let ranges = merged(i.spans.iter().filter(|s| s.spoiler.is_some_and(hidden)).map(|s| s.range.clone()));
+                veil_text(&i.text, 0..i.text.len(), &ranges, label)
+            }),
+        })
+        .collect();
+    parts.join(" ").replace('\n', " ")
+}
+
+pub fn spoken_source(src: &str, label: &str) -> SharedString {
+    if !src.contains("||") || phoenix_base::prefs::spoilers_always() {
+        return src.to_owned().into();
+    }
+    spoken_blocks(&phoenix_text::markdown::parse(src, &NoResolve), &|_| true, label).into()
+}
+
+impl IntoElement for Scoped {
+    type Element = Self;
+
+    fn into_element(self) -> Self {
+        self
+    }
+}
+
+impl Element for Scoped {
+    type RequestLayoutState = ();
+    type PrepaintState = ();
+
+    fn id(&self) -> Option<ElementId> {
+        self.id.clone()
+    }
+
+    fn source_location(&self) -> Option<&'static std::panic::Location<'static>> {
+        None
+    }
+
+    fn a11y_role(&self) -> Option<Role> {
+        self.node.as_ref().map(|n| match n {
+            Cover::Hidden => Role::Group,
+            Cover::Spoken(_) => Role::Label,
+        })
+    }
+
+    fn write_a11y_info(&self, node: &mut accesskit::Node) {
+        match &self.node {
+            Some(Cover::Hidden) => node.set_hidden(),
+            Some(Cover::Spoken(s)) => node.set_value(s.clone()),
+            None => {}
+        }
+    }
+
+    fn request_layout(&mut self, _: Option<&GlobalElementId>, _: Option<&InspectorElementId>, window: &mut Window, cx: &mut App) -> (LayoutId, ()) {
+        (self.child.request_layout(window, cx), ())
+    }
+
+    fn prepaint(&mut self, _: Option<&GlobalElementId>, _: Option<&InspectorElementId>, _: Bounds<Pixels>, _: &mut (), window: &mut Window, cx: &mut App) {
+        self.child.prepaint(window, cx);
+    }
+
+    fn paint(&mut self, _: Option<&GlobalElementId>, _: Option<&InspectorElementId>, _: Bounds<Pixels>, _: &mut (), _: &mut (), window: &mut Window, cx: &mut App) {
+        self.child.paint(window, cx);
     }
 }
 
@@ -491,4 +725,32 @@ mod tests {
         assert_eq!(&*reaction("❤️", 10, false), "heart, 10 reactions, press to react");
         assert_eq!(&*reaction("<:uwu_thumb_up:123>", 1, true), "uwu thumb up, 1 reaction, press to remove your reaction");
     }
+
+    fn parsed(src: &str) -> Vec<Block> {
+        phoenix_text::markdown::parse(src, &NoResolve)
+    }
+
+    #[test]
+    fn hidden_spoilers_are_not_read_out() {
+        let blocks = parsed("before ||se**cr**et|| after ||shown||");
+        assert_eq!(spoken_blocks(&blocks, &|i| i == 0, "Spoiler"), "before Spoiler after shown");
+        assert_eq!(spoken_source("a ||b|| c", "Spoiler").as_ref(), "a Spoiler c");
+        assert_eq!(spoken_source("plain **bold**", "Spoiler").as_ref(), "plain **bold**");
+    }
+
+    #[test]
+    fn a_split_spoiler_is_named_once() {
+        let t = RichText {
+            text: "x secret words".into(),
+            runs: vec![],
+            click_ranges: std::iter::once(2..14).collect(),
+            click_targets: vec![ClickTarget::Spoiler(0)],
+            emoji: vec![],
+        };
+        assert_eq!(spoken_rich(&t, 0..14, "Spoiler").as_deref(), Some("x Spoiler"));
+        assert_eq!(spoken_rich(&t, 2..9, "Spoiler").as_deref(), Some("Spoiler"));
+        assert_eq!(spoken_rich(&t, 9..14, "Spoiler").as_deref(), Some(""));
+        assert_eq!(spoken_rich(&t, 0..1, "Spoiler"), None);
+    }
 }
+

@@ -5,6 +5,7 @@ use phoenix_api::models as api;
 use phoenix_backend::types::poll::PollView;
 use phoenix_model::{Attachment, Id, Message};
 use phoenix_theme::{c, generated::idx, tok, z};
+use phoenix_ui_kit::a11y::{scoped, veiled};
 use phoenix_ui_kit::message_controls::{checkbox, icon_svg};
 
 use crate::components_state::ComponentsUi;
@@ -137,7 +138,7 @@ fn render_with<H: ComponentsHost>(app: &H, entity: &Entity<H>, msg: &Message, in
         };
         let mut col = div().flex().flex_col().min_w_0().gap(z(if v2 { 8. } else { 6. }));
         for (i, comp) in components.iter().enumerate() {
-            col = col.child(comp_el(app, &k, comp, i, cx));
+            col = col.child(scoped(("component", i), comp_el(app, &k, comp, i, cx)));
         }
         Some(if v2 {
             div().mt(z(2.)).flex().child(col.max_w(z(600.))).into_any_element()
@@ -152,7 +153,7 @@ fn comp_el<H: ComponentsHost>(app: &H, k: &CompCtx<H>, comp: &api::Component, ix
         api::Component::ActionRow(r) => {
             let mut row = div().flex().flex_wrap().gap(z(8.));
             for (j, it) in r.components.iter().enumerate() {
-                row = row.child(comp_el(app, k, it, ix * 8 + j, cx));
+                row = row.child(scoped(("row-item", j), comp_el(app, k, it, ix * 8 + j, cx)));
             }
             div().flex().flex_col().child(row).into_any_element()
         }
@@ -177,7 +178,7 @@ fn section<H: ComponentsHost>(app: &H, k: &CompCtx<H>, s: &api::Section, ix: usi
     let button = matches!(s.accessory.as_deref(), Some(api::Component::Button(_)));
     let mut texts = div().flex_1().min_w_0().flex().flex_col().gap(z(4.)).when(button, |d| d.justify_center());
     for (j, c) in s.components.iter().enumerate() {
-        texts = texts.child(comp_el(app, k, c, ix * 8 + j, cx));
+        texts = texts.child(scoped(("section-text", j), comp_el(app, k, c, ix * 8 + j, cx)));
     }
     div()
         .flex()
@@ -185,7 +186,7 @@ fn section<H: ComponentsHost>(app: &H, k: &CompCtx<H>, s: &api::Section, ix: usi
         .gap(z(4.))
         .child(
             div().flex().gap(z(12.)).justify_between().child(texts).when_some(s.accessory.as_deref(), |d, a| {
-                d.child(div().flex().items_start().min_w_0().max_w(gpui::relative(0.5)).flex_none().child(comp_el(app, k, a, ix * 8 + 7, cx)))
+                d.child(div().flex().items_start().min_w_0().max_w(gpui::relative(0.5)).flex_none().child(scoped("accessory", comp_el(app, k, a, ix * 8 + 7, cx))))
             }),
         )
         .into_any_element()
@@ -205,7 +206,7 @@ fn container<H: ComponentsHost>(app: &H, k: &CompCtx<H>, ct: &api::Container, ix
         .rounded(z(7.))
         .when_some(ct.accent_color, |d, a| d.pl(z(12.)).border_l(z(4.)).border_color(c(a)));
     for (j, ch) in ct.components.iter().enumerate() {
-        body = body.child(comp_el(app, k, ch, ix * 16 + j, cx));
+        body = body.child(scoped(("container-item", j), comp_el(app, k, ch, ix * 16 + j, cx)));
     }
     let mut card = div()
         .relative()
@@ -216,10 +217,11 @@ fn container<H: ComponentsHost>(app: &H, k: &CompCtx<H>, ct: &api::Container, ix
         .overflow_hidden()
         .bg(t(idx::BACKGROUND_SURFACE_HIGH))
         .border_1()
-        .border_color(t(idx::BORDER_SUBTLE))
-        .child(body);
+        .border_color(t(idx::BORDER_SUBTLE));
     let key: SharedString = format!("component-spoiler-{}-{ix}", k.message.0).into();
-    if ct.spoiler && !phoenix_media::is_revealed(&key, cx) {
+    let covered = ct.spoiler && !phoenix_media::is_revealed(&key, cx);
+    card = card.child(veiled("container-body", covered, body));
+    if covered {
         card = card.child(spoiler_cover(key, true).top(z(-1.)).left(z(-1.)).right(z(-1.)).bottom(z(-1.)));
     }
     card.into_any_element()
@@ -240,6 +242,8 @@ fn button<H: ComponentsHost>(app: &H, k: &CompCtx<H>, b: &api::Button, ix: usize
     };
     let disabled = b.disabled || premium;
     let has_label = label.is_some();
+    let spoken: SharedString = label.clone().or_else(|| b.emoji.as_ref().map(|e| phoenix_ui_kit::a11y::emoji_name(&e.token()).into())).unwrap_or_default();
+    let role = if b.style == api::ButtonStyle::Link { gpui::Role::Link } else { gpui::Role::Button };
     let content = div()
         .flex()
         .flex_row()
@@ -256,8 +260,7 @@ fn button<H: ComponentsHost>(app: &H, k: &CompCtx<H>, b: &api::Button, ix: usize
         })
         .when_some(label, |d, l| d.child(div().min_w_0().overflow_hidden().text_ellipsis().whitespace_nowrap().child(l)))
         .when(b.style == api::ButtonStyle::Link, |d| d.child(div().flex_none().ml(z(8.)).child(icon_svg("viewer/open", 16., t(fg)))));
-    let mut el = div()
-        .id(("component-button", (k.message.0 << 8) ^ ix as u64))
+    let mut el = phoenix_ui_kit::a11y::named(div().id(("component-button", (k.message.0 << 8) ^ ix as u64)), role, || spoken)
         .relative()
         .h(z(32.))
         .min_w(z(60.))
@@ -313,8 +316,7 @@ fn select<H: ComponentsHost>(app: &H, k: &CompCtx<H>, s: &api::SelectMenu) -> An
         shown.iter().map(|o| o.label.as_str()).collect::<Vec<_>>().join(", ").into()
     };
     let (max, disabled) = (s.max_values, s.disabled);
-    let header = div()
-        .id(("select", k.message.0 ^ hash(&s.custom_id)))
+    let header = phoenix_ui_kit::a11y::named(div().id(("select", k.message.0 ^ hash(&s.custom_id))), gpui::Role::ComboBox, || label.clone())
         .h(z(40.))
         .w_full()
         .max_w(z(400.))
@@ -381,8 +383,7 @@ fn select<H: ComponentsHost>(app: &H, k: &CompCtx<H>, s: &api::SelectMenu) -> An
             let on = picked.contains(&o.value);
             let (e, kk, key, value) = (k.entity.clone(), k.clone(), key.clone(), o.value.clone());
             menu = menu.child(
-                div()
-                    .id(("select-opt", i as u64))
+                phoenix_ui_kit::a11y::check(div().id(("select-opt", i as u64)), gpui::Role::ListBoxOption, o.label.clone().into(), on)
                     .px(z(12.))
                     .py(z(8.))
                     .mx(z(4.))
@@ -453,7 +454,8 @@ fn thumbnail(th: &api::Thumbnail, msg: Id, ix: usize, cx: &App) -> AnyElement {
         .overflow_hidden()
         .bg(t(idx::BACKGROUND_MOD_NORMAL))
         .when(image, |d| {
-            d.cursor_pointer()
+            phoenix_ui_kit::a11y::named(d, gpui::Role::Button, || phoenix_i18n::t!("a11y.image"))
+                .cursor_pointer()
                 .child(img(phoenix_media::resized(&a.url, 170, 170)).size_full().rounded(z(8.)).object_fit(gpui::ObjectFit::Cover))
                 .on_click(move |_, _, cx| phoenix_media::open_viewer(viewer.clone(), cx))
         })
@@ -481,7 +483,7 @@ fn gallery<H: ComponentsHost>(items: &[api::GalleryItem], msg: Id, ix: usize, cx
                     div()
                         .rounded(z(8.))
                         .overflow_hidden()
-                        .child(crate::row::media_image_with(&a.url, a.original.clone(), a.filename.clone(), (a.width, a.height), size, false)),
+                        .child(phoenix_ui_kit::a11y::pressable(crate::row::media_image_with(&a.url, a.original.clone(), a.filename.clone(), (a.width, a.height), size, false), || crate::row::image_label(&a.filename))),
                 )
                 .into_any_element()
         }
@@ -501,7 +503,7 @@ fn file<H: ComponentsHost>(f: &api::FileComponent, msg: Id, ix: usize, cx: &App)
     let key: SharedString = format!("component-file-{}-{ix}", msg.0).into();
     let card = crate::attach::file_card::<H>(&a);
     if f.spoiler && !phoenix_media::is_revealed(&key, cx) {
-        return div().relative().max_w_full().child(card).child(spoiler_overlay(key)).into_any_element();
+        return div().relative().max_w_full().child(veiled("file-card", true, card)).child(spoiler_overlay(key)).into_any_element();
     }
     div().max_w_full().child(card).into_any_element()
 }

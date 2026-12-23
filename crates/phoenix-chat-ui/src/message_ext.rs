@@ -365,8 +365,7 @@ fn operations<H: 'static>(
     let e1 = entity.clone();
     let e2 = entity.clone();
     let link = |id: &'static str, label: SharedString| {
-        div()
-            .id(id)
+        phoenix_ui_kit::a11y::named(div().id(id), gpui::Role::Button, || label.clone())
             .text_color(tk(idx::TEXT_LINK))
             .cursor_pointer()
             .hover(|s| s.underline())

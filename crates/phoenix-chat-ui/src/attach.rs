@@ -53,8 +53,7 @@ pub fn file_card_tagged<H: ChatHost>(a: &Attachment, node_id: Option<String>) ->
                         .min_w_0()
                         .overflow_hidden()
                         .child(
-                            div()
-                                .id(gpui::ElementId::Name(format!("fname-{url}").into()))
+                            phoenix_ui_kit::a11y::named(div().id(gpui::ElementId::Name(format!("fname-{url}").into())), gpui::Role::Link, || a.filename.clone())
                                 .text_size(z(16.))
                                 .line_height(z(20.))
                                 .text_color(tk(idx::TEXT_LINK))
@@ -146,8 +145,7 @@ pub fn audio_card(a: &Attachment, cx: &App) -> AnyElement {
                         .px(z(8.))
                         .overflow_hidden()
                         .child(
-                            div()
-                                .id(gpui::ElementId::Name(format!("aname-{url}").into()))
+                            phoenix_ui_kit::a11y::named(div().id(gpui::ElementId::Name(format!("aname-{url}").into())), gpui::Role::Link, || a.filename.clone())
                                 .text_size(z(16.))
                                 .line_height(z(20.))
                                 .text_color(tk(idx::TEXT_LINK))
@@ -160,8 +158,7 @@ pub fn audio_card(a: &Attachment, cx: &App) -> AnyElement {
                         .child(div().text_size(z(12.)).line_height(z(16.)).text_color(tk(idx::TEXT_MUTED)).opacity(0.7).child(human_size(a.size))),
                 )
                 .child(
-                    div()
-                        .id(gpui::ElementId::Name(format!("adl-{url}").into()))
+                    phoenix_ui_kit::a11y::named(div().id(gpui::ElementId::Name(format!("adl-{url}").into())), gpui::Role::Button, || phoenix_i18n::t!("media_actions.download"))
                         .flex_none()
                         .h(z(24.))
                         .cursor_pointer()
@@ -275,8 +272,7 @@ pub fn video_embed_actions(url: SharedString, stream: Option<SharedString>) -> A
                 .flex()
                 .items_center()
                 .child(
-                    div()
-                        .id(gpui::ElementId::Name(format!("vplay-embed-{url}").into()))
+                    phoenix_ui_kit::a11y::named(div().id(gpui::ElementId::Name(format!("vplay-embed-{url}").into())), gpui::Role::Button, || phoenix_i18n::t!("video.play"))
                         .mx(z(1.))
                         .opacity(0.6)
                         .hover(|s| s.opacity(1.))
@@ -291,8 +287,7 @@ pub fn video_embed_actions(url: SharedString, stream: Option<SharedString>) -> A
                         }),
                 )
                 .child(
-                    div()
-                        .id(gpui::ElementId::Name(format!("vext-embed-{open}").into()))
+                    phoenix_ui_kit::a11y::named(div().id(gpui::ElementId::Name(format!("vext-embed-{open}").into())), gpui::Role::Link, || phoenix_i18n::t!("msg.open_link"))
                         .ml(z(2.))
                         .mr(z(4.))
                         .opacity(0.6)
@@ -407,8 +402,7 @@ pub fn upload_progress_card<H: AttachHost>(app: &H, entity: &Entity<H>, msg: &Me
             )
             .when(!done, |d| {
                 d.child(
-                    div()
-                        .id(("upload-cancel", key as usize))
+                    phoenix_ui_kit::a11y::named(div().id(("upload-cancel", key as usize)), gpui::Role::Button, || phoenix_i18n::t!("common.cancel"))
                         .ml(z(4.))
                         .flex_none()
                         .cursor_pointer()

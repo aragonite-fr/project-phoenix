@@ -689,6 +689,10 @@ impl MockBackend {
         if let Some(ch) = inner.channels.iter().find(|c| c.id == channel && c.name == "showcase" && c.guild == inner.guilds.first().map(|g| g.id)) {
             let (guild, general) = (ch.guild.unwrap_or_default(), inner.channels.iter().find(|c| c.guild == ch.guild && c.name == "general").map_or(channel, |c| c.id));
             out.extend(crate::showcase::messages(channel, guild, general, &mut inner.next_id, ts));
+            if std::env::var_os("PHX_MOCK_A11Y").is_some() {
+                let after = out.last().map_or(ts, |m| m.timestamp) + 60;
+                out.extend(crate::showcase::a11y_messages(channel, &mut inner.next_id, after));
+            }
         }
         let last = out.last().map_or(ts, |m| m.timestamp);
         out.extend(parity::messages(channel, last));

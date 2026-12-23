@@ -56,8 +56,7 @@ impl RenderOnce for NewMessagesBar {
             .text_color(tk(idx::WHITE))
             .children(self.pill.map(|p| div().flex_none().ml(z(-8.)).child(p)))
             .child(
-                div()
-                    .id("new-messages-jump")
+                phoenix_ui_kit::a11y::named(div().id("new-messages-jump"), gpui::Role::Button, || self.text.clone())
                     .flex_1()
                     .min_w_0()
                     .h_full()
@@ -70,8 +69,7 @@ impl RenderOnce for NewMessagesBar {
                     .child(div().truncate().child(self.text)),
             )
             .child(
-                div()
-                    .id("mark-read")
+                phoenix_ui_kit::a11y::named(div().id("mark-read"), gpui::Role::Button, || phoenix_i18n::t!("menu.mark_read"))
                     .flex_none()
                     .flex()
                     .items_center()

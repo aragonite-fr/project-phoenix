@@ -185,8 +185,7 @@ pub fn count_badge(n: usize) -> gpui::Div {
 
 pub fn primary_sm(id: &'static str, label: SharedString, enabled: bool) -> gpui::Stateful<gpui::Div> {
     use idx::*;
-    div()
-        .id(id)
+    phoenix_ui_kit::a11y::named(div().id(id), gpui::Role::Button, || label.clone())
         .h(z(32.))
         .px(z(12.))
         .flex_none()
@@ -392,7 +391,7 @@ pub fn loading_card(row: usize) -> AnyElement {
 }
 
 pub fn follow_button(on_click: impl Fn(&mut gpui::Window, &mut gpui::App) + 'static) -> gpui::Stateful<gpui::Div> {
-    div().id("announcement-follow").flex_none().py(z(4.)).px(z(8.)).mr(z(8.)).on_click(move |_, w, cx| on_click(w, cx)).child(
+    phoenix_ui_kit::a11y::named(div().id("announcement-follow"), gpui::Role::Button, || phoenix_i18n::t!("forum.follow")).flex_none().py(z(4.)).px(z(8.)).mr(z(8.)).on_click(move |_, w, cx| on_click(w, cx)).child(
         div()
             .h(z(32.))
             .px(z(12.))

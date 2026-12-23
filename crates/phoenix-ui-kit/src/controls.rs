@@ -704,6 +704,7 @@ fn button_icon_sized(id: impl Into<ElementId>, icon: &'static str, icon_px: f32,
         crate::tag::note_text(&n, &label);
     }
     let b = button_with_bg(id, SharedString::default(), kind, bg_override);
+    let b = crate::a11y::named(b, gpui::Role::Button, || label.clone());
     b.gap(z(4.)).child(gpui::svg().path(phoenix_theme::icons::path(icon)).flex_none().size(z(icon_px)).text_color(c(tok(fg)))).child(label)
 }
 

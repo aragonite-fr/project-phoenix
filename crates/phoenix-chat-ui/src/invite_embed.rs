@@ -592,7 +592,8 @@ fn profile_card<H: InviteHost>(
             .child(footer)
             .into_any_element()
     } else {
-        card.h(z(COLLAPSE_AT))
+        phoenix_ui_kit::a11y::named(card, gpui::Role::Button, || p.guild_name.clone())
+            .h(z(COLLAPSE_AT))
             .cursor_pointer()
             .on_click(move |_, _, cx| {
                 EXPANDED.with(|e| e.borrow_mut().insert(toggle_key.clone()));

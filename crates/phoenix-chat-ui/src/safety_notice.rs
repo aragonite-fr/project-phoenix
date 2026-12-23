@@ -137,8 +137,7 @@ pub fn render_notification<H: ChatHost>(n: &Notification, key: u64, entity: &gpu
                 Cta::Details => phoenix_i18n::t!("safety.see_details"),
                 Cta::Learn => phoenix_i18n::t!("safety.learn_more"),
             };
-            div()
-                .id(("safety-cta", key.wrapping_mul(8).wrapping_add(i as u64)))
+            phoenix_ui_kit::a11y::named(div().id(("safety-cta", key.wrapping_mul(8).wrapping_add(i as u64))), gpui::Role::Button, || label.clone())
                 .mx(z(8.))
                 .py(z(8.))
                 .text_size(z(16.))
@@ -167,8 +166,7 @@ pub fn render_notification<H: ChatHost>(n: &Notification, key: u64, entity: &gpu
 pub fn render_policy<H: ChatHost>(incident: f64, violation: Option<u64>, key: u64, entity: &gpui::Entity<H>) -> AnyElement {
     let age = age_text(days_ago(incident, now()));
     let e = entity.clone();
-    div()
-        .id(("safety-policy", key))
+    phoenix_ui_kit::a11y::named(div().id(("safety-policy", key)), gpui::Role::Button, || phoenix_i18n::t!("safety.policy_title"))
         .w_full()
         .flex()
         .flex_col()

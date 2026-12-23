@@ -90,7 +90,7 @@ pub fn render_poll<H: ComponentsHost>(app: &H, entity: &Entity<H>, msg: &Message
             })
             .when(results && self_vote, |d| d.child(voted_check(24., leader && expired, expired)))
             .when(!results, |d| d.child(if poll.multi { checkbox(ticked) } else { radio(ticked) }));
-        let mut row = div().id(gpui::ElementId::Name(gid.clone())).group(gid.clone()).relative().child(inner).child(
+        let mut row = if results { div().id(gpui::ElementId::Name(gid.clone())) } else { phoenix_ui_kit::a11y::check(div().id(gpui::ElementId::Name(gid.clone())), if poll.multi { gpui::Role::CheckBox } else { gpui::Role::RadioButton }, a.text.clone().into(), ticked) }.group(gid.clone()).relative().child(inner).child(
             div()
                 .absolute()
                 .top(px(-1.))
@@ -122,8 +122,7 @@ pub fn render_poll<H: ComponentsHost>(app: &H, entity: &Entity<H>, msg: &Message
         .when(!label.is_empty(), |d| d.child(div().mx(px(8.)).text_color(muted).child("\u{2219}")).child(div().text_color(muted).child(label)));
     let tertiary = (!expired && !voted && !show_votes).then(|| {
         let e = entity.clone();
-        div()
-            .id(("poll-show-results", id.0))
+        phoenix_ui_kit::a11y::named(div().id(("poll-show-results", id.0)), gpui::Role::Button, || phoenix_i18n::t!("poll.show_results"))
             .cursor_pointer()
             .text_size(px(14.))
             .line_height(px(18.))

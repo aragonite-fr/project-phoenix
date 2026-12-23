@@ -189,6 +189,7 @@ pub fn header<H: CommandHost>(app: &H, entity: &Entity<H>, msg: &Message, cu: &C
         .child(
             phoenix_text::fonts::styled_name(div().flex_none().mr(z(4.)).font_weight(FontWeight::MEDIUM).text_color(color).opacity(0.64), user, false)
                 .id(("cmd-user", msg.id.0))
+                .map(|d| phoenix_ui_kit::a11y::named(d, gpui::Role::Button, || user.map(|u| u.display_name.clone()).unwrap_or_default()))
                 .cursor_pointer()
                 .hover(|s| s.underline())
                 .on_click(message_ext::open_user(entity, cu.user, msg.channel))
@@ -217,8 +218,7 @@ pub fn dismiss_button<H: CommandHost>(entity: &Entity<H>, msg: &Message) -> Opti
     }
     let (e, ch, id) = (entity.clone(), msg.channel, msg.id);
     Some(
-        div()
-            .id(("cmd-dismiss", id.0))
+        phoenix_ui_kit::a11y::named(div().id(("cmd-dismiss", id.0)), gpui::Role::Button, || phoenix_i18n::t!("chat.ephemeral_dismiss"))
             .mt(z(4.))
             .text_size(fz(12.))
             .text_color(c(tok(idx::TEXT_LINK)))

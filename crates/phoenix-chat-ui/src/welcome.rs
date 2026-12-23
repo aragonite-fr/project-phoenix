@@ -225,8 +225,7 @@ pub fn render<H: WelcomeHost>(app: &H, entity: &Entity<H>, ch: Id) -> Option<Div
         return None;
     }
     let step = |id: &'static str, asset: &'static str, label: SharedString, done: bool| {
-        div()
-            .id(id)
+        phoenix_ui_kit::a11y::named(div().id(id), gpui::Role::Button, || label.clone())
             .w_full()
             .min_h(z(56.))
             .px(z(16.))

@@ -64,8 +64,7 @@ pub struct ForumPostBar {
 }
 
 fn icon_btn(id: &'static str, path: &'static str, tip: SharedString) -> Stateful<Div> {
-    div()
-        .id(id)
+    phoenix_ui_kit::a11y::named(div().id(id), gpui::Role::Button, || tip.clone())
         .size(z(32.))
         .flex_none()
         .rounded(z(8.))
@@ -82,8 +81,7 @@ fn icon_btn(id: &'static str, path: &'static str, tip: SharedString) -> Stateful
 }
 
 fn text_btn(id: &'static str, path: &'static str, label: SharedString) -> Stateful<Div> {
-    div()
-        .id(id)
+    phoenix_ui_kit::a11y::named(div().id(id), gpui::Role::Button, || label.clone())
         .h(z(32.))
         .px(z(12.))
         .flex_none()
@@ -111,8 +109,7 @@ pub fn forum_post_bar<H: ThreadHost>(bar: ForumPostBar, scroll: &ScrollHandle, c
             reacts = reacts.child(div().flex().items_center().flex_wrap().gap(z(4.)).children(pills));
         }
         reacts = reacts.child(
-            div()
-                .id("forum-post-add-react")
+            phoenix_ui_kit::a11y::named(div().id("forum-post-add-react"), gpui::Role::Button, || phoenix_i18n::t!("forum.add_reaction"))
                 .h(z(24.))
                 .min_w(z(32.))
                 .mx(z(2.))
@@ -273,9 +270,9 @@ pub fn thread_frame<H: ThreadHost>(root: Stateful<Div>, f: ThreadFrame, body: im
                         .pl(z(10.))
                         .flex()
                         .gap(z(10.))
-                        .when(!is_post && !dm, |d| d.child(header_btn("thread-notify", "bell").tip(t!("menu.notify_settings")).on_click(move |ev, w, _| H::thread_bell(id, ev.position(), w))))
-                        .when(!dm, |d| d.child(header_btn("thread-more", "more-horizontal").tip(t!("header.more")).on_click(move |ev, w, _| H::thread_more(id, ev.position(), w))))
-                        .child(header_btn("close-thread", "close").on_click(cx.listener(|h, _, window, cx| h.thread_close(window, cx)))),
+                        .when(!is_post && !dm, |d| d.child(phoenix_ui_kit::a11y::named(header_btn("thread-notify", "bell"), gpui::Role::Button, || t!("menu.notify_settings")).tip(t!("menu.notify_settings")).on_click(move |ev, w, _| H::thread_bell(id, ev.position(), w))))
+                        .when(!dm, |d| d.child(phoenix_ui_kit::a11y::named(header_btn("thread-more", "more-horizontal"), gpui::Role::Button, || t!("header.more")).tip(t!("header.more")).on_click(move |ev, w, _| H::thread_more(id, ev.position(), w))))
+                        .child(phoenix_ui_kit::a11y::named(header_btn("close-thread", "close"), gpui::Role::Button, || t!("common.close")).on_click(cx.listener(|h, _, window, cx| h.thread_close(window, cx)))),
                 ),
         )
         .child(body)

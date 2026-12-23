@@ -86,6 +86,7 @@ pub struct ReplyLine {
     pub author: AnyElement,
     pub server_tag: Option<AnyElement>,
     pub text: SharedString,
+    pub spoken: Option<SharedString>,
     pub mentions: Vec<PreviewSpan>,
     pub italic: bool,
     pub trailing: Option<AnyElement>,
@@ -134,6 +135,7 @@ impl RenderOnce for ReplyLine {
                     .text_color(tk(idx::TEXT_DEFAULT))
                     .hover(|s| s.text_color(tk(idx::TEXT_STRONG)))
                     .id(("reply-jump", self.msg))
+                    .map(|d| phoenix_ui_kit::a11y::named(d, gpui::Role::Link, || self.spoken.clone().unwrap_or_else(|| self.text.clone())))
                     .node("text", move || format!("message-reply-preview-{msg}"))
                     .cursor_pointer()
                     .on_click(move |_: &ClickEvent, w, cx| on_jump(w, cx))

@@ -237,11 +237,11 @@ pub fn message<H: ChatViewHost>(
         if visual.len() >= 2 && phoenix_base::prefs::inline_attachments() {
             content = content.child(H::mv_mosaic(&visual, cx));
             for (i, a) in shown().filter(|(_, a)| !H::mv_is_visual(a)) {
-                content = content.child(div().mt(z(4.)).child(crate::embed::message_attachment(a, entity, msg.id, i, cx)));
+                content = content.child(div().mt(z(4.)).child(phoenix_ui_kit::a11y::scoped(("attachment", i), crate::embed::message_attachment(a, entity, msg.id, i, cx))));
             }
         } else {
             for (i, a) in shown() {
-                content = content.child(crate::embed::message_attachment(a, entity, msg.id, i, cx));
+                content = content.child(phoenix_ui_kit::a11y::scoped(("attachment", i), crate::embed::message_attachment(a, entity, msg.id, i, cx)));
             }
         }
         H::mv_set_media_owner(None);
@@ -260,7 +260,8 @@ pub fn message<H: ChatViewHost>(
     for (ei, e) in msg.embeds.iter().filter(show_embed).enumerate() {
         let spoiler = spoilered.then(|| SharedString::from(format!("embed-{}-{ei}", id.0)));
         let el = crate::embed::embed_for_msg(app, entity, e, Some((id.0, selection::EMBED_BASE + ei * selection::EMBED_STRIDE)), spoiler, cx);
-        content = content.child(if can_suppress { suppress_wrap(entity, msg.channel, id, ei, el) } else { el });
+        let el = if can_suppress { suppress_wrap(entity, msg.channel, id, ei, el) } else { el };
+        content = content.child(phoenix_ui_kit::a11y::scoped(("embed", ei), el));
     }
     let has_accessories = !msg.attachments.is_empty() || msg.embeds.iter().any(|e| show_embed(&e));
     let mut content = if has_accessories { before_accessories.push(content) } else { before_accessories };
@@ -322,6 +323,16 @@ pub fn message<H: ChatViewHost>(
         selection::note_reply(msg.id.0, ru.as_ref().and_then(|u| u.tag.as_ref()).map(|t| t.0.as_ref()));
         let (reply_key, reply_trailing) = app.mv_reply_placeholder( found.map(|p| &entry.msgs[p]).or(msg.reply_ref.as_deref()), msg.reply_voice, preview.is_empty());
         let reply_edited = found.map(|p| &entry.msgs[p]).filter(|m| m.edited && !m.content.trim().is_empty()).map(|m| m.edited_at);
+        let spoken_preview = reply_key.is_none().then(|| {
+            let spoiler = phoenix_ui_kit::a11y::spoiler_label();
+            match found {
+                Some(p) => {
+                    let hidden = phoenix_ui_kit::a11y::hidden_spoilers(&entry.rendered[p].blocks);
+                    (!hidden.is_empty()).then(|| phoenix_ui_kit::a11y::spoken_blocks(&entry.rendered[p].parsed, &|i| hidden.contains(&i), &spoiler).into())
+                }
+                None => msg.reply_preview.as_ref().filter(|(_, _, text)| text.contains("||")).map(|(_, _, text)| phoenix_ui_kit::a11y::spoken_source(text, &spoiler)),
+            }
+        }).flatten();
         let found = found.or_else(|| msg.reply_preview.as_ref().map(|_| usize::MAX));
         let (e, ch, from) = (entity.clone(), msg.channel, msg.id);
         crate::reply::ReplyLine {
@@ -346,6 +357,7 @@ pub fn message<H: ChatViewHost>(
                     false,
                 )
                 .id(("reply-author", msg.id.0))
+                .map(|d| phoenix_ui_kit::a11y::named(d, gpui::Role::Button, || reply_text.clone()))
                 .node("username", move || format!("message-reply-author-{}", msg.id.0))
                 .when_some(ru.as_deref().map(|u| u.id), |d, uid| {
                     d.cursor_pointer()
@@ -364,6 +376,7 @@ pub fn message<H: ChatViewHost>(
                 Some(k) if found.is_some() => t!(k),
                 _ => preview,
             },
+            spoken: spoken_preview,
             mentions: mranges,
             italic: found.is_none() || reply_key.is_some(),
             trailing: reply_trailing.filter(|_| found.is_some()),
@@ -387,6 +400,7 @@ pub fn message<H: ChatViewHost>(
             .font_weight(FontWeight::MEDIUM)
             .text_color(color)
             .id(("msg-author", id.0))
+            .map(|d| phoenix_ui_kit::a11y::named(d, gpui::Role::Button, || a11y_name.clone()))
             .relative()
             .tag(move || format!("message-username-{}", id.0))
             .cursor_pointer()
@@ -440,9 +454,27 @@ pub fn message<H: ChatViewHost>(
                 None => msg.reply_preview.as_ref().and_then(|(a, nick, _)| nick.clone().or_else(|| app.member_nick(*a)).or_else(|| app.member_user(app.selected_guild(), *a).map(|u| u.display_name.clone()))),
             });
             let replied = replied.flatten();
-            let mut accessories: Vec<SharedString> = msg.attachments.iter().map(H::mv_a11y_attachment).collect();
-            accessories.extend(msg.embeds.iter().filter_map(|e| e.title.clone().or_else(|| e.description.clone())));
-            let content = phoenix_text::richtext::plain_text(&r.parsed);
+            let spoiler = phoenix_ui_kit::a11y::spoiler_label();
+            let mut accessories: Vec<SharedString> = msg
+                .attachments
+                .iter()
+                .map(|a| {
+                    let media = matches!(a.kind, phoenix_model::AttachmentKind::Image | phoenix_model::AttachmentKind::Video);
+                    if media && a.is_spoiler() && !phoenix_media::is_revealed(&a.url, cx) { spoiler.clone() } else { H::mv_a11y_attachment(a) }
+                })
+                .collect();
+            let mut shown = 0;
+            for e in &msg.embeds {
+                let covered = show_embed(&e) && spoilered && !phoenix_media::is_revealed(&format!("embed-{}-{shown}", id.0).into(), cx);
+                shown += usize::from(show_embed(&e));
+                if covered {
+                    accessories.push(spoiler.clone());
+                } else if let Some(text) = e.title.as_ref().or(e.description.as_ref()) {
+                    accessories.push(phoenix_ui_kit::a11y::spoken_source(text, &spoiler));
+                }
+            }
+            let hidden = phoenix_ui_kit::a11y::hidden_spoilers(&r.blocks);
+            let content = phoenix_ui_kit::a11y::spoken_blocks(&r.parsed, &|i| hidden.contains(&i), &spoiler);
             let label = H::mv_a11y_message(&a11y_name, replied.as_deref(), &content, msg.edited, &accessories, if r.group_start { &r.time_full } else { &r.time_short });
             let d = d.role(gpui::Role::Article).aria_label(label);
             if H::mv_focused() == Some(id) { d.aria_active_descendant() } else { d }
@@ -527,6 +559,7 @@ pub fn message<H: ChatViewHost>(
                         d.child(
                             div()
                                 .id(("msg-avatar-compact", id.0))
+                                .map(|d| phoenix_ui_kit::a11y::named(d, gpui::Role::Button, || a11y_name.clone()))
                                 .relative()
                                 .flex_none()
                                 .ml(fz(1.6))
@@ -566,6 +599,7 @@ pub fn message<H: ChatViewHost>(
                             z(if msg.reply_to.is_some() { 18. * phoenix_theme::font_scale() + 4. + pad } else { pad })
                         })
                         .id(("msg-avatar", id.0))
+                        .map(|d| phoenix_ui_kit::a11y::named(d, gpui::Role::Button, || a11y_name.clone()))
                         .cursor_pointer()
                         .rounded_full()
                         .tag(move || format!("message-avatar-{}", id.0))
@@ -779,6 +813,7 @@ fn suppress_wrap<H: ChatViewHost>(entity: &Entity<H>, channel: Id, id: Id, index
                 .invisible()
                 .group_hover(group, |s| s.visible())
                 .hover(|s| s.bg(c(Palette::SURFACE_HIGHER)))
+                .map(|d| phoenix_ui_kit::a11y::named(d, gpui::Role::Button, || t!("msg.suppress_button")))
                 .tooltip(phoenix_ui_kit::tooltip::tip(t!("msg.suppress_button")))
                 .on_click(move |ev: &ClickEvent, _, cx| {
                     cx.stop_propagation();

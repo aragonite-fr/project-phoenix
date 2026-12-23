@@ -37,8 +37,7 @@ pub fn reply_bar<H: 'static>(name: SharedString, own: bool, mention: bool, cance
         )
         .when(!own, |d| {
             d.child(
-                div()
-                    .id("reply-mention")
+                phoenix_ui_kit::a11y::switch(div().id("reply-mention"), phoenix_i18n::t!("a11y.reply_mention"), mention)
                     .px(z(12.))
                     .h(z(32.))
                     .flex()
@@ -76,9 +75,8 @@ pub fn upload_tray<'a, H: 'static>(which: Tray, files: impl Iterator<Item = (usi
     tray
 }
 
-fn tray_button(id: (&'static str, usize), glyph: ChatIcon, color: gpui::Hsla) -> gpui::Stateful<gpui::Div> {
-    div()
-        .id(id)
+fn tray_button(id: (&'static str, usize), glyph: ChatIcon, color: gpui::Hsla, label: SharedString) -> gpui::Stateful<gpui::Div> {
+    phoenix_ui_kit::a11y::named(div().id(id), gpui::Role::Button, || label)
         .size(z(28.))
         .flex()
         .items_center()
@@ -103,11 +101,11 @@ fn upload_card<H: 'static>(which: Tray, ix: usize, f: &PendingFile, ev: &TrayEve
         .border_color(tk(idx::BORDER_MUTED))
         .shadow(phoenix_ui_kit::shadow::low_shadow())
         .child(
-            tray_button(("up-spoiler", ix), ChatIcon::Eye, tk(if f.spoiler { idx::TEXT_BRAND } else { idx::INTERACTIVE_TEXT_DEFAULT }))
+            tray_button(("up-spoiler", ix), ChatIcon::Eye, tk(if f.spoiler { idx::TEXT_BRAND } else { idx::INTERACTIVE_TEXT_DEFAULT }), phoenix_i18n::t!("upload.mark_spoiler"))
                 .on_click(cx.listener(move |a, _, _, cx| spoiler(a, which, ix, cx))),
         )
-        .child(tray_button(("up-edit", ix), ChatIcon::Edit, tk(idx::INTERACTIVE_TEXT_DEFAULT)).on_click(cx.listener(move |a, _, _, cx| edit(a, which, ix, cx))))
-        .child(tray_button(("up-remove", ix), ChatIcon::Trash, tk(idx::TEXT_FEEDBACK_CRITICAL)).on_click(cx.listener(move |a, _, _, cx| remove(a, which, ix, cx))));
+        .child(tray_button(("up-edit", ix), ChatIcon::Edit, tk(idx::INTERACTIVE_TEXT_DEFAULT), phoenix_i18n::t!("upload.modify")).on_click(cx.listener(move |a, _, _, cx| edit(a, which, ix, cx))))
+        .child(tray_button(("up-remove", ix), ChatIcon::Trash, tk(idx::TEXT_FEEDBACK_CRITICAL), phoenix_i18n::t!("cs.remove")).on_click(cx.listener(move |a, _, _, cx| remove(a, which, ix, cx))));
     div()
         .relative()
         .flex_none()

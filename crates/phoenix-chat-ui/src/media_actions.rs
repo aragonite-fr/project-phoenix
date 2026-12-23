@@ -113,8 +113,7 @@ fn button<H: MediaActionsHost>(act: Action, a: &Attachment, owner: Option<Rc<Own
     let critical = act == Action::Remove;
     let target = a.clone();
     let group: SharedString = format!("mact-{key}-{}", a.url).into();
-    div()
-        .id(gpui::ElementId::Name(format!("mact-{key}-{}", a.url).into()))
+    phoenix_ui_kit::a11y::named(div().id(gpui::ElementId::Name(format!("mact-{key}-{}", a.url).into())), gpui::Role::Button, || tip.clone())
         .p(z(6.))
         .flex()
         .cursor_pointer()

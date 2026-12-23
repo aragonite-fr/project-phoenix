@@ -1,4 +1,5 @@
-use gpui::{AnyElement, App, Entity, ParentElement, Styled, div};
+use gpui::{AnyElement, App, ElementId, Entity, ParentElement, Styled, div};
+use phoenix_ui_kit::a11y::scoped;
 
 use crate::app::PhoenixApp;
 use crate::model::{Embed, Message};
@@ -10,7 +11,11 @@ pub fn system(app: &PhoenixApp, entity: &Entity<PhoenixApp>, m: &Message) -> Opt
     let mut r = app.render_msg(m, None);
     r.day_divider = None;
     r.group_start = false;
-    super::system::render(app, entity, m, &r)
+    super::system::render(app, entity, m, &r).map(|el| scoped(part_id(m, usize::MAX), el))
+}
+
+fn part_id(m: &Message, part: usize) -> ElementId {
+    ElementId::Name(format!("list-{}-{part}", m.id.0).into())
 }
 
 pub fn shows_embed(app: &PhoenixApp, e: &Embed) -> bool {
@@ -29,9 +34,10 @@ pub fn hides_text(app: &PhoenixApp, m: &Message) -> bool {
 pub fn media(app: &PhoenixApp, entity: &Entity<PhoenixApp>, m: &Message, cx: &App) -> Vec<AnyElement> {
     m.attachments
         .iter()
-        .map(|a| super::attachment(a, cx))
-        .chain(m.embeds.iter().filter(|e| shows_embed(app, e)).map(|e| super::embed(app, entity, e, cx)))
-        .chain(super::invite_embed::render(app, entity, m.author, &m.content, cx))
+        .enumerate()
+        .map(|(i, a)| scoped(("list-attachment", i), super::attachment(a, cx)))
+        .chain(m.embeds.iter().filter(|e| shows_embed(app, e)).enumerate().map(|(i, e)| scoped(("list-embed", i), super::embed(app, entity, e, cx))))
+        .chain(super::invite_embed::render(app, entity, m.author, &m.content, cx).into_iter().enumerate().map(|(i, e)| scoped(("list-invite", i), e)))
         .collect()
 }
 
@@ -44,6 +50,8 @@ pub fn body(app: &PhoenixApp, entity: &Entity<PhoenixApp>, m: &Message, text: Op
     head.into_iter()
         .chain(crate::ui::components::render_static(app, entity, m, cx))
         .chain(crate::ui::components::render_poll(app, entity, m))
+        .enumerate()
+        .map(|(i, el)| scoped(part_id(m, i), el))
         .collect()
 }
 

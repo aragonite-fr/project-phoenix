@@ -118,12 +118,12 @@ fn attachment_inner<H: ChatHost>(a: &Attachment, node_id: Option<String>, cx: &A
                             Some(p) => {
                                 let under = media::lru::cached(img(p)).absolute().top_0().left_0().size_full().rounded(z(8.)).object_fit(gpui::ObjectFit::Cover);
                                 let im = im.with_loading(|| div().size_full().into_any_element());
-                                media::gif_hover(a.url.clone(), div().relative().w(z(size.0)).max_w_full().child(under).child(im)).into_any_element()
+                                media::gif_hover(a.url.clone(), div().relative().w(z(size.0)).max_w_full().child(under).child(phoenix_ui_kit::a11y::pressable(im, || crate::row::image_label(&a.filename)))).into_any_element()
                             }
-                            None => media::gif_hover(a.url.clone(), im).into_any_element(),
+                            None => media::gif_hover(a.url.clone(), phoenix_ui_kit::a11y::pressable(im, || crate::row::image_label(&a.filename))).into_any_element(),
                         }
                     } else {
-                        im.into_any_element()
+                        phoenix_ui_kit::a11y::pressable(im, || crate::row::image_label(&a.filename)).into_any_element()
                     }
                 })
                 .children(alt.map(|t| H::alt_badge(a.url.clone(), t)))
@@ -517,7 +517,8 @@ pub fn embed_for_msg<H: ChatHost>(app: &H, entity: &Entity<H>, e: &Embed, sel: O
                 let name_sel = sel.map(|(m, b)| (m, b + selection::EMBED_FIELDS + fi * 20));
                 let val_sel = sel.map(|(m, b)| (m, b + selection::EMBED_FIELDS + fi * 20 + 1));
                 fi += 1;
-                row = row.child(
+                row = row.child(phoenix_ui_kit::a11y::scoped(
+                    ("embed-field", fi),
                     div()
                         .flex_1()
                         .min_w_0()
@@ -531,7 +532,7 @@ pub fn embed_for_msg<H: ChatHost>(app: &H, entity: &Entity<H>, e: &Embed, sel: O
                                 .child(embed_title_el(entity, embed_title_rich(app, &f.name, e.url.is_none(), tk(idx::TEXT_STRONG)), 1, name_sel)),
                         )
                         .child(embed_markdown(app, entity, &f.value, 14., val_sel)),
-                );
+                ));
             }
             grid = grid.child(row);
         }
@@ -612,7 +613,7 @@ pub fn embed_for_msg<H: ChatHost>(app: &H, entity: &Entity<H>, e: &Embed, sel: O
                     .child(plain_sel(a.name.clone(), 14., author_sel)),
             )
             .when_some(url, |d, u| {
-                d.cursor_pointer().on_click(move |_, _, cx| {
+                phoenix_ui_kit::a11y::named(d, gpui::Role::Link, || a.name.clone()).cursor_pointer().on_click(move |_, _, cx| {
                     if !selection::has_selection() {
                         cx.open_url(&u);
                     }
@@ -632,7 +633,7 @@ pub fn embed_for_msg<H: ChatHost>(app: &H, entity: &Entity<H>, e: &Embed, sel: O
             .when(url.is_some(), |d| d.hover(|s| s.underline()))
             .child(embed_title_el(entity, rich, 0, sel.map(|(m, b)| (m, b + selection::EMBED_TITLE))))
             .when_some(url, |d, u| {
-                d.cursor_pointer().on_click(move |_, _, cx| {
+                phoenix_ui_kit::a11y::named(d, gpui::Role::Link, || t.clone()).cursor_pointer().on_click(move |_, _, cx| {
                     if !selection::has_selection() {
                         cx.open_url(&u);
                     }
@@ -640,8 +641,8 @@ pub fn embed_for_msg<H: ChatHost>(app: &H, entity: &Entity<H>, e: &Embed, sel: O
             })
     });
 
-    let (footer_in, footer_out) = if has_thumb { (None, footer) } else { (footer, None) };
     let hidden = spoiler.is_some();
+    let (footer_in, footer_out) = if has_thumb { (None, footer) } else { (footer, None) };
     div()
         .mt(z(4.))
         .max_w(z(embed_rules::max_width(e).map_or(521., |w| w.min(521.))))
@@ -652,7 +653,9 @@ pub fn embed_for_msg<H: ChatHost>(app: &H, entity: &Entity<H>, e: &Embed, sel: O
         .bg(tk(idx::BACKGROUND_SURFACE_HIGH))
         .when(!hidden, |d| d.border_l(z(4.)).border_color(embed_rules::border_color(e).map(c).unwrap_or_else(|| tk(idx::BORDER_NORMAL))))
         .node_opt("embed", embed_id)
-        .child(
+        .child(phoenix_ui_kit::a11y::veiled(
+            "embed-content",
+            hidden,
             div()
                 .rounded_r(z(4.))
                 .when(hidden, |d| d.rounded_l(z(4.)))
@@ -689,7 +692,8 @@ pub fn embed_for_msg<H: ChatHost>(app: &H, entity: &Entity<H>, e: &Embed, sel: O
                                     .line_height(z(16.))
                                     .text_color(tk(idx::INTERACTIVE_TEXT_DEFAULT))
                                     .when_some(url, |d, u| {
-                                        d.cursor_pointer()
+                                        phoenix_ui_kit::a11y::named(d, gpui::Role::Link, || p.clone())
+                                            .cursor_pointer()
                                             .hover(|s| s.underline().text_color(tk(idx::INTERACTIVE_TEXT_HOVER)))
                                             .on_click(move |_, _, cx| {
                                                 if !selection::has_selection() {
@@ -703,7 +707,7 @@ pub fn embed_for_msg<H: ChatHost>(app: &H, entity: &Entity<H>, e: &Embed, sel: O
                         .children(author)
                         .children(title)
                         .when_some(e.description.clone().filter(|_| !matches!(e.kind.as_deref(), Some("image" | "video" | "gifv"))), |d, t| {
-                            d.child(embed_markdown(app, entity, &t, 14., sel.map(|(m, b)| (m, b + selection::EMBED_DESCRIPTION))))
+                            d.child(phoenix_ui_kit::a11y::scoped("embed-description", embed_markdown(app, entity, &t, 14., sel.map(|(m, b)| (m, b + selection::EMBED_DESCRIPTION)))))
                         })
                         .children(fields)
                         .when_some(big, |d, m| {
@@ -761,7 +765,7 @@ pub fn embed_for_msg<H: ChatHost>(app: &H, entity: &Entity<H>, e: &Embed, sel: O
                                 .w(z(size.0))
                                 .max_w_full()
                                 .aspect_ratio(size.0 / size.1.max(1.))
-                                .child(media_image(&m.url, original, "".into(), (m.width, m.height), size).size_full().rounded(z(4.)))
+                                .child(phoenix_ui_kit::a11y::pressable(media_image(&m.url, original, "".into(), (m.width, m.height), size).size_full().rounded(z(4.)), || phoenix_i18n::t!("a11y.image")))
                                 .children(video.map(|u| crate::attach::video_embed_actions(u, stream)));
                             d.child(div().mt(z(8.)).child(with_gif_favorite::<H>(fav, fav_salt, size.0, media_box, cx)))
                         })
@@ -781,7 +785,7 @@ pub fn embed_for_msg<H: ChatHost>(app: &H, entity: &Entity<H>, e: &Embed, sel: O
                             let original = m.url.clone();
                             let el = match cover(&m.url, size) {
                                 Some(c) => c,
-                                None => media_image(&m.url, original, "".into(), (m.width, m.height), size).rounded(z(4.)).into_any_element(),
+                                None => phoenix_ui_kit::a11y::pressable(media_image(&m.url, original, "".into(), (m.width, m.height), size).rounded(z(4.)), || phoenix_i18n::t!("a11y.image")).into_any_element(),
                             };
                             d.child(div().flex_none().pt(z(8.)).child(el))
                         }),
@@ -791,12 +795,11 @@ pub fn embed_for_msg<H: ChatHost>(app: &H, entity: &Entity<H>, e: &Embed, sel: O
                     d.child(div().mt(z(16.)).child(H::mosaic(&refs, cx)))
                 })
                 .children(footer_out.map(|f| f.mt(z(8.)))),
-        )
+        ))
         .when_some(spoiler, |d, key| {
             let group: SharedString = format!("embed-spoiler-{key}").into();
             d.child(
-                div()
-                    .id(gpui::ElementId::Name(group.clone()))
+                phoenix_ui_kit::a11y::named(div().id(gpui::ElementId::Name(group.clone())), gpui::Role::Button, || phoenix_i18n::t!("tts.spoiler"))
                     .absolute()
                     .inset_0()
                     .rounded(z(4.))

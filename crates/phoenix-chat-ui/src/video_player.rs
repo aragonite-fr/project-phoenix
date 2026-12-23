@@ -959,8 +959,7 @@ fn icon(path: SharedString, size: f32) -> gpui::Svg {
 
 fn button(id: String, icon_path: SharedString, cfg: &Config, tip: SharedString) -> gpui::Stateful<gpui::Div> {
     let hover_bg = tk(idx::OPACITY_BLURPLE_16);
-    div()
-        .id(ElementId::Name(id.into()))
+    phoenix_ui_kit::a11y::named(div().id(ElementId::Name(id.into())), gpui::Role::Button, || tip.clone())
         .flex_none()
         .min_w(z(24.))
         .h(z(cfg.button_h))
@@ -1352,10 +1351,10 @@ fn duration_text(v: &View, font: SharedString) -> AnyElement {
     };
     let total = v.duration.map_or_else(|| "-:--".to_owned(), format_time);
     let lh = if v.cfg.time_px <= 12. { 16. } else { 18. };
+    let spoken: SharedString = format!("{cur} / {total}").into();
     let key = v.key.clone();
     let text = |s: String, col: Hsla| div().text_size(z(v.cfg.time_px)).line_height(z(lh)).text_color(col).child(s);
-    div()
-        .id(ElementId::Name(format!("dvp-time-{key}").into()))
+    phoenix_ui_kit::a11y::named(div().id(ElementId::Name(format!("dvp-time-{key}").into())), gpui::Role::Button, || spoken)
         .flex_none()
         .min_h(z(24.))
         .h(z(24.))
@@ -1419,8 +1418,7 @@ fn speed_popout(key: SharedString, rate: f64) -> AnyElement {
         let k = key.clone();
         let r = *r;
         let selected = (r - rate).abs() < 1e-6;
-        div()
-            .id(ElementId::Name(format!("dvp-rate-{key}-{i}").into()))
+        phoenix_ui_kit::a11y::named(div().id(ElementId::Name(format!("dvp-rate-{key}-{i}").into())), gpui::Role::Button, || format!("{r}x").into())
             .flex_1()
             .flex()
             .flex_col()
@@ -1795,8 +1793,7 @@ fn dvp_attachment(spec: Spec, cx: &App) -> AnyElement {
         .when(!active, |d| d.child(inactive_button()))
         .when(active && loading, |d| d.child(spinner()))
         .when_some(pop.filter(|_| active), |d, (s, t)| d.child(play_pop(s, t)));
-    div()
-        .id(ElementId::Name(format!("dvp-{key}").into()))
+    phoenix_ui_kit::a11y::named(div().id(ElementId::Name(format!("dvp-{key}").into())), gpui::Role::Button, || surface_label(cx, &key))
         .when_some(focus, |d, h| d.track_focus(&h))
         .on_key_down(move |e: &KeyDownEvent, window, cx| {
             if handle_key(cx, window, &k_key, e.keystroke.key.as_str()) {
@@ -1868,8 +1865,7 @@ fn dvp_fullscreen_layer(cx: &App) -> Option<AnyElement> {
     let (k_hover, k_move, k_click) = (key.clone(), key.clone(), key.clone());
     let body = |plan: Plan, cx: &App| {
         let v = view(cx, &key, FULLSCREEN, plan, true);
-        div()
-            .id("dvp-fullscreen")
+        phoenix_ui_kit::a11y::named(div().id("dvp-fullscreen"), gpui::Role::Button, || surface_label(cx, &key))
             .absolute()
             .inset_0()
             .occlude()
@@ -1991,10 +1987,14 @@ fn seek_keep(cx: &mut App, key: &SharedString, secs: f64) {
     }
 }
 
+fn surface_label(cx: &App, key: &SharedString) -> SharedString {
+    let playing = cx.try_global::<Store>().and_then(|s| s.players.get(key)).is_some_and(|p| p.state == State::Playing);
+    if playing { phoenix_i18n::t!("video.pause") } else { phoenix_i18n::t!("video.play") }
+}
+
 fn legacy_button(id: String, icon_path: SharedString, tip: SharedString) -> gpui::Stateful<gpui::Div> {
     let group = SharedString::from(id);
-    div()
-        .id(ElementId::Name(group.clone()))
+    phoenix_ui_kit::a11y::named(div().id(ElementId::Name(group.clone())), gpui::Role::Button, || tip.clone())
         .group(group.clone())
         .flex_none()
         .size(z(32.))
@@ -2168,8 +2168,7 @@ fn legacy_surface(key: SharedString, src: SharedString, fullscreen: bool, cx: &A
     let focus = cx.try_global::<Store>().and_then(|s| s.players.get(&key)).and_then(|p| p.focus.clone());
     let (k_hover, k_move, k_click, k_key) = (key.clone(), key.clone(), key.clone(), key.clone());
     let failed = cx.try_global::<Store>().and_then(|s| s.players.get(&key)).is_some_and(|p| matches!(p.load, Load::Failed));
-    div()
-        .id(ElementId::Name(format!("{}-{key}", if fullscreen { "lvfs" } else { "lv" }).into()))
+    phoenix_ui_kit::a11y::named(div().id(ElementId::Name(format!("{}-{key}", if fullscreen { "lvfs" } else { "lv" }).into())), gpui::Role::Button, || surface_label(cx, &key))
         .when_some(focus.filter(|_| !fullscreen), |d, h| d.track_focus(&h))
         .on_hover(move |over, window, cx| {
             if let Some(p) = store(cx).players.get_mut(&k_hover) {

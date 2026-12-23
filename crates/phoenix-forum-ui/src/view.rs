@@ -108,7 +108,7 @@ pub trait ForumViewHost: ForumHost {
 
 fn guide_button<H: ForumViewHost>(forum: Id, id: &'static str, cx: &mut Context<H>) -> gpui::Stateful<gpui::Div> {
     use phoenix_ui_kit::tooltip::Tipped as _;
-    icon_button(id, "forum/book-check")
+    phoenix_ui_kit::a11y::named(icon_button(id, "forum/book-check"), gpui::Role::Button, || phoenix_i18n::t!("forum.guide"))
         .on_click(cx.listener(move |a, _, _, cx| {
             let v = a.forums_mut().entry(forum).or_default();
             v.guidelines_open = !v.guidelines_open;
@@ -120,7 +120,7 @@ fn guide_button<H: ForumViewHost>(forum: Id, id: &'static str, cx: &mut Context<
 
 fn preview_button<H: ForumViewHost>(forum: Id, on: bool, cx: &mut Context<H>) -> gpui::Stateful<gpui::Div> {
     use phoenix_ui_kit::tooltip::Tipped as _;
-    icon_button("compose-preview", if on { "chat/eye-slash" } else { "chat/eye" })
+    phoenix_ui_kit::a11y::named(icon_button("compose-preview", if on { "chat/eye-slash" } else { "chat/eye" }), gpui::Role::Button, || phoenix_i18n::t!("a11y.preview"))
         .on_click(cx.listener(move |a, _, _, cx| {
             if let Some(cmp) = a.forums_mut().get_mut(&forum).and_then(|v| v.compose.as_mut()) {
                 cmp.previewing = !cmp.previewing;
@@ -316,10 +316,10 @@ fn guidelines<H: ForumViewHost>(app: &H, forum: Id, text: &str, cx: &mut Context
                 .child(gpui::svg().path(phoenix_theme::icons::path("forum/book-check")).size(z(20.)).flex_none().text_color(c(tok(idx::TEXT_STRONG))))
                 .child(phoenix_i18n::t!("forum.guide"))
                 .when(manage, |d| {
-                    d.child(small_icon("forum-guide-edit", "pen").on_click(cx.listener(move |a, _, _, cx| a.edit_forum_guidelines(forum, cx))))
+                    d.child(phoenix_ui_kit::a11y::named(small_icon("forum-guide-edit", "pen"), gpui::Role::Button, || phoenix_i18n::t!("common.edit")).on_click(cx.listener(move |a, _, _, cx| a.edit_forum_guidelines(forum, cx))))
                 }),
         )
-        .child(small_icon("forum-guide-close", "close-small").on_click(cx.listener(move |a, _, _, cx| {
+        .child(phoenix_ui_kit::a11y::named(small_icon("forum-guide-close", "close-small"), gpui::Role::Button, || phoenix_i18n::t!("common.close")).on_click(cx.listener(move |a, _, _, cx| {
             if let Some(v) = a.forums_mut().get_mut(&forum) {
                 v.guidelines_open = false;
             }
@@ -346,8 +346,7 @@ fn guidelines<H: ForumViewHost>(app: &H, forum: Id, text: &str, cx: &mut Context
             )))
             .child(
                 div().w_full().flex().justify_end().bg(c(tok(idx::BACKGROUND_BASE_LOWER))).child(
-                    div()
-                        .id("forum-guide-more")
+                    phoenix_ui_kit::a11y::named(div().id("forum-guide-more"), gpui::Role::Button, || phoenix_i18n::t!("forum.guidelines_all"))
                         .cursor_pointer()
                         .pt(z(4.))
                         .pb(z(16.))
@@ -399,8 +398,7 @@ fn compose_ready<H: ForumViewHost>(app: &H, forum: Id, comp: &ForumCompose, cx: 
 
 fn upload_tile<H: ForumViewHost>(forum: Id, comp: &ForumCompose, cx: &mut Context<H>) -> gpui::Stateful<gpui::Div> {
     let add = |id: &'static str, cx: &mut Context<H>| {
-        div()
-            .id(id)
+        phoenix_ui_kit::a11y::named(div().id(id), gpui::Role::Button, || phoenix_i18n::t!("forum.add_media"))
             .group(id)
             .size(z(78.))
             .flex_none()
@@ -509,17 +507,17 @@ fn upload_tile<H: ForumViewHost>(forum: Id, comp: &ForumCompose, cx: &mut Contex
                 .border_color(c(tok(idx::BORDER_MUTED)))
                 .shadow(phoenix_ui_kit::shadow::low_shadow())
                 .child(
-                    action("compose-media-spoiler", if f.spoiler { "chat/eye-slash" } else { "chat/eye" }, if f.spoiler { idx::TEXT_BRAND } else { idx::INTERACTIVE_TEXT_DEFAULT })
+                    phoenix_ui_kit::a11y::named(action("compose-media-spoiler", if f.spoiler { "chat/eye-slash" } else { "chat/eye" }, if f.spoiler { idx::TEXT_BRAND } else { idx::INTERACTIVE_TEXT_DEFAULT }), gpui::Role::Button, || phoenix_i18n::t!("upload.mark_spoiler"))
                         .on_click(cx.listener(move |a, _, _, cx| {
                             cx.stop_propagation();
                             a.toggle_post_spoiler(forum, i, cx);
                         })),
                 )
-                .child(action("compose-media-edit", "chat/edit", idx::INTERACTIVE_TEXT_DEFAULT).on_click(cx.listener(move |a, _, _, cx| {
+                .child(phoenix_ui_kit::a11y::named(action("compose-media-edit", "chat/edit", idx::INTERACTIVE_TEXT_DEFAULT), gpui::Role::Button, || phoenix_i18n::t!("upload.modify")).on_click(cx.listener(move |a, _, _, cx| {
                     cx.stop_propagation();
                     a.edit_post_file(forum, i, cx);
                 })))
-                .child(action("compose-media-remove", "chat/trash", idx::TEXT_FEEDBACK_CRITICAL).on_click(cx.listener(move |a, _, _, cx| {
+                .child(phoenix_ui_kit::a11y::named(action("compose-media-remove", "chat/trash", idx::TEXT_FEEDBACK_CRITICAL), gpui::Role::Button, || phoenix_i18n::t!("cs.remove")).on_click(cx.listener(move |a, _, _, cx| {
                     cx.stop_propagation();
                     if let Some(cmp) = a.forums_mut().get_mut(&forum).and_then(|v| v.compose.as_mut())
                         && i < cmp.files.len()
@@ -608,7 +606,7 @@ fn compose_card<H: ForumViewHost>(app: &H, forum: Id, comp: &ForumCompose, tags:
             .left_0()
             .size_full(),
         );
-        let pill = pill.id(("compose-tag", id.0));
+        let pill = phoenix_ui_kit::a11y::check(pill.id(("compose-tag", id.0)), gpui::Role::Button, t.name.clone(), on);
         tag_list = tag_list.child(if disabled {
             pill.opacity(0.5).cursor_not_allowed()
         } else {
@@ -637,8 +635,7 @@ fn compose_card<H: ForumViewHost>(app: &H, forum: Id, comp: &ForumCompose, tags:
                 .flex()
                 .items_start()
                 .child(
-                    div()
-                        .id("compose-close")
+                    phoenix_ui_kit::a11y::named(div().id("compose-close"), gpui::Role::Button, || phoenix_i18n::t!("common.close"))
                         .group("compose-close")
                         .w(z(26.))
                         .h(z(32.))
@@ -864,7 +861,7 @@ pub fn render<H: ForumViewHost>(app: &H, cx: &mut Context<H>) -> Option<AnyEleme
     let sort_open = app.forums().get(&forum).is_some_and(|v| v.sort_menu);
     let tags_open = v.tags_popout;
     let mut filters = div().pt(z(16.)).pb(z(4.)).flex().items_center().overflow_hidden().child(
-        secondary_pill(div().id("forum-sort"))
+        secondary_pill(phoenix_ui_kit::a11y::named(div().id("forum-sort"), gpui::Role::Button, || phoenix_i18n::t!("forum.sort_view")))
             .pl(z(12.))
             .pr(z(8.))
             .rounded(z(24.))
@@ -894,7 +891,7 @@ pub fn render<H: ForumViewHost>(app: &H, cx: &mut Context<H>) -> Option<AnyEleme
             let on = v.tags.contains(&t.id);
             let id = t.id;
             list = list.child(
-                pill_states(tag_pill(t, on).id(("forum-tag", id.0)), on)
+                phoenix_ui_kit::a11y::check(pill_states(tag_pill(t, on).id(("forum-tag", id.0)), on), gpui::Role::Button, t.name.clone(), on)
                     .cursor_pointer()
                     .on_click(cx.listener(move |a, _, _, cx| a.toggle_forum_tag(forum, id, cx))),
             );
@@ -909,7 +906,7 @@ pub fn render<H: ForumViewHost>(app: &H, cx: &mut Context<H>) -> Option<AnyEleme
         .left_0()
         .size_full();
         filters = filters.child(div().min_w_0().h(z(32.)).overflow_hidden().child(list)).child(
-            secondary_pill(div().id("forum-tags-all"))
+            secondary_pill(phoenix_ui_kit::a11y::named(div().id("forum-tags-all"), gpui::Role::Button, || phoenix_i18n::t!("forum.tags")))
                 .relative()
                 .ml(z(8.))
                 .px(z(4.))
@@ -990,8 +987,7 @@ pub fn render<H: ForumViewHost>(app: &H, cx: &mut Context<H>) -> Option<AnyEleme
                 .child(icon(Icon::Forum, 64., c(Palette::INTERACTIVE_MUTED)))
                 .child(div().text_size(z(14.)).text_color(c(Palette::TEXT_MUTED)).child(err))
                 .child(
-                    div()
-                        .id("forum-retry")
+                    phoenix_ui_kit::a11y::named(div().id("forum-retry"), gpui::Role::Button, || phoenix_i18n::t!("common.retry"))
                         .mt(z(8.))
                         .h(z(32.))
                         .px(z(16.))
@@ -1093,8 +1089,7 @@ pub fn render<H: ForumViewHost>(app: &H, cx: &mut Context<H>) -> Option<AnyEleme
         }
     } else if v.archived_more {
         col = col.child(
-            div()
-                .id("forum-more")
+            phoenix_ui_kit::a11y::named(div().id("forum-more"), gpui::Role::Button, || phoenix_i18n::t!("forum.load_more"))
                 .p(z(12.))
                 .flex()
                 .justify_center()
@@ -1168,7 +1163,7 @@ fn tags_popout<H: ForumViewHost>(forum: Id, tags: &[ForumTag], selected: &[Id], 
         let on = selected.contains(&t.id);
         let id = t.id;
         list = list.child(
-            pill_states(tag_pill(t, on).id(("forum-tags-popout", id.0)), on)
+            phoenix_ui_kit::a11y::check(pill_states(tag_pill(t, on).id(("forum-tags-popout", id.0)), on), gpui::Role::Button, t.name.clone(), on)
                 .cursor_pointer()
                 .on_click(cx.listener(move |a, _, _, cx| a.toggle_forum_tag(forum, id, cx))),
         );
@@ -1201,8 +1196,7 @@ fn tags_popout<H: ForumViewHost>(forum: Id, tags: &[ForumTag], selected: &[Id], 
         .child(list)
         .child(div().mx(z(4.)).mb(z(8.)).h(px(1.)).bg(c(tok(idx::BORDER_SUBTLE))))
         .child(
-            div()
-                .id("forum-tags-clear")
+            phoenix_ui_kit::a11y::named(div().id("forum-tags-clear"), gpui::Role::Button, || phoenix_i18n::t!("forum.clear_all"))
                 .group("forum-tags-clear")
                 .cursor_pointer()
                 .text_size(z(16.))

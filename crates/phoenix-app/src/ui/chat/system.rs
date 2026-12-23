@@ -74,6 +74,7 @@ impl SysHost for PhoenixApp {
             false,
         )
         .id(("sys-author", msg.id.0))
+        .map(|d| phoenix_ui_kit::a11y::named(d, gpui::Role::Button, || author.map(|u| u.display_name.clone()).unwrap_or_default()))
         .on_click(super::message_ext::open_user(entity, msg.author, msg.channel))
         .child(crate::fonts::role_name_text(phoenix_chat_ui::system_view::author_name(self, msg), author, 16., self.sel.guild.is_some(), name_gradient, false))
         .into_any_element()

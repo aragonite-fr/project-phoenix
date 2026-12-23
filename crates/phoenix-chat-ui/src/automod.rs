@@ -363,8 +363,7 @@ pub fn text_button(
     medium: bool,
 ) -> gpui::Stateful<gpui::Div> {
     let group: SharedString = format!("{}-{}", id.0, id.1).into();
-    div()
-        .id(id)
+    phoenix_ui_kit::a11y::named(div().id(id), gpui::Role::Button, || label.clone())
         .group(group.clone())
         .flex_none()
         .cursor_pointer()

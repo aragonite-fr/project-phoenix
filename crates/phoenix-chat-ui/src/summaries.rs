@@ -138,8 +138,7 @@ pub fn pill<H: SummariesHost>(channel: Id, list: &[Summary], on_brand: bool, cx:
     let open = is_open(channel);
     let this = cx.entity().downgrade();
     let fg = if on_brand { tk(idx::WHITE) } else { tk(idx::INTERACTIVE_TEXT_DEFAULT) };
-    div()
-        .id("summaries-pill")
+    phoenix_ui_kit::a11y::named(div().id("summaries-pill"), gpui::Role::Button, || pill_label(list))
         .flex_none()
         .max_w(z(240.))
         .h(z(24.))
@@ -207,8 +206,7 @@ fn item<H: SummariesHost>(app: &H, channel: Id, guild: Option<Id>, ix: usize, s:
         .filter_map(|u| app.member_user(guild, *u).map(|m| (Some(m.id), m.avatar.clone(), m.display_name.clone())))
         .collect();
     let new = unread(s, oldest_unread);
-    div()
-        .id(("summary-item", ix))
+    phoenix_ui_kit::a11y::named(div().id(("summary-item", ix)), gpui::Role::Button, || s.topic.clone())
         .relative()
         .px(z(12.))
         .py(z(8.))
@@ -291,8 +289,7 @@ pub fn dropdown<H: SummariesHost>(app: &H, channel: Id, list: &[Summary], cx: &m
                     .child(gpui::svg().path(phoenix_theme::icons::path("topics")).flex_none().w(z(18.)).h(z(20.)).mr(z(8.)).text_color(tk(idx::ICON_DEFAULT)))
                     .child(div().flex_1().min_w_0().truncate().text_size(z(16.)).font_weight(FontWeight::SEMIBOLD).text_color(tk(idx::TEXT_STRONG)).child(phoenix_i18n::t!("summaries.title")))
                     .child(
-                        div()
-                            .id("summaries-close")
+                        phoenix_ui_kit::a11y::named(div().id("summaries-close"), gpui::Role::Button, || phoenix_i18n::t!("common.close"))
                             .flex_none()
                             .size(z(24.))
                             .flex()

@@ -285,6 +285,137 @@ def login_check(desktop, app):
     return all(results)
 
 
+CONTROL_ROLES = (
+    Atspi.Role.PUSH_BUTTON, Atspi.Role.TOGGLE_BUTTON, Atspi.Role.LINK, Atspi.Role.CHECK_BOX,
+    Atspi.Role.RADIO_BUTTON, Atspi.Role.COMBO_BOX, Atspi.Role.MENU_ITEM,
+)
+CHAT_PAGES = (
+    ("showcase (text channel)", "Messages in showcase", ("Image", "Spoiler", "phoenix-0.1.0.tar.gz", "Rich embed", "Remove Vote", "Play")),
+    ("general (text channel)", "Messages in general", ("press to react", "press to remove your reaction")),
+    ("help (forum channel)", None, ("New Post", "Sort & View", "How do I build with mold?, ", "Wayland")),
+)
+
+
+def clickable(node):
+    action = node.get_action_iface()
+    return action is not None and Atspi.Action.get_n_actions(action) > 0
+
+
+def survey(desktop, pid, names, unnamed):
+    try:
+        for node in walk(desktop, pid):
+            name = (node.get_name() or "").strip()
+            role = node.get_role()
+            if name:
+                names.add(name)
+            elif role in CONTROL_ROLES or clickable(node):
+                box = rect(node)
+                unnamed.add(f"{role_name(node)} at {box.x},{box.y} {box.width}x{box.height}")
+    except GLib.Error:
+        pass
+
+
+def channel_entry(desktop, pid, suffix):
+    for node in walk(desktop, pid):
+        if (node.get_name() or "").endswith(suffix) and clickable(node):
+            return node
+    return None
+
+
+def chat_page(desktop, app, window, channel, marker, expected):
+    deadline = time.monotonic() + 20
+    entry = None
+    while entry is None and time.monotonic() < deadline:
+        entry = channel_entry(desktop, app.pid, channel)
+        time.sleep(0.2)
+    if entry is None:
+        return verdict(f"{channel} | channel found", False)
+    click(window, entry)
+    time.sleep(2)
+    names, unnamed = set(), set()
+    survey(desktop, app.pid, names, unnamed)
+    results = []
+    fixtures = marker == CHAT_PAGES[0][1]
+    texts = [exposed(desktop, app.pid)] if fixtures else []
+    if marker:
+        results.append(verdict(f"{channel} | opened", marker in names))
+        box = next((rect(node) for node in walk(desktop, app.pid) if (node.get_name() or "") == marker), None)
+        if box:
+            xdo("mousemove", "--window", window, box.x + box.width // 2, box.y + box.height // 2)
+            for _ in range(60):
+                xdo("click", "--repeat", 3, "--delay", 20, 4)
+                time.sleep(0.25)
+                survey(desktop, app.pid, names, unnamed)
+                if fixtures:
+                    texts.append(exposed(desktop, app.pid))
+                if app.poll() is not None:
+                    break
+    if app.poll() is not None:
+        raise RuntimeError(f"demo exited with status {app.returncode}")
+    if fixtures:
+        results.append(secrets_hidden("\n".join(texts), channel))
+    for text in expected:
+        results.append(verdict(f"{channel} | {text}", any(text in name for name in names)))
+    for item in sorted(unnamed):
+        print(f"{channel} | unnamed | {item}", flush=True)
+    results.append(verdict(f"{channel} | every control is named", not unnamed))
+    return all(results)
+
+
+def chat_check(desktop, app):
+    deadline = time.monotonic() + 40
+    window = None
+    found = {}
+    while time.monotonic() < deadline:
+        if app.poll() is not None:
+            raise RuntimeError(f"demo exited with status {app.returncode}")
+        window = focus(app.pid, window)
+        try:
+            found = snapshot(desktop, app.pid)
+        except GLib.Error:
+            found = {}
+        if window and all(key in found for key in MESSAGE_ELEMENTS):
+            break
+        time.sleep(0.2)
+    if not window:
+        raise RuntimeError("no focused demo window")
+    pages = [chat_page(desktop, app, window, *page) for page in CHAT_PAGES]
+    return all(pages + [search_page(desktop, app, window)])
+
+
+def search_page(desktop, app, window):
+    entry = channel_entry(desktop, app.pid, CHAT_PAGES[0][0].split(" ")[0])
+    if entry is not None:
+        click(window, entry)
+        time.sleep(2)
+    xdo("key", "--window", window, "ctrl+f")
+    time.sleep(1)
+    xdo("type", "--delay", 40, "zorgdup")
+    xdo("key", "Return")
+    time.sleep(3)
+    if app.poll() is not None:
+        raise RuntimeError(f"demo exited with status {app.returncode}")
+    names, unnamed = set(), set()
+    survey(desktop, app.pid, names, unnamed)
+    hits = [node for node in walk(desktop, app.pid) if "zorg-twice.bin" in (node.get_name() or "")]
+    for item in sorted(unnamed):
+        print(f"search | unnamed | {item}", flush=True)
+    return all([
+        verdict("search | duplicated attachments are listed", len(hits) >= 2),
+        verdict("search | every control is named", not unnamed),
+    ])
+
+
+def secrets_hidden(text, where):
+    for line in sorted({line for line in text.splitlines() if "zorglub" in line}):
+        print(f"{where} | leaked | {line}", flush=True)
+    return all([
+        verdict(f"{where} | the spoiler message is read", "zorg secret Spoiler" in text),
+        verdict(f"{where} | the component buttons are read", "Inner row" in text and "Outer row" in text),
+        verdict(f"{where} | hidden spoilers are not exposed", "zorglub" not in text),
+    ])
+
+
 def check(desktop, app, partial, menu):
     deadline = time.monotonic() + 40
     window = None
@@ -319,6 +450,7 @@ def main():
     stage.add_argument("--partial", action="store_true")
     stage.add_argument("--menu", action="store_true")
     stage.add_argument("--login", action="store_true")
+    stage.add_argument("--chat", action="store_true")
     args = parser.parse_args()
     bus = os.environ.get("PHX_QA_PRIVATE_BUS")
     if not bus or bus != os.environ.get("DBUS_SESSION_BUS_ADDRESS") or os.environ.get("PHOENIX_MOCK") != "1":
@@ -330,6 +462,8 @@ def main():
     try:
         if args.login:
             return login_check(desktop, app)
+        if args.chat:
+            return chat_check(desktop, app)
         return check(desktop, app, args.partial, args.menu)
     finally:
         app.terminate()

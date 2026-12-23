@@ -89,7 +89,9 @@ pub fn rich_k<H: ChatHost>(entity: &Entity<H>, msg: Id, bi: usize, t: &RichText,
             let re = entity.clone();
             move |ev, w, cx| H::rich_context_menu(&re, msg, bi, ev.position, w, cx)
         })
-        .child(
+        .child(phoenix_ui_kit::a11y::masked(
+            ("masked-rt", (msg.0 << 8) | bi as u64),
+            phoenix_ui_kit::a11y::spoken_rich(t, 0..t.text.len(), &phoenix_ui_kit::a11y::spoiler_label()),
             InteractiveText::new(("rt", (msg.0 << 8) | bi as u64), styled)
                 .on_hover({
                     let (hr, ht, n) = (t.click_ranges.clone(), t.click_targets.clone(), t.text.len());
@@ -113,7 +115,7 @@ pub fn rich_k<H: ChatHost>(entity: &Entity<H>, msg: Id, bi: usize, t: &RichText,
                     ClickTarget::Mention(m) => H::mention_click(&e, m, w, cx),
                 },
             ),
-        )
+        ))
         .child(probe)
         .children(overlay)
         .into_any_element()

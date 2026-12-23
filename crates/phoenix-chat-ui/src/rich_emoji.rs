@@ -113,11 +113,14 @@ pub fn rich_with_emoji_scaled<H: RichEmojiHost>(entity: &Entity<H>, msg: Id, bi:
             return child;
         };
         let (r, m) = mentions[i].clone();
+        let spoken: SharedString = match phoenix_ui_kit::a11y::spoken_rich(t, r.clone(), &phoenix_ui_kit::a11y::spoiler_label()) {
+            Some(_) => phoenix_ui_kit::a11y::spoiler_label(),
+            None => t.text.get(r.clone()).unwrap_or_default().to_owned().into(),
+        };
         let (first, last) = (range.start == r.start, range.end == r.end);
         let e = entity.clone();
         let start = r.start;
-        div()
-            .id(("pill", msg.0.wrapping_mul(31).wrapping_add(((bi as u64) << 32) | part)))
+        phoenix_ui_kit::a11y::named(div().id(("pill", msg.0.wrapping_mul(31).wrapping_add(((bi as u64) << 32) | part))), gpui::Role::Button, || spoken)
             .flex_none()
             .h(z(22. * k))
             .flex()
@@ -205,7 +208,9 @@ pub fn rich_with_emoji_scaled<H: RichEmojiHost>(entity: &Entity<H>, msg: Id, bi:
                     phoenix_text::richtext::ClickTarget::Mention(m) => H::mention_click(&e, m, w, cx),
                 },
             );
-        let guarded = H::leave_guard(("rte-leave", rte).into(), msg, bi, Some(sd), range.clone(), inner.into_any_element());
+        let spoken = phoenix_ui_kit::a11y::spoken_rich(t, range.clone(), &phoenix_ui_kit::a11y::spoiler_label());
+        let inner = phoenix_ui_kit::a11y::masked(("masked-rte", rte), spoken, inner);
+        let guarded = H::leave_guard(("rte-leave", rte).into(), msg, bi, Some(sd), range.clone(), inner);
         let el = cell(guarded.into_any_element()).into_any_element();
         row.item(range.clone(), pill(el, &range, part))
     };
@@ -269,10 +274,10 @@ pub fn rich_with_emoji_scaled<H: RichEmojiHost>(entity: &Entity<H>, msg: Id, bi:
         let pop_key: SharedString = format!("{}-{bi}-{}", msg.0, r.start).into();
         let popped = emoji_popout::popout(entity, &pop_key);
         let (pe, pk, pt) = (entity.clone(), pop_key.clone(), token.clone());
+        let veiled = phoenix_ui_kit::a11y::spoken_rich(t, r.clone(), "").is_some();
         row = row.item(
             r.clone(),
-            div()
-                .id(gpui::ElementId::Name(format!("msg-emoji-{pop_key}").into()))
+            phoenix_ui_kit::a11y::named(div().id(gpui::ElementId::Name(format!("msg-emoji-{pop_key}").into())), gpui::Role::Button, || if veiled { phoenix_ui_kit::a11y::spoiler_label() } else { phoenix_ui_kit::a11y::emoji_name(token).into() })
                 .relative()
                 .cursor_pointer()
                 .when(!jumbo, |d| d.mx(z(1.)))

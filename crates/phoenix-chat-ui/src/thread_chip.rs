@@ -34,8 +34,7 @@ pub fn thread_chip(t: &ThreadRef, system: bool, author_avatar: Option<ImageRef>,
             )
             .child(div().flex_none().ml(z(8.)).text_color(tk(idx::TEXT_MUTED)).child(phoenix_model::thread_recent::ago(now - r.ts)))
     });
-    div()
-        .id(("thread-chip", t.id.0))
+    phoenix_ui_kit::a11y::named(div().id(("thread-chip", t.id.0)), gpui::Role::Button, || t.name.clone())
         .group(group.clone())
         .when(!system, |d| d.mt(z(8.)))
         .max_w(z(480.))

@@ -88,7 +88,7 @@ fn icon_button(id: impl Into<gpui::ElementId>, icon: &str) -> gpui::Stateful<gpu
 }
 
 fn lang_button(id: &'static str, url: SharedString, above: bool) -> gpui::Stateful<gpui::Div> {
-    icon_button(id, "angle-brackets").tooltip(phoenix_ui_kit::tooltip::tip(phoenix_i18n::t!("plaintext.language"))).on_click(move |ev, w, cx: &mut App| open_language_picker(url.clone(), ev.position(), above, w, cx))
+    phoenix_ui_kit::a11y::named(icon_button(id, "angle-brackets"), gpui::Role::Button, || phoenix_i18n::t!("plaintext.language")).tooltip(phoenix_ui_kit::tooltip::tip(phoenix_i18n::t!("plaintext.language"))).on_click(move |ev, w, cx: &mut App| open_language_picker(url.clone(), ev.position(), above, w, cx))
 }
 
 pub fn open_language_picker(url: SharedString, pos: gpui::Point<gpui::Pixels>, above: bool, w: &mut gpui::Window, cx: &mut App) {
@@ -115,8 +115,7 @@ fn lang_popout(url: &SharedString, current: &str, defer: bool, cx: &App) -> Opti
         let sel = l == current;
         let u = url.clone();
         list = list.child(
-            div()
-                .id(("plaintext-lang-opt", n))
+            phoenix_ui_kit::a11y::check(div().id(("plaintext-lang-opt", n)), gpui::Role::ListBoxOption, l.to_string().into(), sel)
                 .px(z(8.))
                 .py(z(6.))
                 .rounded(z(4.))
@@ -278,6 +277,7 @@ pub fn render(a: &Attachment, open_full: OpenFull, cx: &App) -> Option<AnyElemen
         div().mr(z(8.)).child(
             div()
                 .id("plaintext-expand")
+                .map(|d| phoenix_ui_kit::a11y::named(d, gpui::Role::Button, || toggle_label.clone()))
                 .size(z(32.))
                 .rounded(z(8.))
                 .flex()
@@ -321,14 +321,14 @@ pub fn render(a: &Attachment, open_full: OpenFull, cx: &App) -> Option<AnyElemen
         .child(name)
         .child(div().flex_grow(200.).min_w(z(16.)))
         .child(lang_button("plaintext-lang", url.clone(), false))
-        .child(icon_button("plaintext-full", "maximize").ml(z(16.)).tooltip(phoenix_ui_kit::tooltip::tip(phoenix_i18n::t!("plaintext.whole_file"))).on_click({
+        .child(phoenix_ui_kit::a11y::named(icon_button("plaintext-full", "maximize"), gpui::Role::Button, || phoenix_i18n::t!("plaintext.whole_file")).ml(z(16.)).tooltip(phoenix_ui_kit::tooltip::tip(phoenix_i18n::t!("plaintext.whole_file"))).on_click({
             let filename = a.filename.clone();
             let size = a.size;
             move |_, w, _| {
                 open_full(open_url.clone(), filename.clone(), size, w);
             }
         }))
-        .child(icon_button("plaintext-more", "more-horizontal").ml(z(16.)).mr(z(4.)).tooltip(phoenix_ui_kit::tooltip::tip(phoenix_i18n::t!("plaintext.more"))).on_click(move |ev, w, _| {
+        .child(phoenix_ui_kit::a11y::named(icon_button("plaintext-more", "more-horizontal"), gpui::Role::Button, || phoenix_i18n::t!("plaintext.more")).ml(z(16.)).mr(z(4.)).tooltip(phoenix_ui_kit::tooltip::tip(phoenix_i18n::t!("plaintext.more"))).on_click(move |ev, w, _| {
             let p = ev.position();
             MENU.with(|m| *m.borrow_mut() = Some((u2.clone(), p)));
             w.refresh();

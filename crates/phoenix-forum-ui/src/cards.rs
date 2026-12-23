@@ -35,6 +35,7 @@ pub fn card_reaction<H: ForumHost>(r: &Reaction, count: bool, thread: Id, msg: O
     let rc = r.clone();
     div()
         .id(if count { "card-reaction" } else { "card-default-reaction" })
+        .map(|d| phoenix_ui_kit::a11y::named(d, gpui::Role::Button, || if count { phoenix_ui_kit::a11y::reaction(&r.emoji, r.count, r.me) } else { phoenix_i18n::t!("msg.add_reaction") }))
         .group("card-reaction")
         .flex_none()
         .mr(z(4.))
@@ -75,6 +76,12 @@ pub fn card_reaction<H: ForumHost>(r: &Reaction, count: bool, thread: Id, msg: O
         )
 }
 
+fn card_label<H: ForumHost>(app: &H, p: &ForumPost) -> SharedString {
+    let author = p.first_message.as_ref().map(|m| m.author).or(p.owner).and_then(|u| app.user(u));
+    let author = author.map(|u| u.display_name.clone()).unwrap_or_else(|| phoenix_i18n::t!("forum.deleted_user"));
+    format!("{}, {author}", p.title).into()
+}
+
 pub fn post_card<H: ForumHost>(app: &H, p: &ForumPost, tags: &[ForumTag], now: i64, cx: &mut Context<H>) -> AnyElement {
     let first = p.first_message.as_ref();
     let author_id = first.map(|m| m.author).or(p.owner);
@@ -101,6 +108,7 @@ pub fn post_card<H: ForumHost>(app: &H, p: &ForumPost, tags: &[ForumTag], now: i
     div().pb(z(16.)).child(
         div()
             .id(("forum-post", p.thread.0))
+            .map(|d| phoenix_ui_kit::a11y::named(d, gpui::Role::Button, || card_label(app, p)))
             .node("listitem", || format!("forum-post-{}", p.thread.0))
             .py(z(12.))
             .px(z(10.))
@@ -337,6 +345,7 @@ pub fn grid_card<H: ForumHost>(app: &H, p: &ForumPost, tags: &[ForumTag], now: i
     let author_name: SharedString = author.map(|u| u.display_name.clone()).unwrap_or_else(|| phoenix_i18n::t!("forum.deleted_user"));
     div()
         .id(("forum-grid-post", p.thread.0))
+        .map(|d| phoenix_ui_kit::a11y::named(d, gpui::Role::Button, || card_label(app, p)))
         .node("listitem", || format!("forum-post-{}", p.thread.0))
         .w(z(width))
         .h(z(mh + 120.))

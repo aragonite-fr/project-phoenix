@@ -90,8 +90,7 @@ pub fn panel<H: ThreadCreateHost>(app: &H, width: gpui::Pixels, cx: &mut Context
                 .child(phoenix_i18n::t!("thread.name_placeholder")),
         )
         .child(
-            div()
-                .id("create-thread-close")
+            phoenix_ui_kit::a11y::named(div().id("create-thread-close"), gpui::Role::Button, || phoenix_i18n::t!("common.close"))
                 .relative()
                 .flex_none()
                 .ml(z(10.))
@@ -165,8 +164,7 @@ pub fn panel<H: ThreadCreateHost>(app: &H, width: gpui::Pixels, cx: &mut Context
                 )
                 .when(source.is_none(), |d| d.child(
                     div().flex().flex_col().child(label(phoenix_i18n::t!("thread.private"))).child(
-                        div()
-                            .id("create-thread-private")
+                        phoenix_ui_kit::a11y::check(div().id("create-thread-private"), gpui::Role::CheckBox, phoenix_i18n::t!("thread.private"), private)
                             .relative()
                             .flex()
                             .gap(z(12.))

@@ -3,6 +3,7 @@ use phoenix_api::rest::frecency::NewFavoriteGif;
 use phoenix_media as media;
 use phoenix_model::{Attachment, AttachmentKind};
 use phoenix_theme::{ca, z};
+use phoenix_ui_kit::a11y::scoped;
 
 use crate::row::{Obscure, SPOILER_BLUR, attachment_favorite, obscure_label, spoiler_blur};
 use crate::{attach, tk, video_player};
@@ -46,7 +47,7 @@ fn request_size(a: &Attachment, (bw, bh): (f32, f32)) -> (u32, u32) {
     (((w * s).round() as u32).max(1), ((h * s).round() as u32).max(1))
 }
 
-fn cell<H: MosaicHost>(a: &Attachment, frame: (f32, f32), k: Corners, single: bool, cx: &App) -> gpui::Div {
+fn cell<H: MosaicHost>(a: &Attachment, frame: (f32, f32), k: Corners, single: bool, n: usize, cx: &App) -> gpui::Div {
     let key = a.url.clone();
     let spoiler = a.obscured() && !media::is_revealed(&key, cx);
     let harm = Obscure::of(a.harm_obscured(), a.scan_pending());
@@ -96,9 +97,9 @@ fn cell<H: MosaicHost>(a: &Attachment, frame: (f32, f32), k: Corners, single: bo
         .rounded_bl(radius(k.bl))
         .rounded_br(radius(k.br))
         .bg(tk(phoenix_theme::generated::idx::BACKGROUND_MOD_NORMAL))
-        .child(
-            div()
-                .id(gpui::ElementId::Name(format!("mosaic-{src}").into()))
+        .child(scoped(
+            ("cell", n),
+            phoenix_ui_kit::a11y::named(div().id(gpui::ElementId::Name(format!("mosaic-{src}").into())), gpui::Role::Button, || if spoiler { phoenix_i18n::t!("tts.spoiler") } else { phoenix_ui_kit::a11y::attachment(a) })
                 .size_full()
                 .cursor_pointer()
                 .child(
@@ -120,7 +121,7 @@ fn cell<H: MosaicHost>(a: &Attachment, frame: (f32, f32), k: Corners, single: bo
                         media::open_viewer(viewer.clone(), cx);
                     }
                 }),
-        )
+        ))
         .when(spoiler, |d| {
             let group: SharedString = format!("mosaic-spoiler-{}", a.url).into();
             d.group(group.clone())
@@ -129,9 +130,9 @@ fn cell<H: MosaicHost>(a: &Attachment, frame: (f32, f32), k: Corners, single: bo
                 .child(div().absolute().inset_0().flex().items_center().justify_center().child(obscure_label(group, harm, false)))
         })
         .children(alt.map(|t| {
-            if video { H::alt_video_badge(alt_key, t, group.clone()) } else { H::alt_badge(alt_key, t) }
+            scoped(("cell-alt", n), if video { H::alt_video_badge(alt_key, t, group.clone()) } else { H::alt_badge(alt_key, t) })
         }))
-        .when_some(fav, |d, g| d.child(H::favorite_in_media(fav_id, g, fav_group, cx)))
+        .when_some(fav, |d, g| d.child(scoped(("cell-fav", n), H::favorite_in_media(fav_id, g, fav_group, cx))))
         .when(video && !spoiler && player, |d| {
             d.child(
                 div().absolute().inset_0().child(video_player::attachment(
@@ -149,7 +150,7 @@ fn cell<H: MosaicHost>(a: &Attachment, frame: (f32, f32), k: Corners, single: bo
                 )),
             )
         })
-        .children(actions)
+        .children(actions.into_iter().map(|a| scoped(("cell-actions", n), a)))
         .when(video && !spoiler && !player, |d| {
             d.child(
                 div().absolute().inset_0().flex().items_center().justify_center().child(
@@ -279,6 +280,7 @@ pub fn grid<H: MosaicHost>(items: &[&Attachment], max_w: f32, cx: &App) -> gpui:
     let mut at = 0;
     for (ri, r) in shape.iter().copied().enumerate() {
         let its = &items[at..at + r.len()];
+        let first = at;
         at += r.len();
         let (top, bottom) = (ri == 0, ri == last_row);
         let d: Vec<(u32, u32)> = its.iter().map(|a| (a.width, a.height)).collect();
@@ -286,7 +288,7 @@ pub fn grid<H: MosaicHost>(items: &[&Attachment], max_w: f32, cx: &App) -> gpui:
         let el: AnyElement = match r {
             Row::One => {
                 let k = Corners { tl: top, tr: top, bl: bottom, br: bottom };
-                ratio_box(max_w / g.content, g.cap).child(cell::<H>(its[0], (max_w, g.content.min(g.cap)), k, true, cx).absolute().inset_0()).into_any_element()
+                ratio_box(max_w / g.content, g.cap).child(cell::<H>(its[0], (max_w, g.content.min(g.cap)), k, true, first, cx).absolute().inset_0()).into_any_element()
             }
             Row::Two => {
                 ratio_box(max_w / g.content, g.cap)
@@ -297,14 +299,14 @@ pub fn grid<H: MosaicHost>(items: &[&Attachment], max_w: f32, cx: &App) -> gpui:
                             .flex()
                             .flex_row()
                             .gap(z(GAP))
-                            .child(cell::<H>(its[0], (half(max_w), g.content.min(g.cap)), Corners { tl: top, bl: bottom, ..Default::default() }, false, cx).flex_1().min_w_0().h_full())
-                            .child(cell::<H>(its[1], (half(max_w), g.content.min(g.cap)), Corners { tr: top, br: bottom, ..Default::default() }, false, cx).flex_1().min_w_0().h_full()),
+                            .child(cell::<H>(its[0], (half(max_w), g.content.min(g.cap)), Corners { tl: top, bl: bottom, ..Default::default() }, false, first, cx).flex_1().min_w_0().h_full())
+                            .child(cell::<H>(its[1], (half(max_w), g.content.min(g.cap)), Corners { tr: top, br: bottom, ..Default::default() }, false, first + 1, cx).flex_1().min_w_0().h_full()),
                     )
                     .into_any_element()
             }
             Row::Three => ratio_box(max_w / g.content, g.cap)
                 .child(div().absolute().inset_0().flex().flex_row().gap(z(GAP)).child({
-                    let mut solo = cell::<H>(its[0], (two_thirds(max_w), g.content.min(g.cap)), Corners { tl: true, bl: true, ..Default::default() }, false, cx).flex_basis(gpui::relative(0.)).min_w_0().h_full();
+                    let mut solo = cell::<H>(its[0], (two_thirds(max_w), g.content.min(g.cap)), Corners { tl: true, bl: true, ..Default::default() }, false, first, cx).flex_basis(gpui::relative(0.)).min_w_0().h_full();
                     solo.style().flex_grow = Some(2.);
                     solo
                 })
@@ -316,8 +318,8 @@ pub fn grid<H: MosaicHost>(items: &[&Attachment], max_w: f32, cx: &App) -> gpui:
                         .flex()
                         .flex_col()
                         .gap(z(GAP))
-                        .child(cell::<H>(its[1], (two_thirds(max_w) / 2., (g.content.min(g.cap) - GAP) / 2.), Corners { tr: true, ..Default::default() }, false, cx).w_full().flex_1().min_h_0())
-                        .child(cell::<H>(its[2], (two_thirds(max_w) / 2., (g.content.min(g.cap) - GAP) / 2.), Corners { br: true, ..Default::default() }, false, cx).w_full().flex_1().min_h_0()),
+                        .child(cell::<H>(its[1], (two_thirds(max_w) / 2., (g.content.min(g.cap) - GAP) / 2.), Corners { tr: true, ..Default::default() }, false, first + 1, cx).w_full().flex_1().min_h_0())
+                        .child(cell::<H>(its[2], (two_thirds(max_w) / 2., (g.content.min(g.cap) - GAP) / 2.), Corners { br: true, ..Default::default() }, false, first + 2, cx).w_full().flex_1().min_h_0()),
                 ))
                 .into_any_element(),
             Row::Four => div()
@@ -327,7 +329,7 @@ pub fn grid<H: MosaicHost>(items: &[&Attachment], max_w: f32, cx: &App) -> gpui:
                 .gap(z(GAP))
                 .children(its.iter().enumerate().map(|(i, a)| {
                     let k = Corners { tl: i == 0, tr: i == 1, bl: i == 2, br: i == 3 };
-                    cell::<H>(a, (half(max_w), g.content.min(g.cap)), k, false, cx).w_full().aspect_ratio(half(max_w) / g.content).max_h(z(g.cap))
+                    cell::<H>(a, (half(max_w), g.content.min(g.cap)), k, false, first + i, cx).w_full().aspect_ratio(half(max_w) / g.content).max_h(z(g.cap))
                 }))
                 .into_any_element(),
             Row::Grid(n) => {
@@ -345,7 +347,7 @@ pub fn grid<H: MosaicHost>(items: &[&Attachment], max_w: f32, cx: &App) -> gpui:
                             bl: bottom && r + 1 == rows_n && cc == 0,
                             br: bottom && r + 1 == rows_n && cc == 2,
                         };
-                        cell::<H>(a, (third(max_w), third(max_w)), k, false, cx).w_full().aspect_ratio(1.)
+                        cell::<H>(a, (third(max_w), third(max_w)), k, false, first + i, cx).w_full().aspect_ratio(1.)
                     }))
                     .into_any_element()
             }

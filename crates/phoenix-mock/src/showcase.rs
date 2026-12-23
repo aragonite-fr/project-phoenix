@@ -375,3 +375,64 @@ pub fn emoji_source(emoji: u64) -> serde_json::Value {
         _ => serde_json::Value::Null,
     }
 }
+
+pub fn a11y_messages(channel: Id, next_id: &mut u64, ts: i64) -> Vec<Message> {
+    let mut id = || {
+        *next_id += 1;
+        Id(*next_id)
+    };
+    let message = |id: Id, content: &str| Message { id, channel, author: Id(3), timestamp: ts, content: content.to_owned().into(), ..Default::default() };
+    let button = |custom: &str, label: &str| serde_json::json!({"type": 2, "style": 1, "custom_id": custom, "label": label});
+    let row = |custom: &str, label: &str| serde_json::json!({"type": 1, "components": [button(custom, label)]});
+    let text = |content: &str| serde_json::json!({"type": 10, "content": content});
+    let section = || serde_json::json!({"type": 9, "components": [text("section")], "accessory": {"type": 11, "media": {"url": media("thumb.png")}}});
+
+    let v2 = message(id(), "");
+    let raw = serde_json::json!({
+        "id": v2.id.0.to_string(), "channel_id": channel.0.to_string(), "flags": 32768,
+        "author": {"id": "3", "username": "bot", "discriminator": "0"},
+        "content": "", "timestamp": "2026-01-01T00:00:00+00:00", "type": 0,
+        "components": [
+            {"type": 17, "components": [text("\u{1F389} <@1> twice"), row("zorg-inner", "Inner row"), section()]},
+            row("zorg-outer", "Outer row"),
+            section(),
+            text("\u{1F389} <@1> twice"),
+            {"type": 17, "spoiler": true, "components": [row("zorg-covered", "zorglub-component")]},
+            {"type": 13, "spoiler": true, "file": {"url": media("zorglub-file.bin")}},
+        ]
+    });
+    if let Ok(m) = serde_json::from_value::<phoenix_api::models::Message>(raw) {
+        phoenix_discord::message_store::record(&m);
+    }
+
+    let secret = message(id(), "zorg secret ||zorglub-content||");
+    let reply = Message { reply_to: Some(secret.id), ..message(id(), "zorg reply") };
+    let embed = Embed { title: Some("||zorglub-title||".into()), description: Some("||zorglub-description||".into()), ..Default::default() };
+    let attachment = |kind: AttachmentKind, filename: &str, url: &str| Attachment {
+        filename: filename.to_owned().into(),
+        url: media(url),
+        width: 64,
+        height: 64,
+        is_image: kind == AttachmentKind::Image,
+        size: 12,
+        kind,
+        ..Default::default()
+    };
+    let twice = Message {
+        attachments: vec![
+            attachment(AttachmentKind::File, "zorg-twice.bin", "zorg-twice.bin"),
+            attachment(AttachmentKind::File, "zorg-twice.bin", "zorg-twice.bin"),
+            attachment(AttachmentKind::Image, "thumb.png", "thumb.png"),
+            attachment(AttachmentKind::Image, "thumb.png", "thumb.png"),
+        ],
+        embeds: vec![embed.clone(), embed],
+        ..message(id(), "zorgdup")
+    };
+    let link = "https://example.com/covered";
+    let covered = Message {
+        embeds: vec![Embed { title: Some("zorglub-covered".into()), url: Some(link.into()), ..Default::default() }],
+        ..message(id(), &format!("||{link}||"))
+    };
+    vec![v2, twice, secret, reply, covered]
+}
+

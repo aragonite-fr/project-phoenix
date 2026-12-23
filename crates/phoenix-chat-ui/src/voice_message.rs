@@ -1115,8 +1115,7 @@ pub fn live_wave(levels: Vec<f32>, elapsed_ms: f32, recording: bool, reduced: bo
 pub fn chat_button(id: impl Into<SharedString>, icon: &'static str, tip: SharedString) -> gpui::Stateful<gpui::Div> {
     let id: SharedString = id.into();
     let group: SharedString = format!("vm-{id}").into();
-    div()
-        .id(gpui::ElementId::Name(id))
+    phoenix_ui_kit::a11y::named(div().id(gpui::ElementId::Name(id)), gpui::Role::Button, || tip.clone())
         .group(group.clone())
         .size(z(32.))
         .flex_none()
@@ -1287,8 +1286,7 @@ pub fn call_volume(user: Id, stream: bool, cx: &App) -> AnyElement {
         .flex_none()
         .size(z(24.))
         .child(
-            div()
-                .id(id("callvolbtn"))
+            phoenix_ui_kit::a11y::named(div().id(id("callvolbtn")), gpui::Role::Button, || phoenix_i18n::t!("video.volume"))
                 .size(z(24.))
                 .cursor_pointer()
                 .child(svg().path(phoenix_theme::icons::path(volume_icon(muted, value))).size(z(24.)).flex_none().text_color(c(tok(idx::WHITE))))
@@ -1457,12 +1455,12 @@ pub fn player(url: &SharedString, meta: &VoiceMeta, cx: &App) -> AnyElement {
                         .group_active(play_group.clone(), move |s| s.size(z(15.75)).text_color(icon_pressed)),
                 ),
         )
+        .map(|d| phoenix_ui_kit::a11y::named(d, gpui::Role::Button, || if v.playing { phoenix_i18n::t!("voice_msg.pause") } else { phoenix_i18n::t!("voice_msg.play") }))
         .on_click(move |_, window, cx| {
             toggle(&k1, Some(&u), cx);
             window.refresh();
         });
-    let rate = div()
-        .id(id("rate"))
+    let rate = phoenix_ui_kit::a11y::named(div().id(id("rate")), gpui::Role::Button, || phoenix_i18n::t!("video.speed"))
         .relative()
         .group(rate_group.clone())
         .flex_none()
@@ -1498,8 +1496,7 @@ pub fn player(url: &SharedString, meta: &VoiceMeta, cx: &App) -> AnyElement {
         .flex_none()
         .size(z(24.))
         .child(
-            div()
-                .id(id("volbtn"))
+            phoenix_ui_kit::a11y::named(div().id(id("volbtn")), gpui::Role::Button, || phoenix_i18n::t!("video.volume"))
                 .group(vol_group.clone())
                 .size(z(24.))
                 .cursor_pointer()
@@ -1859,7 +1856,7 @@ pub fn media_volume_control(key: SharedString, id: String, size: f32, glyph: f32
         .relative()
         .flex_none()
         .size(z(size))
-        .child(control_sized(format!("{id}-volbtn"), volume_icon(muted, slider), size, glyph).on_click(move |_, window, cx| {
+        .child(phoenix_ui_kit::a11y::named(control_sized(format!("{id}-volbtn"), volume_icon(muted, slider), size, glyph), gpui::Role::Button, || phoenix_i18n::t!("video.volume")).on_click(move |_, window, cx| {
             toggle_mute(&k_mute, cx);
             window.refresh();
         }))
@@ -1896,7 +1893,7 @@ pub fn attachment_controls(url: &SharedString, cx: &App) -> AnyElement {
         _ => None,
     };
     let u1 = url.clone();
-    let play = control(format!("aplay-{url}"), attachment_icon(&v)).on_click(move |_, window, cx| {
+    let play = phoenix_ui_kit::a11y::named(control(format!("aplay-{url}"), attachment_icon(&v)), gpui::Role::Button, || if attachment_icon(&v) == "pause" { phoenix_i18n::t!("video.pause") } else { phoenix_i18n::t!("video.play") }).on_click(move |_, window, cx| {
         attachment_toggle(&u1, cx);
         window.refresh();
     });

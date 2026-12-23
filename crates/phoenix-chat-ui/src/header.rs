@@ -324,8 +324,7 @@ pub fn header<H: ChatHeaderHost>(app: &H, cx: &mut Context<H>, in_voice_panel: b
                 })
                 .when_some(thread_parent.map(|p| (p.id, p.name.clone())), |d, (pid, pname)| {
                     d.child(
-                        div()
-                            .id("thread-parent")
+                        phoenix_ui_kit::a11y::named(div().id("thread-parent"), gpui::Role::Link, || pname.clone())
                             .flex_none()
                             .min_w_0()
                             .overflow_hidden()
@@ -403,8 +402,7 @@ pub fn header<H: ChatHeaderHost>(app: &H, cx: &mut Context<H>, in_voice_panel: b
                         div().flex_none().mx(z(4.)).size(z(4.)).rounded_full().bg(tk(idx::BACKGROUND_MOD_STRONG))
                     })
                         .child(
-                            div()
-                                .id("channel-topic")
+                            phoenix_ui_kit::a11y::named(div().id("channel-topic"), gpui::Role::Button, || app.hdr_topic_preview(&t).to_string().into())
                                 .ml(z(8.))
                                 .flex_1()
                                 .min_w_0()
@@ -512,8 +510,7 @@ pub fn header<H: ChatHeaderHost>(app: &H, cx: &mut Context<H>, in_voice_panel: b
                         .flex_none()
                         .tag(|| "hdr-search".to_owned())
                         .child(
-                            div()
-                                .id("hdr-search")
+                            phoenix_ui_kit::a11y::named(div().id("hdr-search"), gpui::Role::Button, || search_ph.clone())
                                 .debug_selector(|| "hdr-search".to_owned())
                                 .cursor(gpui::CursorStyle::IBeam)
                                 .on_click(cx.listener(|a, _, w, cx| a.hdr_open_search(w, cx)))

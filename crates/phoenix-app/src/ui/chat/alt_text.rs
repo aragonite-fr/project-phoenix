@@ -60,8 +60,7 @@ pub fn video_badge(key: SharedString, text: SharedString, controls_group: Shared
 
 fn button(key: SharedString) -> gpui::Stateful<gpui::Div> {
     let k = key.clone();
-    div()
-        .id(ElementId::Name(format!("alt-{key}").into()))
+    phoenix_ui_kit::a11y::named(div().id(ElementId::Name(format!("alt-{key}").into())), gpui::Role::Button, || phoenix_i18n::t!("chat.alt_title"))
         .occlude()
         .rounded(z(4.))
         .px(z(8.))

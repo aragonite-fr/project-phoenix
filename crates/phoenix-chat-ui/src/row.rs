@@ -364,6 +364,10 @@ pub fn edited_gap() -> usize {
     s.len() - s.trim_start().len()
 }
 
+pub fn image_label(filename: &SharedString) -> SharedString {
+    if filename.is_empty() { phoenix_i18n::t!("a11y.image") } else { filename.clone() }
+}
+
 pub fn media_image(url: &str, original: SharedString, filename: SharedString, size_o: (u32, u32), size: (f32, f32)) -> gpui::Stateful<gpui::Img> {
     media_image_with(url, original, filename, size_o, size, false)
 }
@@ -496,8 +500,7 @@ pub fn spoiler_cover(key: SharedString, url: &str, video: bool, (w, h): (f32, f3
     }
     let tiny = spoiler_blur(url, video, (w, h));
     Some(
-        div()
-            .id(gpui::ElementId::Name(format!("spoiler-{key}").into()))
+        phoenix_ui_kit::a11y::named(div().id(gpui::ElementId::Name(format!("spoiler-{key}").into())), gpui::Role::Button, || match kind { Obscure::Spoiler => phoenix_i18n::t!("tts.spoiler"), Obscure::Harm | Obscure::Pending => phoenix_i18n::t!("chat.sensitive_content") })
             .relative()
             .w(z(w))
             .h(z(h))

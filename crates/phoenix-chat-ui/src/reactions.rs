@@ -35,8 +35,7 @@ impl RenderOnce for AddReaction {
     fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
         let hc = high_contrast();
         let f = self.on_click;
-        div()
-            .id("reaction-add")
+        phoenix_ui_kit::a11y::named(div().id("reaction-add"), gpui::Role::Button, || phoenix_i18n::t!("msg.add_reaction"))
             .py(z(5.))
             .px(z(7.))
             .rounded(z(8.))

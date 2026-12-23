@@ -170,8 +170,7 @@ fn width() -> f32 {
 fn button(area: &Entity<TextareaState>, mark: Mark, on: bool) -> AnyElement {
     let area = area.clone();
     let fg = if on { tok(idx::TEXT_BRAND) } else { tok(idx::INTERACTIVE_TEXT_DEFAULT) };
-    div()
-        .id(("composer-format", mark as usize))
+    phoenix_ui_kit::a11y::named(div().id(("composer-format", mark as usize)), gpui::Role::Button, || mark.label())
         .size(z(BTN))
         .flex()
         .items_center()

@@ -566,6 +566,7 @@ fn store_el<H: UnreadBarHost>(app: &H, s: Shown, view: gpui::EntityId) -> gpui::
         Some((_, Mode::Voice(n))) => Some(phoenix_i18n::t!("channels.voice_bar", n = n)),
         _ => None,
     };
+    let spoken = label.clone().unwrap_or_default();
     let pill = div()
         .id(if s.top { "channels-unread-top" } else { "channels-unread-bottom" })
         .relative()
@@ -625,7 +626,8 @@ fn store_el<H: UnreadBarHost>(app: &H, s: Shown, view: gpui::EntityId) -> gpui::
             })))
         })
         .when_some(s.bar, |d, (ix, mode)| {
-            d.cursor_pointer()
+            phoenix_ui_kit::a11y::named(d, gpui::Role::Button, || spoken)
+                .cursor_pointer()
                 .occlude()
                 .on_click(move |_, w, _| jump(&list, ix, jump_pad(mode), view, w))
         });
@@ -685,7 +687,8 @@ fn legacy_el<H: UnreadBarHost>(app: &H, s: Shown, view: gpui::EntityId) -> gpui:
             if mention { phoenix_i18n::t!("channels.new_mentions") } else { phoenix_i18n::t!("channels.unread_bar") }.to_uppercase(),
         )
         .when_some(s.bar, |d, (ix, mode)| {
-            d.cursor_pointer()
+            phoenix_ui_kit::a11y::named(d, gpui::Role::Button, || if mention { phoenix_i18n::t!("channels.new_mentions") } else { phoenix_i18n::t!("channels.unread_bar") })
+                .cursor_pointer()
                 .occlude()
                 .when(mention, |d| d.active(|st| st.top(z(1.)).bg(c(tok(idx::RED_430)))))
                 .when(!mention, |d| d.active(|st| st.top(z(1.))))

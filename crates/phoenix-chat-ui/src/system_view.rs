@@ -118,8 +118,7 @@ pub fn generic_line<H: SysHost>(app: &H, entity: &Entity<H>, msg: &Message, r: &
                 let kind = g.links.get(i).copied();
                 let color = if matches!(kind, Some(SysLink::EditGroup | SysLink::Learn)) { idx::TEXT_LINK } else { idx::INTERACTIVE_TEXT_ACTIVE };
                 let e = entity.clone();
-                let el = div()
-                    .id(("sys-link", msg.id.0.wrapping_mul(8).wrapping_add(i as u64)))
+                let el = phoenix_ui_kit::a11y::named(div().id(("sys-link", msg.id.0.wrapping_mul(8).wrapping_add(i as u64))), gpui::Role::Link, || text.clone().into())
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(c(tok(color)))
                     .cursor_pointer()
@@ -394,8 +393,7 @@ pub fn render<H: SysHost>(app: &H, entity: &Entity<H>, msg: &Message, r: &Render
         .when_some(thread.clone(), |d, t| {
             let (e1, e2) = (entity.clone(), entity.clone());
             let link = |id: (&'static str, u64), text: SharedString| {
-                div()
-                    .id(id)
+                phoenix_ui_kit::a11y::named(div().id(id), gpui::Role::Link, || text.clone())
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(c(tok(idx::INTERACTIVE_TEXT_ACTIVE)))
                     .cursor_pointer()
@@ -419,8 +417,7 @@ pub fn render<H: SysHost>(app: &H, entity: &Entity<H>, msg: &Message, r: &Render
             d.child(div().font_weight(FontWeight::MEDIUM).text_color(active).child(msg.content.clone()))
                 .children(flow(phoenix_i18n::t!("sys.thread_see_all")))
                 .child(
-                    div()
-                        .id(("sys-thread-all", msg.id.0))
+                    phoenix_ui_kit::a11y::named(div().id(("sys-thread-all", msg.id.0)), gpui::Role::Link, || phoenix_i18n::t!("sys.thread_all_link"))
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(active)
                         .cursor_pointer()
@@ -436,8 +433,7 @@ pub fn render<H: SysHost>(app: &H, entity: &Entity<H>, msg: &Message, r: &Render
             let (e1, e2) = (entity.clone(), entity.clone());
             let (ch, pinned) = (msg.channel, msg.reply_to);
             let link = |id: (&'static str, u64), text: SharedString| {
-                div()
-                    .id(id)
+                phoenix_ui_kit::a11y::named(div().id(id), gpui::Role::Link, || text.clone())
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(c(tok(idx::TEXT_STRONG)))
                     .cursor_pointer()
@@ -457,8 +453,7 @@ pub fn render<H: SysHost>(app: &H, entity: &Entity<H>, msg: &Message, r: &Render
         })
         .when_some(other, |d, (uid, n, tail)| {
             d.child(
-                div()
-                    .id(("sys-target", msg.id.0))
+                phoenix_ui_kit::a11y::named(div().id(("sys-target", msg.id.0)), gpui::Role::Button, || n.clone())
                     .on_click(H::sys_user_click(entity, uid, msg.channel))
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(c(Palette::TEXT_HEADER))
@@ -472,8 +467,7 @@ pub fn render<H: SysHost>(app: &H, entity: &Entity<H>, msg: &Message, r: &Render
             let e = entity.clone();
             let ch = msg.channel;
             d.child(div().ml(z(3.)).child("\u{2014}")).child(
-                div()
-                    .id(("sys-join-call", msg.id.0))
+                phoenix_ui_kit::a11y::named(div().id(("sys-join-call", msg.id.0)), gpui::Role::Button, || phoenix_i18n::t!("sys.call_join"))
                     .ml(z(3.))
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(c(tok(idx::TEXT_LINK)))
@@ -531,6 +525,7 @@ fn welcome_cta<H: SysHost>(app: &H, entity: &Entity<H>, msg: &Message) -> Option
         .gap(z(4.))
         .child(icon.flex_none().size(z(20.)))
         .child(label);
+    let button = phoenix_ui_kit::a11y::named(button, gpui::Role::Button, || phoenix_i18n::t!("sys.wave"));
     let (e, channel, target) = (entity.clone(), msg.channel, msg.id);
     Some(
         div()
@@ -591,7 +586,7 @@ fn poll_result<H: SysHost>(app: &H, entity: &Entity<H>, msg: &Message, r: &Rende
                 .into_any_element();
             let author_user = app.user(msg.author);
             let author = phoenix_text::fonts::styled_name(
-                div().id(("sys-poll-author", msg.id.0)).font_weight(FontWeight::MEDIUM).text_color(name_color).cursor_pointer().hover(|s| s.underline()),
+                phoenix_ui_kit::a11y::named(div().id(("sys-poll-author", msg.id.0)), gpui::Role::Button, || name.clone()).font_weight(FontWeight::MEDIUM).text_color(name_color).cursor_pointer().hover(|s| s.underline()),
                 author_user,
                 false,
             )

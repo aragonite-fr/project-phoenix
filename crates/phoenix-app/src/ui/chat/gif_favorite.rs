@@ -127,6 +127,7 @@ pub fn button(id: impl Into<SharedString>, gif: NewFavoriteGif, group: SharedStr
         .cursor_pointer()
         .child(div().size(z(ICON)).flex().items_center().justify_center().child(glyph))
         .children(ring)
+        .map(|d| phoenix_ui_kit::a11y::named(d, gpui::Role::Button, || label.clone()))
         .tooltip(crate::ui::tooltip::tip(label))
         .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .on_click(move |_, window, cx| {

@@ -2,8 +2,8 @@
 set -eu
 
 case "$#:${1:-}" in
-    0:|1:--partial|1:--menu|1:--login) ;;
-    *) echo "usage: $0 [--partial|--menu|--login]" >&2; exit 2 ;;
+    0:|1:--partial|1:--menu|1:--login|1:--chat) ;;
+    *) echo "usage: $0 [--partial|--menu|--login|--chat]" >&2; exit 2 ;;
 esac
 
 qa=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
@@ -18,10 +18,12 @@ mkdir -m 700 "$run/home" "$run/config" "$run/cache" "$run/data" "$run/state" "$r
 
 autologin=PHOENIX_MOCK_AUTOLOGIN=1
 [ "${1:-}" != --login ] || autologin=
+fixtures=
+[ "${1:-}" != --chat ] || fixtures=PHX_MOCK_A11Y=1
 
 env -i PATH="$PATH" LANG=C.UTF-8 HOME="$run/home" XDG_CONFIG_HOME="$run/config" \
     XDG_CACHE_HOME="$run/cache" XDG_DATA_HOME="$run/data" XDG_STATE_HOME="$run/state" \
-    XDG_RUNTIME_DIR="$run/runtime" PHOENIX_LOCALE=en PHOENIX_MOCK=1 $autologin \
+    XDG_RUNTIME_DIR="$run/runtime" PHOENIX_LOCALE=en PHOENIX_MOCK=1 $autologin $fixtures \
     PHOENIX_MULTI_INSTANCE=1 PHX_AUTOMATION=1 PHX_NO_UPDATE_CHECK=1 \
     xvfb-run -a -s '-screen 0 1600x1000x24 -nolisten tcp' dbus-run-session -- sh -eu -c '
         gdbus call --session --dest org.a11y.Bus --object-path /org/a11y/bus \

@@ -95,6 +95,7 @@ fn username<H: AutomodHost>(
         false,
     )
     .id((key, msg.id.0))
+    .map(|d| phoenix_ui_kit::a11y::named(d, gpui::Role::Button, || name.clone()))
     .on_click(crate::message_ext::open_user(entity, uid, msg.channel))
     .child(app.sys_name_text(name, user, gradient))
     .into_any_element()
@@ -513,6 +514,7 @@ fn notification_card<H: AutomodHost>(
                         .child(
                             div()
                                 .id(("am-enabled-by", mid))
+                                .map(|d| phoenix_ui_kit::a11y::named(d, gpui::Role::Button, || user.display_name.clone()))
                                 .flex()
                                 .items_center()
                                 .cursor_pointer()

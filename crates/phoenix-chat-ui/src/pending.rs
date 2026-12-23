@@ -73,8 +73,7 @@ pub fn ephemeral_footer<H: PendingHost>(entity: &Entity<H>, msg: &Message) -> An
         .child(icons::icon(icons::ChatIcon::Eye, 16., tk(idx::TEXT_MUTED)))
         .child(t!("chat.ephemeral_only_you"))
         .child(
-            div()
-                .id(("eph-dismiss", id.0))
+            phoenix_ui_kit::a11y::named(div().id(("eph-dismiss", id.0)), gpui::Role::Button, || phoenix_i18n::t!("chat.ephemeral_dismiss"))
                 .text_color(tk(idx::TEXT_LINK))
                 .cursor_pointer()
                 .hover(|s| s.underline())
