@@ -14,7 +14,7 @@ Recount of 02/12: every "present, not verified" feature was checked against the 
 
 Update of 28/11 (overnight QA): the #phoenix test channel, deleted on 27/11, was recreated identically (`1576039645127385188`). The whole input QA in `docs/qa.md` passes again (39/39), and seven features move to "verified for real" through real writes in that channel, checked with GET: polls (creation and vote), GIFs, forwarding, threads, polls and scheduled messages, pins, voice message (generated tone) and keyboard shortcuts.
 
-<!-- real-progress {"score":83.1,"low":78.0,"high":89.0,"features":122,"verified":81,"unverified":34,"broken":3,"missing":4,"critical":26,"critical_verified":22,"critical_broken":3,"parity_rows":3302,"parity_done":3237,"at":"2026-12-23"} -->
+<!-- real-progress {"score":83.4,"low":79.0,"high":89.0,"features":122,"verified":82,"unverified":33,"broken":3,"missing":4,"critical":26,"critical_verified":22,"critical_broken":3,"parity_rows":3302,"parity_done":3237,"at":"2026-12-23"} -->
 
 ## Result
 
@@ -115,7 +115,7 @@ The work backlog drawn from this list is kept outside the repository.
 | 15 | Reorder servers and channels (drag and drop) | detail | present, not verified | demo 23/12/2026: servers verified in the rail (a server dragged above its neighbours moves; dropped on another server it creates a folder, `rail_dnd.rs`); channels not verified (the drag in the channel list did not reorder, rights to manage channels not checked), `channel_dnd.rs`; writes never run on a real account |
 | 16 | Favorites | detail | verified | demo 23/12/2026: channel context menu, Add to Favorites, tick Favorites: toast "Added to Favorites" and the star appears in the rail; the star opens the Favorites view with the channel; unticking in the same menu empties the view. Local to the demo (no write sent to Discord); never run on a real account |
 | 17 | Friends list (online, all, pending) | important | verified for real | real home renders and `home.md` dumps |
-| 18 | Add, accept, remove a friend | important | present, not verified | code present, no real action |
+| 18 | Add, accept, remove a friend | important | verified | demo 23/12/2026: Pending tab, Accept on Quartz (the request leaves Pending, Quartz joins All, 13 friends); Add Friend with "umbra" (success message, Umbra appears under Sent); ⋮ menu, Remove Friend, confirm "Remove 'Aiko'" (12 friends) (`captures/fr-1..12`); the mock now answers Accept and AddByTag (`phoenix-mock` test `friend_requests_can_be_sent_and_accepted`); an unknown username is not refused by the mock, the error messages and the live endpoints were never run on a real account |
 | 19 | DM list and opening a DM | critical | verified for real | real opening during a sweep (25/11) |
 | 20 | Group DMs (create, edit, leave, cleanup) | detail | present, not verified | `modals/gdm.rs`, `gdm_cleanup.rs`; 02/12: non-friend presence in group DMs covered by unit tests and the demo group DM only (navigation.md) |
 | 21 | Inbox (mentions, unreads, for you) | important | verified for real | `inbox.rs`; 03/12 QA host `PHX_QA_REAL=1` (int-bin `60c516a0`, phoenix-mcp only, read only, 20 s+ between actions, no 403/429/captcha): inbox opened from the title bar, "Unread messages" tab lists the real unread channels with messages, emojis and images, "Mentions" tab lists the real mentions from the project server; nothing marked read |

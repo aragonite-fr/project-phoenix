@@ -1067,7 +1067,7 @@ impl Backend for MockBackend {
                     }))
                 })
             }
-            NavRequest::Relationship { user, action: action @ (RelAction::Block | RelAction::Ignore | RelAction::Remove) } => {
+            NavRequest::Relationship { user, action: action @ (RelAction::Block | RelAction::Ignore | RelAction::Remove | RelAction::Accept) } => {
                 let inner = self.inner.clone();
                 self.delayed(move || {
                     let mut state = inner.lock().unwrap();
@@ -1078,6 +1078,9 @@ impl Backend for MockBackend {
                         let rel = state.upsert_relationship(user, |rel| {
                             if matches!(action, RelAction::Block) {
                                 rel.kind = RelationshipKind::Blocked;
+                            } else if matches!(action, RelAction::Accept) {
+                                rel.kind = RelationshipKind::Friend;
+                                rel.since = Some(now());
                             } else {
                                 rel.ignored = true;
                             }
@@ -1088,6 +1091,28 @@ impl Backend for MockBackend {
                     drop(state);
                     if let Some(sink) = sink {
                         sink(AppEvent::Nav(event));
+                    }
+                    NavReply::Done
+                })
+            }
+            NavRequest::Relationship { action: RelAction::AddByTag { tag, .. }, .. } => {
+                let inner = self.inner.clone();
+                self.delayed(move || {
+                    let mut state = inner.lock().unwrap();
+                    let wanted = tag.trim().trim_start_matches('@').to_lowercase();
+                    let Some(user) = state.users.iter().skip(1).find(|u| u.name.to_lowercase() == wanted).map(|u| u.id) else {
+                        return NavReply::Done;
+                    };
+                    let rel = state.upsert_relationship(user, |rel| {
+                        if rel.kind == RelationshipKind::None {
+                            rel.kind = RelationshipKind::Outgoing;
+                            rel.since = Some(now());
+                        }
+                    });
+                    let sink = state.sink.clone();
+                    drop(state);
+                    if let Some(sink) = sink {
+                        sink(AppEvent::Nav(NavEvent::RelationshipUpsert(rel)));
                     }
                     NavReply::Done
                 })
@@ -2587,6 +2612,39 @@ mod tests {
         assert!(snapshot().is_none());
         assert!(matches!(change(RelAction::Ignore), NavEvent::RelationshipUpsert(rel) if rel.user == user && rel.ignored && rel.kind == RelationshipKind::None));
         assert!(snapshot().unwrap().ignored);
+    }
+
+    #[test]
+    fn friend_requests_can_be_sent_and_accepted() {
+        use phoenix_backend::types::home::{NavEvent, NavRequest, RelAction};
+        let backend = MockBackend::synchronous();
+        let (tx, rx) = std::sync::mpsc::channel();
+        backend.set_event_sink(Arc::new(move |event| {
+            if let AppEvent::Nav(event) = event {
+                tx.send(event).unwrap();
+            }
+        }));
+        let upsert = |request| {
+            futures::executor::block_on(backend.nav(request)).unwrap();
+            rx.try_iter().find_map(|event| match event {
+                NavEvent::RelationshipUpsert(rel) => Some(rel),
+                _ => None,
+            })
+        };
+        let incoming = backend.inner.lock().unwrap().relationships.iter().find(|rel| rel.kind == RelationshipKind::Incoming).map(|rel| rel.user);
+        let user = incoming.expect("the demo has an incoming request");
+        let rel = upsert(NavRequest::Relationship { user, action: RelAction::Accept }).unwrap();
+        assert!(rel.user == user && rel.kind == RelationshipKind::Friend && rel.since.is_some());
+        assert!(backend.inner.lock().unwrap().relationships.iter().any(|r| r.user == user && r.kind == RelationshipKind::Friend));
+        let (target, name) = {
+            let state = backend.inner.lock().unwrap();
+            let target = state.users.iter().skip(1).find(|u| !state.relationships.iter().any(|r| r.user == u.id)).unwrap();
+            (target.id, target.name.to_string())
+        };
+        let tag = format!("@{}", name.to_uppercase());
+        let rel = upsert(NavRequest::Relationship { user: Id(0), action: RelAction::AddByTag { tag, note: None } }).unwrap();
+        assert!(rel.user == target && rel.kind == RelationshipKind::Outgoing);
+        assert!(upsert(NavRequest::Relationship { user: Id(0), action: RelAction::AddByTag { tag: "nobody-here".into(), note: None } }).is_none());
     }
 
     #[test]
