@@ -13,6 +13,7 @@ pub mod parity;
 pub mod server_mock;
 pub mod showcase;
 pub mod stage;
+pub mod writes_mock;
 mod stickers;
 
 use std::{
@@ -111,6 +112,7 @@ struct Inner {
     settings: phoenix_backend::types::synced::SyncedSettings,
     moderation: moderation_mock::State,
     automod: automod_mock::State,
+    writes: writes_mock::State,
 }
 
 impl Inner {
@@ -466,6 +468,7 @@ impl MockBackend {
                 settings,
                 moderation: Default::default(),
                 automod: Default::default(),
+                writes: Default::default(),
             })),
             latency: Duration::from_millis(120),
         }
@@ -868,6 +871,12 @@ impl MockBackend {
         }
     }
 
+    fn emit_all(&self, events: Vec<AppEvent>) {
+        for event in events {
+            self.emit_later(Duration::from_millis(30), move || event);
+        }
+    }
+
     fn emit_later(&self, delay: Duration, ev: impl FnOnce() -> AppEvent + Send + 'static) {
         let inner = self.inner.clone();
         if self.latency.is_zero() {
@@ -1140,7 +1149,12 @@ impl Backend for MockBackend {
             let c = i.channels.iter().find(|c| c.id == Id(id) && c.kind == ChannelKind::Voice)?;
             Some((c.id, c.unread, c.mentions, status))
         });
-        let Some((channel, unread, mentions, status)) = target else { return Box::pin(async move { Err(refused) }) };
+        let Some((channel, unread, mentions, status)) = target else {
+            let events = self.inner.lock().ok().and_then(|mut i| writes_mock::guarded(&mut i, &w));
+            let Some(events) = events else { return Box::pin(async move { Err(refused) }) };
+            self.emit_all(events);
+            return Box::pin(async { Ok(()) });
+        };
         phoenix_backend::voice_start_time::set_channel_status(channel.0, Some(&status));
         self.emit_later(self.latency, move || AppEvent::ChannelUnread { channel, unread, mentions });
         Box::pin(async { Ok(()) })
@@ -1283,6 +1297,23 @@ impl Backend for MockBackend {
             NavRequest::CreateGuild { name, icon, template, community } => {
                 let body = phoenix_backend::rest::add_server::create_guild_body(&name, icon.as_deref(), template.as_deref(), community);
                 self.create_guild(name.trim().to_owned(), body)
+            }
+            NavRequest::FetchInvite(code) => {
+                let found = self.inner.lock().ok().and_then(|i| writes_mock::invite(&i, &code));
+                match found {
+                    Some(p) => self.delayed(move || NavReply::Invite(Box::new(p))),
+                    None => Box::pin(async { Err(BackendError(phoenix_i18n::t!("backend.offline").to_string())) }),
+                }
+            }
+            NavRequest::AcceptInvite(code, _) => {
+                let joined = self.inner.lock().ok().and_then(|mut i| writes_mock::join(&mut i, &code));
+                match joined {
+                    Some((reply, events)) => {
+                        self.emit_all(events);
+                        self.delayed(move || NavReply::Json(reply))
+                    }
+                    None => Box::pin(async { Err(BackendError(phoenix_i18n::t!("backend.offline").to_string())) }),
+                }
             }
             NavRequest::CreateInvite(channel) => self.delayed(move || NavReply::Text(format!("https://discord.gg/phoenix{}", channel.0).into())),
             NavRequest::MessageRequestPreviews(ids) => {
@@ -1513,11 +1544,22 @@ impl Backend for MockBackend {
     fn user_profile(&self, user: Id, _guild: Option<Id>) -> BoxFuture<phoenix_backend::types::presence::Profile> {
         let private = user == Id(2) && dm_peer_state().as_deref() == Some("private");
         let users: Vec<User> = self.inner.lock().map(|i| i.users.clone()).unwrap_or_default();
+        let (bio, pronouns, banner_removed) = self.inner.lock().ok().filter(|_| user == ME).map(|i| (i.writes.bio.clone(), i.writes.pronouns.clone(), i.writes.banner_removed)).unwrap_or_default();
         Box::pin(async move {
             if private {
                 Ok(phoenix_backend::types::presence::Profile { user, private: true, created: 1_600_000_000, ..Default::default() })
             } else if users.iter().any(|u| u.id == user) {
-                Ok(profile_mock::profile(user, &users))
+                let mut p = profile_mock::profile(user, &users);
+                if let Some(bio) = bio {
+                    p.bio = bio.into();
+                }
+                if let Some(pronouns) = pronouns {
+                    p.pronouns = pronouns.into();
+                }
+                if banner_removed {
+                    p.banner = None;
+                }
+                Ok(p)
             } else {
                 Err(BackendError(phoenix_i18n::t!("backend.profiles_unavailable").to_string()))
             }
@@ -1626,7 +1668,12 @@ impl Backend for MockBackend {
             Ok(Some(phoenix_backend::types::subscriptions::Subs { squad: has_nitro.then_some(phoenix_backend::types::subscriptions::Squad { members }), credits, personal: Some(personal) }))
         })
     }
-    fn update_profile(&self, _guild: Option<Id>, _patch: phoenix_backend::types::profile_editor::ProfilePatch) -> BoxFuture<()> {
+    fn update_profile(&self, guild: Option<Id>, patch: phoenix_backend::types::profile_editor::ProfilePatch) -> BoxFuture<()> {
+        if guild.is_none()
+            && let Ok(events) = self.inner.lock().map(|mut i| writes_mock::profile(&mut i, &patch))
+        {
+            self.emit_all(events);
+        }
         Box::pin(async { Ok(()) })
     }
     fn set_event_sink(&self, sink: EventSink) {
@@ -2352,6 +2399,17 @@ impl Backend for MockBackend {
         if let phoenix_backend::types::actions::ActionRequest::Admin(call) = &req {
             self.apply_group_call(call);
         }
+        let written = self.inner.lock().ok().map(|mut i| writes_mock::action(&mut i, &req));
+        if let Some((reply, events)) = written {
+            let handled = !events.is_empty();
+            self.emit_all(events);
+            if let Some(v) = reply {
+                return Box::pin(async move { Ok(phoenix_backend::types::actions::ActionReply::Json(v)) });
+            }
+            if handled {
+                return Box::pin(async { Ok(phoenix_backend::types::actions::ActionReply::Done) });
+            }
+        }
         if let phoenix_backend::types::actions::ActionRequest::Admin(c) | phoenix_backend::types::actions::ActionRequest::AdminMfa(c, _, _) = &req
             && let Some(v) = automod_mock::handle(&mut self.inner.lock().unwrap(), c)
         {
@@ -2391,6 +2449,9 @@ impl Backend for MockBackend {
 
     fn guild_features(&self, guild: Id) -> Vec<String> {
         let mut f = vec!["COMMUNITY".to_owned()];
+        if self.inner.lock().is_ok_and(|i| i.channels.iter().any(|c| c.guild == Some(guild) && c.kind == ChannelKind::Announcement)) {
+            f.push("NEWS".into());
+        }
         if guild == DEMO_TAG_GUILD {
             f.push("GUILD_TAGS".into());
             f.push("SUMMARIES_ENABLED_GA".into());
@@ -2608,29 +2669,10 @@ impl Backend for MockBackend {
                 self.emit_later(Duration::from_millis(40), move || AppEvent::DmUpsert(ch));
                 Box::pin(async move { Ok(ParityReply::Channel(id)) })
             }
-            ParityRequest::ScheduledEvents { .. } => Box::pin(async {
-                let now = now();
-                Ok(ParityReply::Events(vec![
-                    phoenix_backend::types::events::GuildEvent {
-                        id: Id(9_000_001),
-                        name: "Community game night".into(),
-                        description: "Bring a friend, we play until midnight.".into(),
-                        start: now + 2 * 86_400,
-                        status: 1,
-                        location: Some("Voice lounge".into()),
-                        user_count: 12,
-                        ..Default::default()
-                    },
-                    phoenix_backend::types::events::GuildEvent {
-                        id: Id(9_000_002),
-                        name: "Release party".into(),
-                        start: now - 600,
-                        status: 2,
-                        user_count: 31,
-                        ..Default::default()
-                    },
-                ]))
-            }),
+            ParityRequest::ScheduledEvents { guild } => {
+                let list = self.inner.lock().map(|mut i| writes_mock::events(&mut i, guild)).unwrap_or_default();
+                Box::pin(async move { Ok(ParityReply::Events(list)) })
+            }
             ParityRequest::ServerGuide { guild } => {
                 let chans: Vec<Id> = self.inner.lock().map(|i| i.channels.iter().filter(|c| c.guild == Some(guild) && c.kind == phoenix_model::ChannelKind::Text).map(|c| c.id).take(2).collect()).unwrap_or_default();
                 Box::pin(async move {

@@ -1568,7 +1568,7 @@ impl Adapter {
                 }
                 self.emit_members(cache, c.guild_id, &mut out);
             }
-            GatewayEvent::UserUpdate(u) => out.push(AppEvent::Users(vec![user(u)])),
+            GatewayEvent::UserUpdate(u) => out.extend([AppEvent::Users(vec![user(u)]), AppEvent::MeUpdate(user(u))]),
             GatewayEvent::VoiceChannelEffectSend(e) => out.push(AppEvent::VoiceEffect(phoenix_backend::types::soundboard::Effect {
                 channel: Id(e.channel_id.0),
                 user: Id(e.user_id.0),

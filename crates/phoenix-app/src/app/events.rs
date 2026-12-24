@@ -101,8 +101,9 @@ impl PhoenixApp {
             AppEvent::GuildMembers { guild, members } => {
                 let built = MEMBERS_BUILT.get() == Some((guild, USERS_GEN.get())) && self.sel.guild == Some(guild);
                 if !built || self.members.get(&guild) != Some(&members) {
-                    self.members.insert(guild, members);
+                    let before = self.members.insert(guild, members).unwrap_or_default();
                     crate::member_index::invalidate(guild);
+                    crate::ui::modals::server_settings::members_changed(self, guild, &before);
                     if self.sel.guild == Some(guild) {
                         if !ui::members::remeasure_top(self) {
                             self.rebuild_members();
@@ -164,6 +165,11 @@ impl PhoenixApp {
                 if connected {
                     self.maybe_play_entrance_sound(cx);
                     crate::ui::device_suggest::watch(cx.weak_entity(), cx);
+                }
+            }
+            AppEvent::MeUpdate(me) => {
+                if me.id == self.me.id {
+                    self.me = me;
                 }
             }
             AppEvent::Users(users) => {

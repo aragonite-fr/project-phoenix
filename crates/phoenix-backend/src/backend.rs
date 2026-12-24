@@ -200,6 +200,7 @@ pub enum AppEvent {
     VoiceFlags { user: Id, flags: phoenix_model::VoiceFlags },
     Voice(crate::types::voice::VoiceUiEvent),
     Users(Vec<User>),
+    MeUpdate(User),
     HistoryRefresh { channel: Id, messages: Vec<Message> },
     GuildChannels { guild: Id, channels: Vec<Channel> },
     GuildRoles { guild: Id, roles: Vec<Role> },

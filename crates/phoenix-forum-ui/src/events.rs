@@ -773,7 +773,7 @@ pub fn menu_layer<H: AppHost>(app: &H, cx: &App) -> Option<AnyElement> {
         with(cx, |s| s.menu = None);
         w.refresh();
     });
-    Some(phoenix_ui_kit::context_menu::render(pos, items, dismiss))
+    Some(phoenix_ui_kit::context_menu::render_over_modal(pos, items, dismiss))
 }
 
 fn info_row(icon: AnyElement, content: impl IntoElement) -> gpui::Div {

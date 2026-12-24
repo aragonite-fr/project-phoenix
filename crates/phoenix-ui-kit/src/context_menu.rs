@@ -900,10 +900,18 @@ fn panel_at(id: &'static str, root_id: &'static str, depth: u8, items: Vec<MenuI
 }
 
 pub fn render(pos: Point<Pixels>, items: Vec<MenuItem>, dismiss: Dismiss) -> AnyElement {
+    render_at_cursor(pos, items, dismiss, 10)
+}
+
+pub fn render_over_modal(pos: Point<Pixels>, items: Vec<MenuItem>, dismiss: Dismiss) -> AnyElement {
+    render_at_cursor(pos, items, dismiss, 40)
+}
+
+fn render_at_cursor(pos: Point<Pixels>, items: Vec<MenuItem>, dismiss: Dismiss, priority: usize) -> AnyElement {
     let x = f32::from(pos.x) / f32::from(z(1.)).max(0.01);
     let flip = PLACED.with(|m| m.borrow().get("context-menu").copied()).is_some_and(|p| root_flips(p, x));
     let corner = if flip { gpui::Anchor::TopRight } else { gpui::Anchor::TopLeft };
-    let menu = place_at(pos, corner, items, dismiss, 10);
+    let menu = place_at(pos, corner, items, dismiss, priority);
     CURSOR_X.set(Some(x));
     menu
 }

@@ -3,7 +3,7 @@ use phoenix_theme::{c, generated::idx, tok, z};
 
 pub fn toast(t: SharedString) -> AnyElement {
     let card = div()
-        .max_w(z(280.))
+        .max_w(z(440.))
         .p(z(12.))
         .rounded(z(12.))
         .border_1()
@@ -19,7 +19,7 @@ pub fn toast(t: SharedString) -> AnyElement {
                 .text_size(z(16.))
                 .line_height(z(20.))
                 .text_color(c(tok(idx::TEXT_STRONG)))
-                .child(div().line_clamp(2).child(t.clone())),
+                .child(div().line_clamp(4).child(t.clone())),
         );
     gpui::deferred(
         div()

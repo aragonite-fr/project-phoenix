@@ -836,6 +836,59 @@ pub fn roles_changed<H: ModalsHost>(a: &mut H, guild: Id, cx: &mut Context<H>) {
     });
 }
 
+pub fn drop_role_member(s: &mut State, role: u64, user: u64) {
+    let Some(ids) = s.role.as_mut().filter(|e| e.id == role).and_then(|e| e.members.as_mut()) else { return };
+    let Some(at) = ids.iter().position(|x| *x == user) else { return };
+    ids.remove(at);
+    shift_role_count(s, role, -1);
+}
+
+fn shift_role_count(s: &mut State, role: u64, delta: i64) {
+    if delta != 0
+        && let Some(counts) = s.data.get_mut("counts").and_then(Value::as_object_mut)
+    {
+        let total = counts.get(&role.to_string()).and_then(Value::as_i64).unwrap_or(0);
+        counts.insert(role.to_string(), Value::from((total + delta).max(0)));
+    }
+}
+
+pub fn sync_role_members(s: &mut State, before: &[phoenix_model::Member], members: &[phoenix_model::Member]) {
+    let total = s.role.as_ref().and_then(|e| s.get("counts")?.get(e.id.to_string())?.as_u64());
+    let Some(e) = s.role.as_mut() else { return };
+    let role = e.id;
+    let Some(ids) = e.members.as_mut() else { return };
+    let complete = total.is_none_or(|t| t <= ids.len() as u64);
+    let holds = |m: &phoenix_model::Member| m.roles.iter().any(|r| r.0 == role);
+    let held: std::collections::HashMap<phoenix_model::Id, bool> = before.iter().map(|m| (m.user, holds(m))).collect();
+    let mut delta = 0;
+    for m in members {
+        let has = holds(m);
+        let was = held.get(&m.user).copied();
+        match ids.iter().position(|x| *x == m.user.0) {
+            Some(i) if !has => {
+                ids.remove(i);
+                delta -= 1;
+            }
+            None if has && (complete || was == Some(false)) => {
+                ids.push(m.user.0);
+                delta += 1;
+            }
+            None if !has && !complete && was == Some(true) => delta -= 1,
+            _ => {}
+        }
+    }
+    shift_role_count(s, role, delta);
+}
+
+pub fn members_changed<H: ModalsHost>(a: &H, guild: Id, before: &[phoenix_model::Member]) {
+    let Some(members) = a.members(guild) else { return };
+    with_state(|s| {
+        if s.guild == guild {
+            sync_role_members(s, before, members);
+        }
+    });
+}
+
 pub fn pending_writes(s: &State, cx: &gpui::App) -> Vec<AdminCall> {
     let mut out = Vec::new();
     let g = sf(s.guild);

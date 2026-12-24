@@ -17,6 +17,7 @@ use phoenix_ui_kit::controls::BtnKind;
 use crate::host::sf;
 use crate::host::ModalsHost;
 use phoenix_backend::backend::Backend as _;
+use phoenix_backend::types::actions::ActionRequest;
 
 pub const PERMS: [(&str, &[u32]); 8] = [
     ("gs.perm.s0", &[10, 4, 28, 43, 30, 7, 19, 29, 5]),
@@ -239,6 +240,13 @@ pub fn gateway_roles(s: &mut State, fresh: Value, cx: &gpui::App) {
         return;
     }
     s.data.insert("roles", fresh);
+    let kept: Vec<u64> = s.list("roles").iter().map(|r| kit::n(r, "id")).collect();
+    s.role_drafts.retain(|d| kept.contains(&d.id));
+    if s.role.as_ref().is_some_and(|e| !kept.contains(&e.id)) {
+        s.role = None;
+        s.role_add = None;
+        s.role_remove = None;
+    }
     let Some(e) = s.role.as_ref() else { return };
     if has_changes(e, cx) {
         return;
@@ -2379,14 +2387,32 @@ fn members_hidden(s: &State, e: &Editor) -> bool {
 
 pub const MAX_ADD_MEMBERS: usize = 30;
 
-fn remove_member<H: ModalsHost>(a: &mut H, user: u64, cx: &mut Cx<H>) {
+pub fn remove_member<H: ModalsHost>(a: &mut H, user: u64, cx: &mut Cx<H>) {
+    with_state(|s| s.role_remove = None);
+    cx.notify();
     let Some((guild, role)) = with_state(|s| s.role.as_ref().map(|e| (s.guild, e.id))).flatten() else { return };
-    let roles = remaining_roles(a, guild, user, role);
-    a.blocked_write(phoenix_backend::guard::GuardedWrite::set_member_roles(guild.0, user, &roles), cx);
+    let req = ActionRequest::SetRole { guild, user: phoenix_model::Id(user), role: phoenix_model::Id(role), add: false };
+    a.action(req, cx, move |a, r, cx| {
+        match r {
+            Ok(_) => {
+                phoenix_actions::user::set_local_role(a, guild, phoenix_model::Id(user), phoenix_model::Id(role), false);
+                with_state(|s| {
+                    if s.guild == guild {
+                        super::drop_role_member(s, role, user);
+                    }
+                });
+            }
+            Err(e) if e.0.starts_with("write blocked: ") => a.parity_toast(phoenix_i18n::t!("acct.blocked"), cx),
+            Err(e) => a.parity_toast(e.0, cx),
+        }
+        cx.notify();
+    });
 }
 
-pub fn remaining_roles<H: ModalsHost>(app: &H, guild: phoenix_model::Id, user: u64, role: u64) -> Vec<u64> {
-    app.members(guild).into_iter().flatten().find(|m| m.user.0 == user).map(|m| m.roles.iter().map(|r| r.0).filter(|r| *r != role).collect()).unwrap_or_default()
+pub fn submit_add_members<H: ModalsHost>(a: &mut H, guild: u64, role: u64, cx: &mut Cx<H>) {
+    let ids: Vec<u64> = with_state(|s| s.role_add.take().map(|a| a.picked.iter().map(|p| p.0.0).collect())).flatten().unwrap_or_default();
+    cx.notify();
+    a.blocked_write(phoenix_backend::guard::GuardedWrite::add_role_members(guild, role, &ids), cx);
 }
 
 pub fn remove_member_modal<H: ModalsHost>(app: &H, s: &State, user: u64, cx: &mut Cx<H>) -> Option<AnyElement> {
@@ -2400,17 +2426,13 @@ pub fn remove_member_modal<H: ModalsHost>(app: &H, s: &State, user: u64, cx: &mu
     let sub = phoenix_i18n::t("gs.role.remove_member_body", &[("username", &name), ("roleName", &e.name0)]);
     let body = text(phoenix_i18n::t!("gs.role.remove_member_hint"), 16., 20., FontWeight::NORMAL, idx::TEXT_MUTED);
     let c2 = close.clone();
-    let c3 = close.clone();
     let footer = div()
         .w_full()
         .flex()
         .justify_end()
         .gap(z(8.))
         .child(phoenix_ui_kit::controls::button("ss-role-rm-cancel", phoenix_i18n::t!("common.cancel"), BtnKind::Secondary).on_click(move |_, w, cx| c2(w, cx)))
-        .child(phoenix_ui_kit::controls::button("ss-role-rm-ok", phoenix_i18n::t!("gs.role.remove_member_ok"), BtnKind::Critical).on_click(cx.listener(move |a, _, w, cx| {
-            c3(w, cx);
-            remove_member(a, user, cx);
-        })));
+        .child(phoenix_ui_kit::controls::button("ss-role-rm-ok", phoenix_i18n::t!("gs.role.remove_member_ok"), BtnKind::Critical).debug_selector(|| "ss-role-rm-ok".into()).on_click(cx.listener(move |a, _, _, cx| remove_member(a, user, cx))));
     Some(crate::card::card_with(440., phoenix_i18n::t!("gs.role.remove_member_title"), Some(sub), body.into_any_element(), Some(footer.into_any_element()), close))
 }
 
@@ -2454,19 +2476,15 @@ pub fn add_members_modal<H: ModalsHost>(app: &H, s: &State, am: &crate::channel_
     let ok = n > 0 && n <= MAX_ADD_MEMBERS;
     let guild = s.guild.0;
     let c2 = close.clone();
-    let c3 = close.clone();
     let footer = div()
         .w_full()
         .flex()
         .gap(z(8.))
         .child(phoenix_ui_kit::controls::button("ss-role-am-cancel", phoenix_i18n::t!("common.cancel"), BtnKind::Secondary).flex_1().on_click(move |_, w, cx| c2(w, cx)))
-        .child(phoenix_ui_kit::controls::button("ss-role-am-add", phoenix_i18n::t!("gs.role.add_members_ok"), BtnKind::Primary).flex_1().when(!ok, |b| b.opacity(0.5).cursor_not_allowed()).on_click(cx.listener(move |a, _, w, cx| {
-            if !ok {
-                return;
+        .child(phoenix_ui_kit::controls::button("ss-role-am-add", phoenix_i18n::t!("gs.role.add_members_ok"), BtnKind::Primary).flex_1().debug_selector(|| "ss-role-am-add".into()).when(!ok, |b| b.opacity(0.5).cursor_not_allowed()).on_click(cx.listener(move |a, _, _, cx| {
+            if ok {
+                submit_add_members(a, guild, role, cx);
             }
-            let ids: Vec<u64> = with_state(|s| s.role_add.as_ref().map(|a| a.picked.iter().map(|p| p.0.0).collect())).flatten().unwrap_or_default();
-            c3(w, cx);
-            a.blocked_write(phoenix_backend::guard::GuardedWrite::add_role_members(guild, role, &ids), cx);
         })))
         .into_any_element();
     crate::channel_perms::picker_frame("ss-role-add", phoenix_i18n::t!("gs.role.add_members_title"), body, footer, close)
@@ -2714,6 +2732,24 @@ mod tests {
             let e = s.role.as_ref().unwrap();
             assert_eq!((e.name0.as_str(), e.perms), ("renamed", 8));
             assert_eq!(s.list("roles")[0]["name"], "again");
+        });
+    }
+
+    #[gpui::test]
+    fn a_deleted_role_closes_its_editor_and_drops_its_draft(cx: &mut gpui::TestAppContext) {
+        cx.update(|cx| {
+            let mut s = saving_state();
+            let (a, b) = (s.list("roles")[1].clone(), s.list("roles")[2].clone());
+            let mut e = Editor::new(&a, false);
+            e.perms = 8;
+            s.role = Some(e);
+            s.role_drafts.push(Editor::new(&b, false));
+            s.role_add = Some(crate::channel_perms::AddMembers { search: None, picked: Vec::new() });
+            s.role_remove = Some(9);
+            gateway_roles(&mut s, json!([{ "id": "1", "position": 0 }]), cx);
+            assert!(s.role.is_none());
+            assert!(s.role_drafts.is_empty());
+            assert!(s.role_add.is_none() && s.role_remove.is_none());
         });
     }
 

@@ -694,15 +694,15 @@ pub fn ban_modal<H: ModalsHost>(s: &State, user: u64, cx: &mut Cx<H>) -> Option<
         .gap(z(4.))
         .child(text(phoenix_i18n::t!("gs.bans.reason"), 16., 20., FontWeight::MEDIUM, idx::TEXT_DEFAULT))
         .child(text(reason.map(SharedString::from).unwrap_or_else(|| phoenix_i18n::t!("gs.bans.no_reason")), 12., 16., FontWeight::MEDIUM, idx::TEXT_SUBTLE));
-    let c2 = close.clone();
     let c3 = close.clone();
     let footer = div()
         .w_full()
         .flex()
         .justify_end()
         .gap(z(8.))
-        .child(kit::critical_secondary("ss-ban-revoke", phoenix_i18n::t!("gs.bans.revoke")).h(z(40.)).px(z(16.)).on_click(cx.listener(move |a, _, w, cx| {
-            c2(w, cx);
+        .child(kit::critical_secondary("ss-ban-revoke", phoenix_i18n::t!("gs.bans.revoke")).h(z(40.)).px(z(16.)).on_click(cx.listener(move |a, _, _, cx| {
+            with_state(|s| s.ban_open = None);
+            cx.notify();
             a.blocked_write(phoenix_backend::guard::GuardedWrite::unban(guild.0, user), cx);
         })))
         .child(phoenix_ui_kit::controls::button("ss-ban-done", phoenix_i18n::t!("gs.bans.done"), BtnKind::Primary).on_click(move |_, w, cx| c3(w, cx)));
@@ -907,16 +907,15 @@ pub fn prune_modal<H: ModalsHost>(app: &H, s: &State, p: &Prune, cx: &mut Cx<H>)
         .child(div().flex().flex_col().gap(z(8.)).child(text(phoenix_i18n::t!("gs.prune.roles"), 14., 18., FontWeight::MEDIUM, idx::TEXT_STRONG)).child(roles_box))
         .child(div().text_size(z(14.)).line_height(z(18.)).font_weight(FontWeight::NORMAL).text_color(c(tok(idx::TEXT_DEFAULT))).whitespace_normal().child(prune_body(p, count)));
     let c2 = close.clone();
-    let c3 = close.clone();
     let footer = div()
         .w_full()
         .flex()
         .justify_end()
         .gap(z(8.))
         .child(phoenix_ui_kit::controls::button("ss-prune-cancel", phoenix_i18n::t!("common.cancel"), BtnKind::Secondary).on_click(move |_, w, cx| c2(w, cx)))
-        .child(phoenix_ui_kit::controls::button("ss-prune-ok", phoenix_i18n::t!("gs.prune.submit"), BtnKind::Primary).on_click(cx.listener(move |a, _, w, cx| {
-            let draft = with_state(|s| s.prune.clone()).flatten();
-            c3(w, cx);
+        .child(phoenix_ui_kit::controls::button("ss-prune-ok", phoenix_i18n::t!("gs.prune.submit"), BtnKind::Primary).on_click(cx.listener(move |a, _, _, cx| {
+            let draft = with_state(|s| s.prune.take()).flatten();
+            cx.notify();
             if let Some(d) = draft {
                 a.blocked_write(d.write(guild), cx);
             }
