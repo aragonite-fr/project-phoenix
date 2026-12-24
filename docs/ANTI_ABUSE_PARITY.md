@@ -65,7 +65,7 @@ Phoenix before: one `/attachments` request for all files with ids `0..n`, the fi
 
 ## Network fingerprint (decision 2026-12-02)
 
-The user decided that Phoenix requests must be as close as possible to the official client, TLS included. REST, uploads and the gateway WebSocket now go through `crates/phoenix-api/src/rest/net.rs`: `wreq` (BoringSSL) with the `wreq-util` Chrome 149 TLS and HTTP/2 profile, emulation headers off, every header set by Phoenix. The `chrome-tls` cargo feature (on by default) selects it; without the feature the old reqwest/rustls stack is used.
+The user decided that Phoenix requests must be as close as possible to the official client, TLS included. REST, uploads and the gateway WebSocket now go through `crates/phoenix-api/src/rest/net.rs`: `wreq` (BoringSSL) with the `wreq-util` Chrome 149 TLS and HTTP/2 profile, emulation headers off, every header set by Phoenix. The `chrome-tls` cargo feature selects it. It is off by default since 24/12/2026: Discord answers that emulated handshake with HTTP 403 code 40333 at login (reported on Windows and Linux, upstream issue 122), so the reqwest/rustls stack is used.
 
 ### How it was measured
 

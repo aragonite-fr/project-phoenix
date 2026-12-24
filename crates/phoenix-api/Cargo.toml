@@ -6,7 +6,7 @@ description = "Discord user-account API client (REST, gateway, cache) for Phoeni
 license = "MIT OR Apache-2.0"
 
 [features]
-default = ["chrome-tls"]
+default = []
 chrome-tls = ["dep:wreq", "dep:wreq-util"]
 
 [dependencies]
