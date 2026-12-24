@@ -33,7 +33,7 @@ Status as of 2026-11-30. Legend: ✅ works, 🟡 partial or untested, ❌ missin
 | Memory trim, mmap of assets | ✅ glibc | n/a | Linux-only optimisations, no-ops elsewhere. |
 | Automation MCP (`phoenix-mcp`) | ✅ Unix socket | ❌ | `automation.rs` is compiled out off Unix. Agents and the parity tooling need Linux. |
 | Hardware acceleration probe | ✅ Vulkan ICD / EGL scan | n/a | GPUI uses DirectX 11 on Windows. |
-| Super properties (`os`, `os_version`) | ✅ | 🟡 | `phoenix-api/src/props.rs` reads `/proc/sys/kernel/osrelease`; on Windows the OS version is empty. |
+| Super properties (`os`, `os_version`) | ✅ | 🟡 | `phoenix-api/src/props.rs` presents the host system (User-Agent, `sec-ch-ua-platform`, super properties). Values come from the official packages and bundle (`parity/network.md`); never compared with an official Windows or macOS client on the wire. |
 
 ## Known Windows problems already fixed
 

@@ -1106,6 +1106,25 @@ mod tests {
     }
 
     #[test]
+    fn identify_and_rest_header_carry_the_same_identity() {
+        use base64::Engine;
+        for os in [crate::props::DesktopOs::Linux, crate::props::DesktopOs::Windows, crate::props::DesktopOs::MacOs] {
+            let (_tx, rx) = mpsc::unbounded_channel();
+            let (etx, _erx) = mpsc::unbounded_channel();
+            let mut config = GatewayConfig::new("tok");
+            config.properties = ClientProperties::from_parts(os, &crate::BuildInfo::default_for(os), &crate::props::Host::current());
+            let props = config.properties.clone();
+            let mut sent = Runner::new(config, rx, etx).identify()["d"]["properties"].take();
+            let map = sent.as_object_mut().unwrap();
+            map.remove("is_fast_connect");
+            map.remove("gateway_connect_reasons");
+            let state = map["client_app_state"].as_str().unwrap().to_owned();
+            let raw = base64::engine::general_purpose::STANDARD.decode(props.to_header_with(&state)).unwrap();
+            assert_eq!(serde_json::from_slice::<Value>(&raw).unwrap(), sent);
+        }
+    }
+
+    #[test]
     fn identify_shape() {
         let (_tx, rx) = mpsc::unbounded_channel();
         let (etx, _erx) = mpsc::unbounded_channel();

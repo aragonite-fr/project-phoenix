@@ -6,7 +6,7 @@ Measured on 2026-11-29 against the official Linux desktop client (stable 1.0.171
 
 - Base URL: `https://discord.com/api/v9` (`GLOBAL_ENV.API_VERSION` is 9). Phoenix used v10 before.
 - Header order seen by CDP for a GET: `sec-ch-ua-platform`, `Authorization`, `Referer`, `X-Debug-Options`, `Accept-Language`, `sec-ch-ua`, `sec-ch-ua-mobile`, `X-Discord-Timezone`, `X-Super-Properties`, `X-Discord-Locale`, `User-Agent`; POST adds `Content-Type`, PUT on some routes adds `X-Context-Properties`. Chromium then adds `accept: */*`, `origin` on non-GET, `priority: u=1, i`, `sec-fetch-dest: empty`, `sec-fetch-mode: cors`, `sec-fetch-site: same-origin`, and the cookie header. Everything goes over HTTP/2, so names are lowercase on the wire.
-- `sec-ch-ua`: `"Not?A_Brand";v="24", "Chromium";v="<chrome major>"`; `sec-ch-ua-platform`: `"Linux"`; `sec-ch-ua-mobile`: `?0`.
+- `sec-ch-ua`: `"Not?A_Brand";v="24", "Chromium";v="<chrome major>"`; `sec-ch-ua-platform`: `"Linux"` (see below for other systems); `sec-ch-ua-mobile`: `?0`.
 - `User-Agent`: `Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) discord/<client_version> Chrome/<chrome> Electron/<electron> Safari/537.36`.
 - `X-Debug-Options: bugReporterEnabled`, `X-Discord-Locale: <app locale>`, `X-Discord-Timezone: <IANA zone>`.
 - `Accept-Language`: Chromium's list, e.g. `fr,fr-FR;q=0.9,fr-FR;q=0.8`. Phoenix sends `fr,fr-FR;q=0.9`; the duplicated tail comes from Chromium's accept-languages pref and is not reproduced.
@@ -26,6 +26,34 @@ Base64 JSON, key order:
 - `native_build_number`: `DiscordNative.app.getBuildNumber()`, read by Phoenix from `installer.db`.
 - `window_manager`, `distro`, `runtime_environment`, `display_server`: crashReporter metadata (`XDG_CURRENT_DESKTOP,GDMSESSION`, os-release `PRETTY_NAME`, native/flatpak/snap, `XDG_SESSION_TYPE`).
 - `client_event_source`: `null` outside the overlay. `client_app_state`: `focused` / `unfocused`.
+
+### Windows and macOS
+
+Not observed on the wire. Read on 2026-12-24 from public files, nothing executed: the update manifests `https://updates.discord.com/distributions/app/manifests/latest?channel=stable&platform=<win|osx>&arch=x64`, the host and `discord_desktop_core` packages they list, and the web bundle `web.c1abb343fd4e9e5d.js`.
+
+| Value | Windows | macOS | Source |
+|---|---|---|---|
+| `os` | `Windows` | `Mac OS X` | web bundle, `switch` on `process.platform` |
+| `client_version` | `1.0.9275` | `0.0.429` | manifest and `resources/build_info.json` |
+| Electron / Chrome | `44.13.2` / `152.0.7977.169` | same | strings of `Discord.exe` and of `Electron Framework` |
+| User-Agent platform | `Windows NT 10.0; Win64; x64` | `Macintosh; Intel Mac OS X 10_15_7` | same binaries |
+| `os_version` | `10.0.<build>` (`RtlGetVersion`) | product version, three parts | `discord_desktop_core`: `process.getSystemVersion()` |
+| `os_sdk_version` | `<build>` | Darwin major | web bundle, from `os.release()` |
+| `os_build_revision` | registry `UBR` | not sent | web bundle and `getWindowsBuildRevision()` |
+| `sec-ch-ua-platform` | `"Windows"` | `"macOS"` | Chromium client hint values, not observed |
+
+`window_manager`, `distro`, `runtime_environment` and `display_server` are Linux only. `native_build_number` is sent only when `installer.db` of an installed client gives it: the manifest requested above does not carry it. `install_source` is not sent. `client_build_number` is the web build, shared by all systems.
+
+### Fallback constants
+
+Read on 2026-12-24 from public files, nothing executed. An installed client or its cache overrides them.
+
+| Constant | Value | Source |
+|---|---|---|
+| Web build (all systems) | `700817` | `build_number` in `web.c1abb343fd4e9e5d.js` from `https://discord.com/app` |
+| Linux client | `1.0.177` | `https://updates.discord.com/distributions/app/manifests/latest?channel=stable&platform=linux&arch=x64` and `resources/build_info.json` of the package |
+| Linux Electron | `44.13.3` | strings of the `Discord` binary of that package |
+| Linux Chrome | `152.0.7977.169` (unchanged) | same binary |
 
 ## Gateway
 

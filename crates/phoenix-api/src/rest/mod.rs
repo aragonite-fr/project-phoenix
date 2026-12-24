@@ -514,7 +514,7 @@ impl RestClient {
 
     fn headers(&self, method: &Method) -> HeaderMap {
         let mut h = HeaderMap::new();
-        h.insert("sec-ch-ua-platform", HeaderValue::from_static("\"Linux\""));
+        h.insert("sec-ch-ua-platform", HeaderValue::from_static(crate::props::sec_ch_ua_platform(&self.inner.props.os)));
         if let Some(t) = &self.inner.token
             && let Ok(v) = HeaderValue::from_str(t)
         {
@@ -1083,6 +1083,16 @@ fn fill_nonce(msg: &mut CreateMessage) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn platform_hint_follows_props() {
+        use crate::props::DesktopOs;
+        for (os, hint) in [(DesktopOs::Linux, "\"Linux\""), (DesktopOs::Windows, "\"Windows\""), (DesktopOs::MacOs, "\"macOS\"")] {
+            let props = ClientProperties::from_parts(os, &crate::BuildInfo::default_for(os), &crate::props::Host::current());
+            let rest = RestClient::unauthenticated(props);
+            assert_eq!(rest.headers(&Method::GET)["sec-ch-ua-platform"], hint);
+        }
+    }
 
     #[test]
     fn ack_cycles_the_token_like_the_client() {
