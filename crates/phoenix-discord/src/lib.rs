@@ -167,6 +167,7 @@ struct Inner {
     props: ClientProperties,
     api_base: String,
     gateway_url: String,
+    commits: std::sync::atomic::AtomicU64,
 }
 
 impl Inner {
@@ -232,6 +233,7 @@ impl DiscordBackend {
                 pre_rest: Mutex::new(None),
                 pre_session_pages: Mutex::new(Vec::new()),
                 store,
+                commits: Default::default(),
                 saved_token: Mutex::new(Some(saved_token)),
                 props: ClientProperties::current(),
                 api_base: phoenix_api::rest::API_BASE.to_owned(),
@@ -291,6 +293,7 @@ fn current_route() -> String {
 
 async fn connect(inner: Arc<Inner>, token: Secret, remember: bool) -> Result<ReadyData, BackendError> {
     let adding = inner.session.lock().is_some();
+    let commits = inner.commits.load(std::sync::atomic::Ordering::SeqCst);
     let t0 = Instant::now();
     phoenix_base::perf::mark("connect_start");
     let rest = inner.rest(&token);
@@ -304,7 +307,8 @@ async fn connect(inner: Arc<Inner>, token: Secret, remember: bool) -> Result<Rea
     let mut cfg = GatewayConfig::new(token.expose());
     cfg.url = inner.gateway_url.clone();
     cfg.properties = inner.props.clone();
-    cfg.raw_dispatch = (!adding).then(snapshot::hook);
+    let (record, release) = snapshot::held(snapshot::hook());
+    cfg.raw_dispatch = Some(record);
     cfg.derived_qos = qos_store::load(token.expose());
     let (foregrounded, rtc_connected) = activity();
     cfg.qos = phoenix_api::gateway::QosPayload::new(foregrounded, rtc_connected);
@@ -341,6 +345,12 @@ async fn connect(inner: Arc<Inner>, token: Secret, remember: bool) -> Result<Rea
         if let Some(snapshot::Core { cache, ready, adapter, .. }) = core {
             let data = convert::build_ready(&cache, &ready, &adapter.prefs);
             phoenix_base::perf::span("resume_session_built", t0);
+            if inner.commits.load(std::sync::atomic::Ordering::SeqCst) != commits {
+                gateway.shutdown();
+                return Err(BackendError::superseded());
+            }
+            inner.commits.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            release();
             return Ok(start_session(&inner, rest, gateway, cache, &ready, adapter, rx, data));
         }
         gateway.shutdown();
@@ -377,9 +387,15 @@ async fn connect(inner: Arc<Inner>, token: Secret, remember: bool) -> Result<Rea
     };
     let _ = tokio::task::spawn_blocking(snapshot::settle).await;
 
-    if adding {
+    if !remember && inner.commits.load(std::sync::atomic::Ordering::SeqCst) != commits {
+        gateway.shutdown();
+        return Err(BackendError::superseded());
+    }
+    inner.commits.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    if remember || adding {
         replace_session(&inner).await;
     }
+    release();
     let uid = ready.user.id.0;
     let acct = phoenix_model::saved_accounts::SavedAccount {
         id: uid,
@@ -419,12 +435,16 @@ async fn replace_session(inner: &Arc<Inner>) {
     if let Some(old) = old {
         old.science.shutdown();
         old.gateway.shutdown();
-        let _ = tokio::task::spawn_blocking(|| {
-            snapshot::clear();
-            msg_cache::clear();
-        })
-        .await;
     }
+    forget_cached_account().await;
+}
+
+async fn forget_cached_account() {
+    let _ = tokio::task::spawn_blocking(|| {
+        snapshot::clear();
+        msg_cache::clear();
+    })
+    .await;
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -814,23 +834,34 @@ impl Backend for DiscordBackend {
             let Some(tok) = tok else { return Err(err("")) };
             phoenix_base::perf::mark("keyring_loaded");
             *inner.pre_rest.lock() = Some(inner.rest(&tok));
+            let commits = inner.commits.load(std::sync::atomic::Ordering::SeqCst);
+            let superseded = || inner.commits.load(std::sync::atomic::Ordering::SeqCst) != commits;
             let mut backoff = phoenix_api::rest::backoff::Backoff::new(1000., Some(30_000.), true);
             let res = loop {
                 match connect(inner.clone(), tok.clone(), false).await {
                     Err(e) if e.is_offline() => tokio::time::sleep(backoff.fail()).await,
                     res => break res,
                 }
+                if superseded() {
+                    break Err(BackendError::superseded());
+                }
             };
             if let Err(e) = &res
                 && e.0 == session_refused().0
             {
-                let _ = store_op(&inner.store, move |s| {
-                    if s.load()?.is_some_and(|t| t.expose() == tok.expose()) {
-                        s.clear()?;
+                let cleared = store_op(&inner.store, move |s| {
+                    if !s.load()?.is_some_and(|t| t.expose() == tok.expose()) {
+                        return Ok(false);
                     }
-                    Ok(())
+                    s.clear().map(|()| true)
                 })
                 .await;
+                if cleared == Ok(true) && !superseded() {
+                    forget_cached_account().await;
+                }
+            }
+            if res.is_err() && superseded() {
+                return Err(BackendError::superseded());
             }
             res
         }))
@@ -1237,6 +1268,7 @@ impl Backend for DiscordBackend {
     }
 
     fn logout(&self) -> BoxFuture<()> {
+        self.inner.commits.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         self.spawn(move |inner| async move {
             inner.saved_token.lock().take();
             inner.mfa_ticket.lock().take();
@@ -1262,14 +1294,6 @@ impl Backend for DiscordBackend {
                 let _ = tokio::task::spawn_blocking(move || phoenix_model::saved_accounts::forget(id)).await;
                 return Err(err(phoenix_i18n::t!("accounts.switch_failed").to_string()));
             };
-            if let Some(s) = inner.session.lock().take() {
-                s.gateway.shutdown();
-            }
-            let _ = tokio::task::spawn_blocking(|| {
-                snapshot::clear();
-                msg_cache::clear();
-            })
-            .await;
             let res = connect(inner.clone(), tok.clone(), true).await;
             if let Err(e) = &res
                 && e.0 == session_refused().0

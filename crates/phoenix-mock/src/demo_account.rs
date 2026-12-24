@@ -41,8 +41,9 @@ pub fn targets_for(offer: bool, me: u64, demo: bool, parked: Option<u64>, saved:
     if demo {
         return saved.iter().filter(|a| Some(a.id) == parked).map(saved_user).collect();
     }
-    let mut out: Vec<_> = saved.iter().filter(|a| a.id != me && a.id != ID).map(saved_user).collect();
-    if offer && me != ID {
+    let listed = saved.iter().any(|a| a.id == ID);
+    let mut out: Vec<_> = saved.iter().filter(|a| a.id != me).map(saved_user).collect();
+    if offer && me != ID && !listed {
         out.push(user());
     }
     out

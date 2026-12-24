@@ -1,3 +1,4 @@
+mod accounts;
 pub mod actions_mock;
 pub mod admin_mock;
 pub mod captcha_mock;
@@ -88,6 +89,7 @@ impl Inner {
 }
 
 struct Inner {
+    accounts: accounts::MockAccounts,
     sink: Option<EventSink>,
     next_id: u64,
     last_live: u64,
@@ -460,6 +462,7 @@ impl MockBackend {
                 posts: HashMap::new(),
                 archived: HashMap::new(),
                 saved: Vec::new(),
+                accounts: Default::default(),
                 acked_channels: Vec::new(),
                 captcha_replays: Vec::new(),
                 mfa: None,
@@ -1796,6 +1799,36 @@ impl Backend for MockBackend {
             .then(|| self.login(Credentials::Token("mock-token".into())))
     }
 
+    fn logout(&self) -> BoxFuture<()> {
+        if let Ok(mut i) = self.inner.lock() {
+            i.accounts.live = false;
+        }
+        Box::pin(async { Ok(()) })
+    }
+
+    fn saved_accounts(&self) -> Vec<phoenix_model::saved_accounts::SavedAccount> {
+        self.inner.lock().map(|i| i.accounts.list()).unwrap_or_default()
+    }
+
+    fn switch_account(&self, id: u64) -> BoxFuture<ReadyData> {
+        let refused = self.inner.lock().ok().and_then(|mut i| i.accounts.start_switch(id));
+        if let Some(e) = refused {
+            let wait = self.delayed(|| ());
+            return Box::pin(async move {
+                wait.await?;
+                Err(e)
+            });
+        }
+        self.login(Credentials::Token("mock-token".into()))
+    }
+
+    fn forget_account(&self, id: u64) -> BoxFuture<()> {
+        if let Ok(mut i) = self.inner.lock() {
+            i.accounts.forget(id);
+        }
+        Box::pin(async { Ok(()) })
+    }
+
     fn login(&self, creds: Credentials) -> BoxFuture<ReadyData> {
         let inner = self.inner.clone();
         let ip_ok = inner.lock().is_ok_and(|i| i.ip_authorized);
@@ -1902,6 +1935,10 @@ impl Backend for MockBackend {
                 self.emit_later(Duration::from_millis(40), move || AppEvent::VoiceFlags { user, flags });
             }
         }
+        let key = match &creds {
+            Credentials::Password { login, .. } => login.clone(),
+            Credentials::Token(t) => t.clone(),
+        };
         Box::pin(async move {
             if !ok {
                 return Err(BackendError("Login or password is invalid.".into()));
@@ -1967,7 +2004,7 @@ impl Backend for MockBackend {
                     });
                 }
             }
-            Ok(ReadyData {
+            let mut ready = ReadyData {
                 me: i.users[0].clone(),
                 users: i.users.clone(),
                 guilds: i.guilds.clone(),
@@ -1988,7 +2025,9 @@ impl Backend for MockBackend {
                         (u.id, p)
                     })
                     .collect(),
-            })
+            };
+            i.accounts.enter(&key, &mut ready);
+            Ok(ready)
         })
     }
 

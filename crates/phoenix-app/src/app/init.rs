@@ -144,6 +144,7 @@ pub(super) fn wire(
                         crate::commands::on_resync(this, crate::commands::Resync(ready), cx)
                     }
                     Ok(ready) => this.apply_ready(ready, cx),
+                    Err(e) if e.is_superseded() => {}
                     Err(e) => {
                         if this.screen == Screen::Main {
                             this.clear_session();

@@ -41,8 +41,12 @@ pub fn parked_id() -> Option<u64> {
     PARKED.with(|p| p.borrow().as_ref().map(|p| p.real_id))
 }
 
-pub fn targets(me: u64) -> Vec<crate::model::User> {
-    targets_for(enabled(), me, active(), parked_id(), crate::saved_accounts::load())
+pub fn saved(backend: &Arc<dyn Backend>) -> Vec<crate::saved_accounts::SavedAccount> {
+    PARKED.with(|p| p.borrow().as_ref().map(|p| p.backend.saved_accounts())).unwrap_or_else(|| backend.saved_accounts())
+}
+
+pub fn targets(me: u64, backend: &Arc<dyn Backend>) -> Vec<crate::model::User> {
+    targets_for(enabled(), me, parked_id().is_some(), parked_id(), saved(backend))
 }
 
 pub fn badge() -> gpui::Div {

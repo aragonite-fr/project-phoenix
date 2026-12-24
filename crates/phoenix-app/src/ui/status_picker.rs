@@ -67,7 +67,7 @@ impl StatusHost for PhoenixApp {
     }
 
     fn account_targets(&self) -> Vec<crate::model::User> {
-        crate::demo_account::targets(self.me.id.0)
+        crate::demo_account::targets(self.me.id.0, &self.backend)
     }
 
     fn demo_account_id() -> u64 {

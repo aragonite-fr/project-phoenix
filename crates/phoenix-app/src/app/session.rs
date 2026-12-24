@@ -141,15 +141,15 @@ impl PhoenixApp {
         if id == self.me.id.0 {
             return;
         }
-        if id == crate::demo_account::ID {
-            if crate::demo_account::enabled() {
-                self.enter_demo(cx);
+        if let Some(parked) = crate::demo_account::parked_id() {
+            if parked == id {
+                self.leave_demo(cx);
             }
             return;
         }
-        if crate::demo_account::active() {
-            if crate::demo_account::parked_id() == Some(id) {
-                self.leave_demo(cx);
+        if id == crate::demo_account::ID && !self.backend.saved_accounts().iter().any(|a| a.id == id) {
+            if crate::demo_account::enabled() {
+                self.enter_demo(cx);
             }
             return;
         }
@@ -162,16 +162,22 @@ impl PhoenixApp {
             let _ = this.update(cx, |this, cx| {
                 match res {
                     Ok(ready) => this.apply_ready(ready, cx),
-                    Err(e) if e.0 == crate::t!("accounts.switch_failed").as_ref() => {}
-                    Err(e) => {
-                        this.logout(cx);
-                        this.login.error = Some(e.0.into());
-                    }
+                    Err(e) if e.is_superseded() => {}
+                    Err(e) => this.switch_refused(&e, cx),
                 }
                 cx.notify();
             });
         })
         .detach();
+    }
+
+    fn switch_refused(&mut self, e: &crate::backend::BackendError, cx: &mut Context<Self>) {
+        let msg = crate::t!("accounts.switch_error", reason = e.user_message());
+        if self.screen == Screen::Main {
+            self.parity_toast(msg, cx);
+        } else {
+            self.login.error = Some(msg);
+        }
     }
 
     pub fn add_account(&mut self, cx: &mut Context<Self>) {

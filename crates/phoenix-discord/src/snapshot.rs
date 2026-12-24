@@ -213,6 +213,27 @@ pub fn hook() -> RawDispatchHook {
     })
 }
 
+type Held = Vec<(String, RawPayload, Option<u64>)>;
+
+pub fn held(to: RawDispatchHook) -> (RawDispatchHook, impl FnOnce() + Send) {
+    let held = Arc::new(Mutex::new(Some(Held::new())));
+    let (queue, target) = (held.clone(), to.clone());
+    let hook: RawDispatchHook = Arc::new(move |name: &str, raw: RawPayload, seq: Option<u64>| {
+        let mut q = queue.lock().unwrap_or_else(|e| e.into_inner());
+        match q.as_mut() {
+            Some(q) => q.push((name.to_owned(), raw, seq)),
+            None => target(name, raw, seq),
+        }
+    });
+    let release = move || {
+        let mut q = held.lock().unwrap_or_else(|e| e.into_inner());
+        for (name, raw, seq) in q.take().into_iter().flatten() {
+            to(&name, raw, seq);
+        }
+    };
+    (hook, release)
+}
+
 pub fn flush() {
     let Some(w) = WRITER.get() else { return };
     let (ack, done) = mpsc::channel();
@@ -481,6 +502,19 @@ pub fn take_core(hint: &ResumeState) -> Option<Core> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn dispatches_are_held_until_the_connection_is_accepted() {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let log = seen.clone();
+        let (hook, release) = held(Arc::new(move |_: &str, _: RawPayload, seq: Option<u64>| log.lock().unwrap().push(seq)));
+        let payload = || RawPayload::new("{}");
+        hook("READY", payload(), Some(1));
+        assert!(seen.lock().unwrap().is_empty());
+        release();
+        hook("MESSAGE_CREATE", payload(), Some(2));
+        assert_eq!(*seen.lock().unwrap(), vec![Some(1), Some(2)]);
+    }
 
     fn scratch(name: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("phoenix-owner-{name}-{}", std::process::id()));

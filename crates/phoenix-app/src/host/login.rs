@@ -84,15 +84,16 @@ impl phoenix_login_ui::host::LoginHost for PhoenixApp {
     }
 
     fn accounts(&self) -> phoenix_login_ui::accounts::AccountsProps {
+        let saved = crate::demo_account::saved(&self.backend);
         phoenix_login_ui::accounts::AccountsProps {
             me: self.users.get(&self.me.id).cloned(),
             name: SharedString::from(self.me.name.to_string()),
-            demo_id: crate::demo_account::ID,
-            demo_shown: crate::demo_account::shown(),
-            demo_active: crate::demo_account::active(),
+            demo_id: if saved.iter().any(|a| a.id == crate::demo_account::ID) { 0 } else { crate::demo_account::ID },
+            demo_shown: crate::demo_account::shown() && crate::demo_account::parked_id().is_some(),
+            demo_active: crate::demo_account::parked_id().is_some(),
             demo_parked: crate::demo_account::parked_id().is_some(),
-            targets: crate::demo_account::targets(self.me.id.0),
-            saved: crate::saved_accounts::load().len(),
+            targets: crate::demo_account::targets(self.me.id.0, &self.backend),
+            saved: saved.len(),
         }
     }
 

@@ -27,6 +27,7 @@ const FIELDS: &str = "\u{2}fields\u{2}";
 const ACCOUNT: &str = "\u{3}account\u{3}";
 const OFFLINE: &str = "\u{4}offline\u{4}";
 const RATE_LIMITED: &str = "\u{5}rate-limited\u{5}";
+const SUPERSEDED: &str = "\u{6}superseded\u{6}";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AccountStatus {
@@ -140,6 +141,12 @@ impl BackendError {
     }
     pub fn is_rate_limited(&self) -> bool {
         self.0.starts_with(RATE_LIMITED)
+    }
+    pub fn superseded() -> Self {
+        Self(SUPERSEDED.to_owned())
+    }
+    pub fn is_superseded(&self) -> bool {
+        self.0 == SUPERSEDED
     }
     pub fn offline(msg: impl std::fmt::Display) -> Self {
         Self(format!("{OFFLINE}{msg}"))
@@ -499,6 +506,9 @@ pub trait Backend: Send + Sync + 'static {
     }
     fn resume(&self) -> Option<BoxFuture<ReadyData>> {
         self.restore_session()
+    }
+    fn saved_accounts(&self) -> Vec<phoenix_model::saved_accounts::SavedAccount> {
+        phoenix_model::saved_accounts::load()
     }
     fn switch_account(&self, _id: u64) -> BoxFuture<ReadyData> {
         Box::pin(async { Err(BackendError(phoenix_i18n::t!("backend.offline").to_string())) })

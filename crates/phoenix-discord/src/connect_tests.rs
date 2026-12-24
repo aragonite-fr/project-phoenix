@@ -117,6 +117,7 @@ fn backend(api_base: String, gateway_url: String, store: Arc<dyn TokenStore>) ->
         pre_rest: Mutex::new(None),
         pre_session_pages: Mutex::new(Vec::new()),
         store,
+        commits: Default::default(),
         saved_token: Mutex::new(None),
         props: ClientProperties::default(),
         api_base,
@@ -134,7 +135,12 @@ async fn refused(login: BoxFuture<ReadyData>) {
 async fn assert_refused(rest: String, gateway: String) {
     let store = accounts();
     let b = backend(rest, gateway, store.clone());
+    static NEXT: AtomicUsize = AtomicUsize::new(990_000);
+    let channel = NEXT.fetch_add(1, Ordering::SeqCst) as u64;
+    msg_cache::put_with(channel, &[], true);
+    assert!(msg_cache::peek(channel).is_some());
     refused(b.restore_session().unwrap()).await;
+    assert!(msg_cache::peek(channel).is_none(), "the refused account's messages are dropped");
     assert_eq!(value(&store.main), None, "the dead token is forgotten");
     assert!(b.inner.session.lock().is_none());
 }
@@ -179,4 +185,90 @@ async fn a_refused_account_switch_only_forgets_the_refused_token() {
     let rest = refusing_rest(Arc::new(move || other.account.save(&Secret::new("valid-token")).unwrap())).await;
     refused(backend(rest, gateway, store.clone()).switch_account(1)).await;
     assert_eq!(value(&store.account).as_deref(), Some("valid-token"));
+}
+
+async fn token_rest() -> String {
+    let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", l.local_addr().unwrap());
+    tokio::spawn(async move {
+        while let Ok((mut s, _)) = l.accept().await {
+            tokio::spawn(async move {
+                let mut buf = vec![0u8; 16384];
+                let mut len = 0;
+                while !buf[..len].windows(4).any(|w| w == b"\r\n\r\n") {
+                    match s.read(&mut buf[len..]).await {
+                        Ok(0) | Err(_) => return,
+                        Ok(n) => len += n,
+                    }
+                }
+                let head = String::from_utf8_lossy(&buf[..len]).into_owned();
+                let me = head.starts_with("GET /users/@me ");
+                let (status, body) = match me {
+                    true if head.contains("dead-token") => ("401 Unauthorized", r#"{"message":"401: Unauthorized","code":0}"#),
+                    true => ("200 OK", r#"{"id":"2","username":"b","discriminator":"0"}"#),
+                    false => ("200 OK", "{}"),
+                };
+                let resp = format!("HTTP/1.1 {status}\r\ncontent-type: application/json\r\nconnection: close\r\ncontent-length: {}\r\n\r\n{body}", body.len());
+                let _ = s.write_all(resp.as_bytes()).await;
+            });
+        }
+    });
+    base
+}
+
+async fn ready_gateway() -> String {
+    let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("ws://{}", l.local_addr().unwrap());
+    tokio::spawn(async move {
+        while let Ok((tcp, _)) = l.accept().await {
+            tokio::spawn(async move {
+                let Ok(mut ws) = tokio_tungstenite::accept_async(tcp).await else { return };
+                let hello = r#"{"op":10,"d":{"heartbeat_interval":45000}}"#;
+                let ready = r#"{"op":0,"s":1,"t":"READY","d":{"v":9,"user":{"id":"2","username":"b","discriminator":"0"},"session_id":"s","guilds":[]}}"#;
+                if ws.send(WsMessage::Text(hello.into())).await.is_err() {
+                    return;
+                }
+                let _ = ws.next().await;
+                let _ = ws.send(WsMessage::Text(ready.into())).await;
+                while let Some(Ok(_)) = ws.next().await {}
+            });
+        }
+    });
+    url
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_failed_switch_keeps_the_running_session_and_its_token() {
+    let store = accounts();
+    store.main.save(&Secret::new("valid-token")).unwrap();
+    store.account.save(&Secret::new("valid-token")).unwrap();
+    let b = backend(token_rest().await, ready_gateway().await, store.clone());
+    tokio::time::timeout(Duration::from_secs(20), b.switch_account(2)).await.unwrap().unwrap();
+    let session = b.inner.session.lock().clone().unwrap();
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    store.account.save(&Secret::new("dead-token")).unwrap();
+    refused(b.switch_account(3)).await;
+    assert!(b.inner.session.lock().clone().is_some_and(|s| Arc::ptr_eq(&s, &session)));
+    assert_eq!(value(&store.main).as_deref(), Some("valid-token"));
+    b.shutdown();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_restore_that_fails_after_a_switch_is_superseded() {
+    let store = accounts();
+    store.account.save(&Secret::new("valid-token")).unwrap();
+    let commits = Arc::new(Mutex::new(None::<Arc<Inner>>));
+    let seen = commits.clone();
+    let rest = refusing_rest(Arc::new(move || {
+        if let Some(inner) = seen.lock().as_ref() {
+            inner.commits.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        }
+    }))
+    .await;
+    let (gateway, _) = fake_gateway(None).await;
+    let b = backend(rest, gateway, store.clone());
+    *commits.lock() = Some(b.inner.clone());
+    let res = tokio::time::timeout(Duration::from_secs(20), b.restore_session().unwrap()).await.unwrap();
+    assert!(res.err().unwrap().is_superseded());
+    assert_eq!(value(&store.main), None, "the dead token is still forgotten");
 }

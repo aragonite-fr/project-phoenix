@@ -199,4 +199,51 @@ mod tests {
             .unwrap();
         crate::actions::close_modal();
     }
+
+    fn add(window: &gpui::WindowHandle<PhoenixApp>, who: &str, cx: &mut gpui::TestAppContext) -> u64 {
+        window
+            .update(cx, |app, window, cx| {
+                app.add_account(cx);
+                type_login(app, who, window, cx);
+            })
+            .unwrap();
+        cx.run_until_parked();
+        window.update(cx, |app, _, _| app.me.id.0).unwrap()
+    }
+
+    fn switch(window: &gpui::WindowHandle<PhoenixApp>, id: u64, cx: &mut gpui::TestAppContext) {
+        window.update(cx, |app, _, cx| app.switch_account(id, cx)).unwrap();
+        cx.run_until_parked();
+    }
+
+    #[gpui::test]
+    fn switching_goes_to_the_other_account_and_back(cx: &mut gpui::TestAppContext) {
+        let window = signed_in(cx);
+        let first = window.update(cx, |app, _, _| app.me.id.0).unwrap();
+        let second = add(&window, "second@phoenix.demo", cx);
+        assert_ne!(first, second);
+        for id in [first, second] {
+            switch(&window, id, cx);
+            window.update(cx, |app, _, _| assert!(app.screen == Screen::Main && app.me.id.0 == id)).unwrap();
+        }
+    }
+
+    #[gpui::test]
+    fn a_failed_switch_stays_on_the_current_account(cx: &mut gpui::TestAppContext) {
+        let window = signed_in(cx);
+        for who in ["offline@phoenix.demo", "expired@phoenix.demo"] {
+            let other = add(&window, who, cx);
+            let current = add(&window, "current@phoenix.demo", cx);
+            switch(&window, other, cx);
+            window
+                .update(cx, |app, _, _| {
+                    assert!(app.screen == Screen::Main);
+                    assert_eq!(app.me.id.0, current);
+                    assert!(!app.login_ui.logged_out);
+                    assert!(!app.channels.is_empty());
+                    assert!(app.backend.saved_accounts().iter().any(|a| a.id == current));
+                })
+                .unwrap();
+        }
+    }
 }
