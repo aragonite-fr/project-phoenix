@@ -775,13 +775,17 @@ fn editor_unsaved_bar<H: EditorHost>(e: &EditorState, cx: &mut Context<H>) -> Di
         std::rc::Rc::new(cx.listener(|a, _, _, cx| a.editor_save(cx))),
     )
 }
+fn editor_root() -> gpui::Stateful<gpui::Div> {
+    phoenix_ui_kit::focus_ring::trap_modal(div().id("profile-editor"), phoenix_ui_kit::hover::key("user-settings"))
+}
+
 pub fn render<H: EditorHost>(app: &H, window: &mut Window, cx: &mut Context<H>) -> AnyElement {
     if app.settings().is_none() {
         return div().into_any_element();
     }
     let Some(e) = app.editor() else {
         cx.defer_in(window, |a, _, cx| a.editor_init(cx));
-        return div().absolute().inset_0().bg(c(tok(idx::BACKGROUND_SCRIM))).into_any_element();
+        return editor_root().absolute().inset_0().bg(c(tok(idx::BACKGROUND_SCRIM))).into_any_element();
     };
     ensure_inputs(app, window, cx);
     let dirty = e.dirty(cx);
@@ -927,8 +931,7 @@ pub fn render<H: EditorHost>(app: &H, window: &mut Window, cx: &mut Context<H>) 
                     cx.notify();
                 }))
         });
-        return div()
-            .id("profile-editor")
+        return editor_root()
             .absolute()
             .inset_0()
             .bg(c(tok(idx::BACKGROUND_SCRIM)))
@@ -992,8 +995,7 @@ pub fn render<H: EditorHost>(app: &H, window: &mut Window, cx: &mut Context<H>) 
                 .child(tabs(app, e, cx)),
         )
         .when(dirty || e.error.is_some(), |d| d.child(editor_unsaved_bar(e, cx)));
-    div()
-        .id("profile-editor")
+    editor_root()
         .absolute()
         .inset_0()
         .bg(c(tok(idx::BACKGROUND_SCRIM)))

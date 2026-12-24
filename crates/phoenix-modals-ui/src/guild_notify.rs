@@ -465,7 +465,13 @@ fn override_table<H: NotifyHost>(app: &H, s: &State, cx: &mut Context<H>) -> Any
             .and_then(|pid| app.channel(pid))
             .map(|c| c.name.clone())
             .unwrap_or_else(|| phoenix_i18n::t!("gn.ov_no_category"));
-        let check = |n: usize, on: bool| checkbox_option(("gn-ov", (cid.0 as usize).wrapping_mul(8) + n), SharedString::default(), on).w(z(20.)).overflow_hidden();
+        let check = |n: usize, on: bool| {
+            let column = ["gn.ov_all", "gn.ov_mentions", "gn.ov_nothing", "gn.ov_mute"][n];
+            checkbox_option(("gn-ov", (cid.0 as usize).wrapping_mul(8) + n), SharedString::default(), on)
+                .a11y_toggle(gpui::Role::CheckBox, on, || format!("{}, {}", ch.name, phoenix_i18n::t!(column)).into())
+                .w(z(20.))
+                .overflow_hidden()
+        };
         let mut opts = div().w(z(300.)).flex_none().flex().items_center().justify_around();
         for n in 0..3u8 {
             opts = opts.child(check(n as usize, level == n).on_click(cx.listener(move |a, _, _, cx| {

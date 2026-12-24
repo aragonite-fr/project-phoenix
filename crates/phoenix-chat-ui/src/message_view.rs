@@ -69,7 +69,7 @@ pub trait ChatViewHost: ChatHeaderHost + ComponentsHost + InviteHost + AppHost<C
     }
     fn mv_plays(key: u64) -> bool;
     fn mv_deco_src(deco: &SharedString, key: u64) -> SharedString;
-    fn mv_focused() -> Option<Id>;
+    fn mv_focused() -> Option<(Id, Id)>;
     fn mv_notify_pane(entity: &Entity<Self>, cx: &mut App);
     fn mv_mark_unread_from(&mut self, channel: Id, msg: Id, cx: &mut Context<Self>);
     fn mv_jump_to_reply(&mut self, channel: Id, msg: Id, from: Id, cx: &mut Context<Self>);
@@ -441,7 +441,7 @@ pub fn message<H: ChatViewHost>(
 
     let show_toolbar = H::mv_hovered(H::avatar_hover_key(2, id.0))
         || app.chat().menu.is_some_and(|m| m.msg == id)
-        || H::mv_focused() == Some(id);
+        || H::mv_focused() == Some((msg.channel, id));
     let base = div()
         .id(("msg", id.0))
         .tag(move || format!("chat-messages-{}-{}", msg.channel.0, id.0))
@@ -477,7 +477,7 @@ pub fn message<H: ChatViewHost>(
             let content = phoenix_ui_kit::a11y::spoken_blocks(&r.parsed, &|i| hidden.contains(&i), &spoiler);
             let label = H::mv_a11y_message(&a11y_name, replied.as_deref(), &content, msg.edited, &accessories, if r.group_start { &r.time_full } else { &r.time_short });
             let d = d.role(gpui::Role::Article).aria_label(label);
-            if H::mv_focused() == Some(id) { d.aria_active_descendant() } else { d }
+            if H::mv_focused() == Some((msg.channel, id)) { d.aria_active_descendant() } else { d }
         })
         .group("msg")
         .child(app.avatar_hover_guard(H::avatar_hover_key(2, id.0)))
@@ -512,7 +512,7 @@ pub fn message<H: ChatViewHost>(
             } else {
                 (usize::MAX, idx::MESSAGE_BACKGROUND_HOVER, None)
             };
-            let selected = editing || app.chat().menu.is_some_and(|m| m.msg == id) || H::mv_focused() == Some(id);
+            let selected = editing || app.chat().menu.is_some_and(|m| m.msg == id) || H::mv_focused() == Some((msg.channel, id));
             let d = match (bar, selected) {
                 (_, true) => d.bg(tk(hover)),
                 (Some(_), false) => d.bg(tk(bg)),
@@ -752,7 +752,7 @@ impl Content {
 fn system_row<H: ChatViewHost>(app: &H, entity: &Entity<H>, msg: &Message, sys: AnyElement) -> AnyElement {
     let id = msg.id;
     let key = H::avatar_hover_key(2, id.0);
-    let selected = app.chat().menu.is_some_and(|m| m.msg == id) || H::mv_focused() == Some(id);
+    let selected = app.chat().menu.is_some_and(|m| m.msg == id) || H::mv_focused() == Some((msg.channel, id));
     let show_toolbar = selected || H::mv_hovered(key);
     div()
         .id(("sysrow", id.0))

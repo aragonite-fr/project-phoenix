@@ -1193,7 +1193,7 @@ pub fn render<H: SettingsViewHost>(app: &H, window: &mut Window, cx: &mut Contex
                     .inset(z(inset.unwrap_or(0.)))
                     .flex()
                     .justify_center()
-                    .child(card.on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())),
+                    .child(phoenix_ui_kit::focus_ring::trap_modal(card, phoenix_ui_kit::hover::key("user-settings")).on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())),
             ))
             .when(confirm, |d| d.child(logout_modal(cx)))
             .when(changelog, |d| d.child(changelog_modal(cx)))

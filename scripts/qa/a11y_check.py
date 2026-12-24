@@ -789,6 +789,273 @@ def delete_own_message(desktop, app, window, events, number):
     ])
 
 
+def states(node):
+    return node.get_state_set()
+
+
+def focused_nodes(desktop, pid):
+    try:
+        return [
+            node for node in walk(desktop, pid)
+            if states(node).contains(Atspi.StateType.FOCUSED) and node.get_role() not in (Atspi.Role.FRAME, Atspi.Role.APPLICATION)
+        ]
+    except GLib.Error:
+        return []
+
+
+def label_of(node):
+    return f"{role_name(node)}: {node.get_name() or ''}"
+
+
+def inside(node, role):
+    while node is not None:
+        if node.get_role() == role:
+            return True
+        node = node.get_parent()
+    return False
+
+
+def press_key(window, key, seconds=0.35):
+    xdo("key", "--window", window, key)
+    pump(seconds)
+
+
+def ancestry(node):
+    names = []
+    while node is not None:
+        names.append(label_of(node))
+        node = node.get_parent()
+    return " < ".join(names)
+
+
+def tab_step(desktop, pid, window, key):
+    press_key(window, key, 0.15)
+    nodes = focused_nodes(desktop, pid)
+    if len(nodes) != 1 or not (nodes[0].get_name() or "").strip():
+        pump(0.5)
+        nodes = focused_nodes(desktop, pid)
+    good = len(nodes) == 1 and bool((nodes[0].get_name() or "").strip())
+    label = label_of(nodes[0]) if len(nodes) == 1 else f"{len(nodes)} focused nodes"
+    where = ancestry(nodes[0]) if len(nodes) == 1 else ""
+    return good, label, where
+
+
+def composer(desktop, pid):
+    for node in walk(desktop, pid):
+        if node.get_role() == Atspi.Role.ENTRY and (node.get_name() or "").startswith("Message "):
+            return node
+    return None
+
+
+def tab_round(desktop, app, window):
+    composer(desktop, app.pid).get_component_iface().grab_focus()
+    pump(1)
+    start = focused_nodes(desktop, app.pid)
+    start = label_of(start[0]) if len(start) == 1 else None
+    trail, bad, back = [], [], False
+    for _ in range(120):
+        good, label, where = tab_step(desktop, app.pid, window, "Tab")
+        print(f"tab | {len(trail) + 1} | {label}", flush=True)
+        trail.append((label, where))
+        if not good:
+            bad.append(label)
+        if label == start:
+            back = True
+            break
+    steps = [f"{label} < {where}" for label, where in trail]
+    wanted = {
+        "a server": lambda s: "Servers sidebar" in s,
+        "a channel": lambda s: "(text channel)" in s.split(" < ")[0],
+        "a composer button": lambda s: s.split(" < ")[0] in COMPOSER_BUTTONS,
+        "a member": lambda s: "Members" in s,
+        "User Settings": lambda s: s.startswith("button: User Settings"),
+    }
+    results = [verdict("tab | every step has one named focused node", not bad), verdict("tab | comes back to the message input", back)]
+    results += [verdict(f"tab | reaches {name}", any(test(s) for s in steps)) for name, test in wanted.items()]
+    if len(trail) > 1:
+        press_key(window, "Tab")
+        press_key(window, "Tab")
+        _, label, _ = tab_step(desktop, app.pid, window, "shift+Tab")
+        results.append(verdict("tab | Shift+Tab goes back one step", label == trail[0][0]))
+    return all(results)
+
+
+def dialog_stop(desktop, pid, window, key, label):
+    press_key(window, key)
+    nodes = focused_nodes(desktop, pid)
+    if len(nodes) != 1 or not inside(nodes[0], Atspi.Role.DIALOG) or not (nodes[0].get_name() or "").strip():
+        print(f"{label} | bad stop after {key} | {[ancestry(node) for node in nodes]}", flush=True)
+        return None
+    box = rect(nodes[0])
+    return label_of(nodes[0]), box.x, box.y
+
+
+def trapped(desktop, app, window, label):
+    ring = []
+    closed = False
+    for _ in range(120):
+        stop = dialog_stop(desktop, app.pid, window, "Tab", label)
+        if stop is None:
+            break
+        if stop in ring:
+            closed = stop == ring[0]
+            break
+        ring.append(stop)
+    print(f"{label} | stops | {[name for name, *_ in ring]}", flush=True)
+    results = [verdict(f"{label} | Tab loops inside the dialog on named nodes", closed and len(ring) > 1)]
+    if closed:
+        back = dialog_stop(desktop, app.pid, window, "shift+Tab", label)
+        results.append(verdict(f"{label} | Shift+Tab from the first stop goes to the last", back == ring[-1]))
+    return all(results)
+
+
+def send(desktop, app, window, text):
+    field = composer(desktop, app.pid)
+    field.get_component_iface().grab_focus()
+    pump(0.5)
+    xdo("type", "--delay", 40, text)
+    pump(0.5)
+    press_key(window, "Return")
+    return wait_article(desktop, app.pid, text, True)
+
+
+def focused_article(desktop, pid):
+    nodes = focused_nodes(desktop, pid)
+    if len(nodes) == 1 and nodes[0].get_role() == Atspi.Role.ARTICLE:
+        return nodes[0].get_name() or ""
+    return None
+
+
+def message_keys(desktop, app, window, events):
+    text = f"keyboard probe {time.monotonic_ns()}"
+    if not verdict("messages | sent", send(desktop, app, window, text)):
+        return False
+    press_key(window, "shift+Tab", 1)
+    first = focused_article(desktop, app.pid)
+    results = [verdict("messages | Shift+Tab focuses the article", first is not None and text in first)]
+    events.clear()
+    press_key(window, "Up", 1)
+    second = focused_article(desktop, app.pid)
+    moved = any(kind.startswith("object:state-changed:focused") and detail == 1 for kind, detail, *_ in events)
+    results.append(verdict("messages | Up focuses another article and says so", second is not None and second != first and moved))
+    press_key(window, "Escape")
+    return all(results)
+
+
+def confirmation_trap(desktop, app, window):
+    text = f"trap probe {time.monotonic_ns()}"
+    if not send(desktop, app, window, text):
+        return verdict("confirmation | message sent", False)
+    press_key(window, "shift+Tab", 1)
+    press_key(window, "BackSpace", 1.5)
+    results = [trapped(desktop, app, window, "confirmation")]
+    for _ in range(6):
+        nodes = focused_nodes(desktop, app.pid)
+        if len(nodes) == 1 and label_of(nodes[0]) == "button: Cancel":
+            break
+        press_key(window, "Tab")
+    press_key(window, "Return", 1.5)
+    results.append(verdict("confirmation | Enter on Cancel keeps the message", article_with(desktop, app.pid, text) is True and find_named(desktop, app.pid, "button: Cancel") is None))
+    press_key(window, "Escape")
+    return all(results)
+
+
+def find_named(desktop, pid, prefix):
+    try:
+        return next((node for node in walk(desktop, pid) if label_of(node).startswith(prefix)), None)
+    except GLib.Error:
+        return None
+
+
+def await_named(desktop, pid, prefix, present=True):
+    deadline = time.monotonic() + 10
+    while True:
+        pump(0.3)
+        node = find_named(desktop, pid, prefix)
+        if (node is not None) is present or time.monotonic() > deadline:
+            return node
+
+
+def invoke(desktop, pid, prefix, label):
+    node = await_named(desktop, pid, prefix)
+    if node is None or not clickable(node):
+        print("\n".join(sorted(elements(desktop, pid))), flush=True)
+        return verdict(f"{label} | {prefix} offers an action", False)
+    Atspi.Action.do_action(node.get_action_iface(), 0)
+    pump(1.5)
+    return True
+
+
+def switched_on(node):
+    current = states(node)
+    return current.contains(Atspi.StateType.CHECKED) or current.contains(Atspi.StateType.PRESSED)
+
+
+def actions_without_mouse(desktop, app, window):
+    results = []
+    shown = find_named(desktop, app.pid, "button: Hide Member List") is not None
+    before, after = ("Hide", "Show") if shown else ("Show", "Hide")
+    results.append(invoke(desktop, app.pid, f"button: {before} Member List", "action"))
+    results.append(verdict("action | member list toggles", await_named(desktop, app.pid, f"button: {after} Member List") is not None))
+    results.append(invoke(desktop, app.pid, f"button: {after} Member List", "action"))
+    entry = channel_entry(desktop, app.pid, CHAT_PAGES[0][0])
+    if entry is None:
+        results.append(verdict("action | second channel found", False))
+    else:
+        Atspi.Action.do_action(entry.get_action_iface(), 0)
+        pump(2)
+        results.append(verdict("action | other channel opens", any((node.get_name() or "") == CHAT_PAGES[0][1] for node in walk(desktop, app.pid))))
+    header = next((label for label in elements(desktop, app.pid) if label.endswith(", server actions")), "button: server actions")
+    server = header.removeprefix("button: ").removesuffix(", server actions")
+    results.append(invoke(desktop, app.pid, header, "action"))
+    results.append(invoke(desktop, app.pid, "menu item: Notification Settings", "action"))
+    results.append(verdict("action | menu item opens its dialog", await_named(desktop, app.pid, f"toggle button: Mute {server}") is not None))
+    results.append(trapped(desktop, app, window, "server dialog"))
+    press_key(window, "Escape", 1)
+    results.append(invoke(desktop, app.pid, "button: User Settings", "settings"))
+    results.append(verdict("settings | open", await_named(desktop, app.pid, "dialog: User Settings") is not None))
+    results.append(trapped(desktop, app, window, "settings"))
+    results.append(invoke(desktop, app.pid, "link: Notifications", "settings"))
+    await_named(desktop, app.pid, "toggle button: ")
+    prefix = next((
+        label for label, node in elements(desktop, app.pid).items()
+        if label.startswith("toggle button: ") and label not in ("toggle button: Mute", "toggle button: Deafen")
+        and rect(node).width > 0 and 60 <= rect(node).y and rect(node).y + rect(node).height <= 900
+    ), None)
+    if prefix is None:
+        results.append(verdict("settings | a visible switch is found", False))
+    else:
+        was = switched_on(find_named(desktop, app.pid, prefix))
+        results.append(invoke(desktop, app.pid, prefix, "settings"))
+        now = find_named(desktop, app.pid, prefix)
+        print(f"settings | {prefix} | on {was} then {None if now is None else switched_on(now)}", flush=True)
+        results.append(verdict("settings | switch changes state", now is not None and switched_on(now) is not was))
+    press_key(window, "Escape", 1)
+    results.append(verdict("settings | closed", await_named(desktop, app.pid, "dialog: User Settings", False) is None))
+    return all(results)
+
+
+def input_without_mouse(desktop, app, window, events):
+    field = composer(desktop, app.pid)
+    field.get_component_iface().grab_focus()
+    pump(0.5)
+    text = f"field probe {time.monotonic_ns()}"
+    events.clear()
+    xdo("type", "--delay", 40, text)
+    pump(1)
+    field = composer(desktop, app.pid)
+    read = Atspi.Text.get_text(field, 0, Atspi.Text.get_character_count(field))
+    results = [
+        verdict("input | typed text is read back", text in read),
+        verdict("input | text-changed is sent", any(kind.startswith("object:text-changed:insert") for kind, *_ in events)),
+    ]
+    press_key(window, "Return", 1)
+    results.append(verdict("input | Enter creates the article", wait_article(desktop, app.pid, text, True)))
+    field = composer(desktop, app.pid)
+    results.append(verdict("input | field is empty after Enter", text not in Atspi.Text.get_text(field, 0, Atspi.Text.get_character_count(field))))
+    return all(results)
+
+
 def usage_check(desktop, app):
     window = ready(desktop, app)
     events = []
@@ -811,6 +1078,13 @@ def usage_check(desktop, app):
     click(window, entry)
     pump(2)
     results = [delete_own_message(desktop, app, window, events, number) for number in (1, 2)]
+    results += [
+        input_without_mouse(desktop, app, window, events),
+        message_keys(desktop, app, window, events),
+        confirmation_trap(desktop, app, window),
+        tab_round(desktop, app, window),
+        actions_without_mouse(desktop, app, window),
+    ]
     if app.poll() is not None:
         raise RuntimeError(f"demo exited with status {app.returncode}")
     return all(results)

@@ -198,6 +198,9 @@ impl PhoenixApp {
     }
 
     pub fn jump_section(&mut self, back: bool, window: &mut gpui::Window, cx: &mut Context<Self>) {
+        if phoenix_ui_kit::focus_ring::layer_shown() {
+            return;
+        }
         let secs = self.sections();
         let n = secs.len();
         let at = self.current_section(window).and_then(|c| secs.iter().position(|s| *s == c));
@@ -431,6 +434,134 @@ mod tests {
         assert_eq!(section(&mut vcx, "f6"), Some(Section::Back), "F6 wraps to the first section");
         assert_eq!(section(&mut vcx, "shift-f6"), secs.last().copied(), "Shift+F6 wraps backwards");
         assert_eq!(section(&mut vcx, "shift-f6"), Some(secs[secs.len() - 2]));
+    }
+
+    fn rooted(cx: &mut gpui::TestAppContext) -> (gpui::Entity<PhoenixApp>, &mut gpui::VisualTestContext) {
+        use crate::backend::Backend as _;
+        use gpui::AppContext as _;
+        let mock = crate::mock::MockBackend::synchronous();
+        let ready = futures::executor::block_on(mock.login(crate::backend::Credentials::Token("x".into()))).unwrap();
+        cx.update(|cx| {
+            gpui_component::init(cx);
+            bind_keys(cx);
+            crate::app::bind_keys(cx);
+        });
+        let backend: std::sync::Arc<dyn crate::backend::Backend> = std::sync::Arc::new(mock);
+        let slot = std::rc::Rc::new(std::cell::RefCell::new(None));
+        let out = slot.clone();
+        let (_, vcx) = cx.add_window_view(move |w, cx| {
+            let view = cx.new(|cx| PhoenixApp::new(backend, w, cx));
+            *out.borrow_mut() = Some(view.clone());
+            view.read(cx).focus.clone().focus(w, cx);
+            gpui_component::Root::new(view, w, cx)
+        });
+        let app = slot.borrow_mut().take().unwrap();
+        app.update(vcx, |app, cx| {
+            app.apply_ready(ready, cx);
+            let g = app.guilds[0].id;
+            app.select_guild(Some(g), cx);
+            let first = app.guild_channels[&g].iter().copied().find(|c| app.channels[c].kind == crate::model::ChannelKind::Text).unwrap();
+            app.select_channel(first, cx);
+        });
+        vcx.run_until_parked();
+        (app, vcx)
+    }
+
+    fn confirm_deletion(app: &gpui::Entity<PhoenixApp>, vcx: &mut gpui::VisualTestContext) -> (crate::model::Id, crate::model::Id) {
+        let target = app.update(vcx, |app, cx| {
+            let ch = app.sel.channel.unwrap();
+            let id = app.messages[&ch].msgs.last().unwrap().id;
+            app.request_delete(ch, id, false, cx);
+            (ch, id)
+        });
+        vcx.run_until_parked();
+        target
+    }
+
+    fn press(vcx: &mut gpui::VisualTestContext, key: &str) -> Option<u64> {
+        vcx.simulate_keystrokes(key);
+        vcx.run_until_parked();
+        vcx.update(|w, _| phoenix_ui_kit::focus_ring::focused_key(w))
+    }
+
+    fn modal_buttons(depth: usize) -> std::collections::HashSet<Option<u64>> {
+        ["close", "cancel", "confirm"].iter().map(|k| Some(phoenix_ui_kit::hover::key((format!("modal-{k}").as_str(), depth)))).collect()
+    }
+
+    #[gpui::test]
+    fn tab_stays_in_the_open_modal(cx: &mut gpui::TestAppContext) {
+        let (app, vcx) = rooted(cx);
+        confirm_deletion(&app, vcx);
+        for key in ["tab", "shift-tab"] {
+            let seen: std::collections::HashSet<_> = (0..8).map(|_| press(vcx, key)).collect();
+            assert_eq!(seen, modal_buttons(0), "{key}");
+        }
+    }
+
+    #[gpui::test]
+    fn enter_on_cancel_keeps_the_message(cx: &mut gpui::TestAppContext) {
+        let (app, vcx) = rooted(cx);
+        let (ch, id) = confirm_deletion(&app, vcx);
+        let cancel = Some(phoenix_ui_kit::hover::key(("modal-cancel", 0usize)));
+        assert!((0..8).any(|_| press(vcx, "tab") == cancel));
+        press(vcx, "enter");
+        vcx.simulate_event(gpui::KeyUpEvent { keystroke: gpui::Keystroke::parse("enter").unwrap() });
+        vcx.run_until_parked();
+        app.update(vcx, |app, _| {
+            assert!(app.chat.confirm_delete.is_none());
+            assert!(app.messages[&ch].msgs.iter().any(|m| m.id == id));
+        });
+    }
+
+    #[gpui::test]
+    fn stacked_modals_keep_tab_in_the_top_one(cx: &mut gpui::TestAppContext) {
+        let (app, vcx) = rooted(cx);
+        let (ch, id) = confirm_deletion(&app, vcx);
+        app.update(vcx, |app, cx| app.request_pin(ch, id, false, cx));
+        vcx.run_until_parked();
+        let seen: std::collections::HashSet<_> = (0..8).map(|_| press(vcx, "tab")).collect();
+        assert_eq!(seen, modal_buttons(1));
+    }
+
+    #[gpui::test]
+    fn f6_stays_behind_the_confirmation(cx: &mut gpui::TestAppContext) {
+        let (app, vcx) = rooted(cx);
+        let (ch, id) = confirm_deletion(&app, vcx);
+        let inside = press(vcx, "tab");
+        for key in ["f6", "f6", "shift-f6"] {
+            assert_eq!(press(vcx, key), inside, "{key}");
+        }
+        app.update(vcx, |app, _| {
+            assert!(app.chat.confirm_delete.is_some());
+            assert!(app.messages[&ch].msgs.iter().any(|m| m.id == id));
+        });
+    }
+
+    #[gpui::test]
+    fn profiles_page_keeps_tab_in_the_editor(cx: &mut gpui::TestAppContext) {
+        let (app, vcx) = rooted(cx);
+        app.update_in(vcx, |app, w, cx| {
+            app.composer.update(cx, |s, cx| s.focus(w, cx));
+            crate::ui::settings::open(app, cx);
+            app.settings.as_mut().unwrap().page = phoenix_settings_ui::state::Page::Profiles;
+            cx.notify();
+        });
+        vcx.run_until_parked();
+        for key in ["tab", "shift-tab"] {
+            let mut seen = Vec::new();
+            for _ in 0..8 {
+                press(vcx, key);
+                let (inside, now) = app.update_in(vcx, |app, w, cx| {
+                    assert!(!gpui::Focusable::focus_handle(app.composer.read(cx), cx).is_focused(w), "{key}");
+                    (phoenix_ui_kit::focus_ring::button_focused(w, cx), w.focused(cx))
+                });
+                assert!(inside, "{key}");
+                if !seen.contains(&now) {
+                    seen.push(now);
+                }
+            }
+            assert!(seen.len() > 1, "{key}");
+        }
     }
 
     #[test]

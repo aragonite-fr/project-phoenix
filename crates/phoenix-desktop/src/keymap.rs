@@ -56,6 +56,8 @@ actions!(
         JumpToVoiceGuild,
         NextSection,
         PrevSection,
+        FocusNext,
+        FocusPrev,
         Quit,
     ]
 );
@@ -98,6 +100,8 @@ pub fn bind_keys(cx: &mut App, context: &'static str) {
         KeyBinding::new("shift-pageup", JumpOldestUnread, COMPOSER),
         KeyBinding::new("shift-pagedown", JumpToPresent, COMPOSER),
         KeyBinding::new("pageup", PageUp, ctx),
+        KeyBinding::new("tab", FocusNext, ctx),
+        KeyBinding::new("shift-tab", FocusPrev, ctx),
         KeyBinding::new("f6", NextSection, ctx),
         KeyBinding::new("shift-f6", PrevSection, ctx),
         KeyBinding::new("pagedown", PageDown, ctx),

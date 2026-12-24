@@ -102,17 +102,21 @@ impl PhoenixApp {
         if crate::ui::easter::on_key(self, ks, cx) {
             return true;
         }
-        if self.chat.confirm_delete.is_some() && ks.key == "enter" && !ks.modifiers.modified() {
+        let enter = ks.key == "enter" && !ks.modifiers.modified() && !crate::ui::focus_ring::button_focused(window, cx);
+        if self.chat.confirm_delete.is_some() && enter {
             self.confirm_delete(cx);
             return true;
         }
-        if self.chat.confirm_pin.is_some() && ks.key == "enter" && !ks.modifiers.modified() {
+        if self.chat.confirm_pin.is_some() && enter {
             self.confirm_pin(cx);
             return true;
         }
-        if self.chat.confirm_suppress.is_some() && ks.key == "enter" && !ks.modifiers.modified() {
+        if self.chat.confirm_suppress.is_some() && enter {
             ChatActionsHost::confirm_suppress(self, cx);
             return true;
+        }
+        if crate::ui::focus_ring::layer_shown() {
+            return false;
         }
         let m = ks.modifiers;
         let in_composer = composer_focused(self, window, cx);

@@ -61,5 +61,8 @@ impl FrameHost for PhoenixApp {
         if ui::focus_ring::sync(window, cx) {
             phoenix_shell_ui::frame::defer_notify(cx);
         }
+        if ui::a11y::on() {
+            window.defer(cx, ui::focus_ring::settle);
+        }
     }
 }

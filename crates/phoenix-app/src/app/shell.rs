@@ -23,6 +23,8 @@ impl PhoenixApp {
             .on_action(cx.listener(|this, _: &QuickSwitcher, w, cx| this.toggle_switcher(w, cx)))
             .on_action(cx.listener(Self::on_escape))
             .on_action(cx.listener(ui::settings::open_action))
+            .on_action(cx.listener(|_, _: &crate::shortcuts::FocusNext, w, cx| ui::focus_ring::tab(false, w, cx)))
+            .on_action(cx.listener(|_, _: &crate::shortcuts::FocusPrev, w, cx| ui::focus_ring::tab(true, w, cx)))
             .on_modifiers_changed(cx.listener(|this, ev: &gpui::ModifiersChangedEvent, _, cx| {
                 if this.chat.shift_held != ev.modifiers.shift {
                     this.chat.shift_held = ev.modifiers.shift;
@@ -38,11 +40,7 @@ impl PhoenixApp {
                 crate::keybinds::on_key_up(this, ev, cx);
                 crate::voice::ptt::on_key_up(this, ev, cx)
             }))
-            .on_key_down(cx.listener(|this, ev: &gpui::KeyDownEvent, w, cx| {
-                if ui::focus_ring::on_key_down(ev, w, cx) {
-                    cx.stop_propagation();
-                    return;
-                }
+            .on_key_down(cx.listener(|this, ev: &gpui::KeyDownEvent, _, cx| {
                 let k = &ev.keystroke;
                 if k.key == "enter" && k.modifiers.number_of_modifiers() == 0 && !ev.is_held && ui::chat::voice_message::on_enter(this, cx) {
                     cx.stop_propagation();

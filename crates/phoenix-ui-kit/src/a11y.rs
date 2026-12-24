@@ -27,8 +27,25 @@ pub fn on() -> bool {
     ACTIVE.with(Cell::get)
 }
 
+fn reachable<E: StatefulInteractiveElement>(el: E, role: Role) -> E {
+    let control = matches!(
+        role,
+        Role::Button
+            | Role::Link
+            | Role::CheckBox
+            | Role::RadioButton
+            | Role::Switch
+            | Role::Tab
+            | Role::MenuItem
+            | Role::ListBoxOption
+            | Role::ComboBox
+            | Role::TreeItem
+    );
+    if control && crate::focus_ring::layer_open() { el.tab_index(0) } else { el }
+}
+
 pub fn named<E: StatefulInteractiveElement>(el: E, role: Role, label: impl FnOnce() -> SharedString) -> E {
-    if on() { el.role(role).aria_label(label()) } else { el }
+    if on() { reachable(el.role(role).aria_label(label()), role) } else { el }
 }
 
 pub fn role<E: StatefulInteractiveElement>(el: E, role: Role) -> E {
@@ -36,19 +53,19 @@ pub fn role<E: StatefulInteractiveElement>(el: E, role: Role) -> E {
 }
 
 pub fn switch<E: StatefulInteractiveElement>(el: E, label: SharedString, on: bool) -> E {
-    if self::on() { el.role(Role::Switch).aria_label(label).aria_toggled(if on { gpui::Toggled::True } else { gpui::Toggled::False }) } else { el }
+    if self::on() { reachable(el.role(Role::Switch).aria_label(label).aria_toggled(if on { gpui::Toggled::True } else { gpui::Toggled::False }), Role::Switch) } else { el }
 }
 
 pub fn check<E: StatefulInteractiveElement>(el: E, role: Role, label: SharedString, on: bool) -> E {
-    if self::on() { el.role(role).aria_label(label).aria_toggled(if on { gpui::Toggled::True } else { gpui::Toggled::False }) } else { el }
+    if self::on() { reachable(el.role(role).aria_label(label).aria_toggled(if on { gpui::Toggled::True } else { gpui::Toggled::False }), role) } else { el }
 }
 
 pub fn option<E: StatefulInteractiveElement>(el: E, selected: bool, label: impl FnOnce() -> SharedString) -> E {
-    if on() { el.role(Role::ListBoxOption).aria_label(label()).aria_selected(selected) } else { el }
+    if on() { reachable(el.role(Role::ListBoxOption).aria_label(label()).aria_selected(selected), Role::ListBoxOption) } else { el }
 }
 
 pub fn expander<E: StatefulInteractiveElement>(el: E, expanded: bool, label: impl FnOnce() -> SharedString) -> E {
-    if on() { el.role(Role::Button).aria_label(label()).aria_expanded(expanded) } else { el }
+    if on() { reachable(el.role(Role::Button).aria_label(label()).aria_expanded(expanded), Role::Button) } else { el }
 }
 
 pub fn static_text<E: StatefulInteractiveElement>(el: E, text: impl FnOnce() -> SharedString) -> E {
@@ -69,7 +86,7 @@ pub trait A11yExt: StatefulInteractiveElement {
     }
 
     fn a11y_selected(self, role: Role, selected: bool, label: impl FnOnce() -> SharedString) -> Self {
-        if on() { self.role(role).aria_label(label()).aria_selected(selected) } else { self }
+        if on() { reachable(self.role(role).aria_label(label()).aria_selected(selected), role) } else { self }
     }
 
     fn a11y_toggle(self, role: Role, toggled: bool, label: impl FnOnce() -> SharedString) -> Self {
@@ -77,7 +94,7 @@ pub trait A11yExt: StatefulInteractiveElement {
     }
 
     fn a11y_combo(self, label: impl FnOnce() -> SharedString, value: impl FnOnce() -> SharedString) -> Self {
-        if on() { self.role(Role::ComboBox).aria_label(label()).aria_value(value()) } else { self }
+        if on() { reachable(self.role(Role::ComboBox).aria_label(label()).aria_value(value()), Role::ComboBox) } else { self }
     }
 }
 

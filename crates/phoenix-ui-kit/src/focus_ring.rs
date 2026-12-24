@@ -1,32 +1,42 @@
 use phoenix_theme::z;
 use gpui::prelude::FluentBuilder as _;
-use gpui::{App, Div, FocusHandle, InteractiveElement, KeyDownEvent, ParentElement, Stateful, Styled, Window, div, rgb};
+use gpui::{App, Div, FocusHandle, InteractiveElement, ParentElement, Stateful, Styled, Window, div, rgb};
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 
 pub const RING: u32 = 0x00b0f4;
 const WIDTH: f32 = 4.;
 
-const MODAL_KEY: u64 = 0x6d6f64616c5f7472;
 pub const BACK_KEY: u64 = 0x7068_785f_6261_636b;
 pub const ACCOUNT_KEY: u64 = 0x7068_785f_6163_6374;
 
+#[derive(Default)]
+struct Modals {
+    entered: Vec<(u64, Option<FocusHandle>)>,
+    settled: Vec<u64>,
+    before: Option<FocusHandle>,
+    inside: Option<FocusHandle>,
+}
+
 thread_local! {
     static HANDLES: RefCell<HashMap<u64, FocusHandle>> = Default::default();
-    static WANTED: RefCell<Vec<u64>> = Default::default();
+    static WANTED: RefCell<Vec<(u64, bool)>> = Default::default();
     static VISIBLE: Cell<Option<u64>> = const { Cell::new(None) };
     static TABBED: RefCell<Option<FocusHandle>> = const { RefCell::new(None) };
-    static MODAL_OPEN: Cell<bool> = const { Cell::new(false) };
+    static LAYERS: RefCell<Vec<u64>> = Default::default();
+    static BELOW: RefCell<Vec<u64>> = Default::default();
+    static MODALS: RefCell<Modals> = Default::default();
 }
 
 pub fn sync(window: &Window, cx: &mut App) -> bool {
-    MODAL_OPEN.with(|m| m.set(false));
-    let wanted: Vec<u64> = WANTED.with(|w| std::mem::take(&mut *w.borrow_mut()));
+    let layers = LAYERS.with(|l| std::mem::take(&mut *l.borrow_mut()));
+    BELOW.with(|b| *b.borrow_mut() = layers);
+    let wanted: Vec<(u64, bool)> = WANTED.with(|w| std::mem::take(&mut *w.borrow_mut()));
     let created = !wanted.is_empty();
     HANDLES.with(|h| {
         let mut h = h.borrow_mut();
-        for k in wanted {
-            h.entry(k).or_insert_with(|| cx.focus_handle().tab_stop(k != MODAL_KEY));
+        for (k, stop) in wanted {
+            h.entry(k).or_insert_with(|| cx.focus_handle().tab_stop(stop));
         }
         let tabbed = TABBED.with(|t| t.borrow().clone()).filter(|t| t.is_focused(window));
         let focused = tabbed.and_then(|t| h.iter().find(|(_, f)| *f == &t).map(|(k, _)| *k));
@@ -35,10 +45,83 @@ pub fn sync(window: &Window, cx: &mut App) -> bool {
     created
 }
 
-pub fn trap_modal(el: Stateful<Div>) -> Stateful<Div> {
-    MODAL_OPEN.with(|m| m.set(true));
-    let Some(h) = handle(MODAL_KEY) else { return el };
+pub fn trap_modal(el: Stateful<Div>, key: u64) -> Stateful<Div> {
+    let key = LAYERS.with(|l| {
+        let mut l = l.borrow_mut();
+        let mut key = key;
+        while l.contains(&key) {
+            key = key.wrapping_add(1);
+        }
+        l.push(key);
+        key
+    });
+    let Some(h) = handle(key, false) else { return el };
     el.track_focus(&h)
+}
+
+pub fn depth() -> usize {
+    LAYERS.with(|l| l.borrow().len())
+}
+
+pub fn layer_shown() -> bool {
+    depth() > 0
+}
+
+pub fn layer_open() -> bool {
+    depth() > 0 || BELOW.with(|b| !b.borrow().is_empty())
+}
+
+fn existing(key: u64) -> Option<FocusHandle> {
+    HANDLES.with(|h| h.borrow().get(&key).cloned())
+}
+
+fn top_layer() -> Option<FocusHandle> {
+    LAYERS.with(|l| l.borrow().last().copied()).and_then(existing)
+}
+
+pub fn button_focused(window: &Window, cx: &App) -> bool {
+    top_layer().is_some_and(|h| h.contains_focused(window, cx) && !h.is_focused(window))
+}
+
+pub fn settle(window: &mut Window, cx: &mut App) {
+    let layers = LAYERS.with(|l| l.borrow().clone());
+    MODALS.with(|m| {
+        let m = &mut *m.borrow_mut();
+        let focused = window.focused(cx);
+        let mut closed = None;
+        while m.entered.last().is_some_and(|(k, _)| !layers.contains(k)) {
+            closed = m.entered.pop();
+        }
+        m.entered.retain(|(k, _)| layers.contains(k));
+        if let Some((key, Some(back))) = closed
+            && (focused.is_none() || focused == m.inside || focused == existing(key))
+        {
+            window.focus(&back, cx);
+        }
+        if let Some(&top) = layers.last()
+            && let Some(h) = existing(top)
+        {
+            if !m.entered.iter().any(|(k, _)| *k == top) {
+                m.entered.push((top, m.before.clone()));
+                if !h.contains_focused(window, cx) {
+                    window.focus(&h, cx);
+                }
+            }
+            if focused.is_some() && focused == m.inside && !h.contains_focused(window, cx) {
+                window.focus(&h, cx);
+            }
+            if h.contains_focused(window, cx) {
+                m.inside = window.focused(cx);
+            }
+        }
+        if layers.last().is_none_or(|top| m.entered.iter().any(|(k, _)| k == top)) {
+            m.before = window.focused(cx);
+        }
+        if m.settled != layers {
+            m.settled = layers;
+            window.refresh();
+        }
+    });
 }
 
 pub fn tab_focused(handle: &FocusHandle, window: &Window) -> bool {
@@ -69,10 +152,10 @@ pub fn owns_focus(window: &Window) -> bool {
     HANDLES.with(|h| h.borrow().values().any(|f| f.is_focused(window)))
 }
 
-fn handle(key: u64) -> Option<FocusHandle> {
-    let h = HANDLES.with(|h| h.borrow().get(&key).cloned());
+fn handle(key: u64, stop: bool) -> Option<FocusHandle> {
+    let h = existing(key);
     if h.is_none() {
-        WANTED.with(|w| w.borrow_mut().push(key));
+        WANTED.with(|w| w.borrow_mut().push((key, stop)));
     }
     h
 }
@@ -94,7 +177,7 @@ pub fn ring_inset_edges(
     right: f32,
     bottom: f32,
 ) -> Stateful<Div> {
-    let Some(h) = handle(key) else { return el };
+    let Some(h) = handle(key, true) else { return el };
     let shown = VISIBLE.with(|v| v.get()) == Some(key);
     el.track_focus(&h).when(shown, |el| el.child(ring_box_edges(radius, left, top, right, bottom)))
 }
@@ -115,15 +198,6 @@ pub fn ring_box_edges(radius: f32, left: f32, top: f32, right: f32, bottom: f32)
         .rounded(z(radius + WIDTH))
 }
 
-pub fn on_key_down(ev: &KeyDownEvent, window: &mut Window, cx: &mut App) -> bool {
-    let k = &ev.keystroke;
-    if k.key != "tab" || k.modifiers.control || k.modifiers.alt || k.modifiers.platform {
-        return false;
-    }
-    tab(k.modifiers.shift, window, cx);
-    true
-}
-
 pub fn tab(back: bool, window: &mut Window, cx: &mut App) {
     let step = |w: &mut Window, cx: &mut App| {
         if back {
@@ -133,18 +207,16 @@ pub fn tab(back: bool, window: &mut Window, cx: &mut App) {
         }
     };
     step(window, cx);
-    if MODAL_OPEN.with(|m| m.get())
-        && let Some(scope) = HANDLES.with(|h| h.borrow().get(&MODAL_KEY).cloned())
-        && !scope.contains_focused(window, cx)
-    {
-        for _ in 0..64 {
-            step(window, cx);
-            if scope.contains_focused(window, cx) {
+    if let Some(scope) = top_layer() {
+        let mut seen = Vec::new();
+        while !scope.contains_focused(window, cx) {
+            let now = window.focused(cx);
+            if seen.contains(&now) {
+                window.focus(&scope, cx);
                 break;
             }
-        }
-        if !scope.contains_focused(window, cx) {
-            window.focus(&scope, cx);
+            seen.push(now);
+            step(window, cx);
         }
     }
     let now = window.focused(cx);
