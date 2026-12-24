@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use gpui::{AnyElement, Entity, FontWeight, Hsla, IntoElement, ParentElement, SharedString, Styled, div, prelude::*};
 use gpui_component::input::InputState;
 use phoenix_api::{
@@ -737,6 +738,7 @@ pub fn icon_modal<H: ModalsHost>(e: &Editor, tab: IconTab, cx: &mut Cx<H>) -> An
         let group = if ix == 0 { "ss-role-icon-tab0" } else { "ss-role-icon-tab1" };
         div()
             .id(("ss-role-icon-tab", ix))
+            .a11y_selected(gpui::Role::Tab, on, || label.clone())
             .group(group)
             .relative()
             .flex_none()
@@ -900,6 +902,7 @@ pub fn list<H: ModalsHost>(app: &H, s: &State, cx: &mut Cx<H>) -> AnyElement {
                 .child(text(phoenix_i18n::t!("gs.roles.default_desc"), 12., 16., FontWeight::NORMAL, idx::TEXT_SUBTLE)),
         )
         .child(gpui::svg().path(phoenix_theme::icons::path("chevron-right")).size(z(24.)).text_color(c(tok(idx::ICON_SUBTLE))))
+        .a11y_button(|| phoenix_i18n::t!("gs.roles.default"))
         .on_click(cx.listener(move |a, _, _, cx| open_editor(everyone, true, false, a, cx)));
     if roles.is_empty() {
         return div()
@@ -1032,6 +1035,7 @@ pub fn list<H: ModalsHost>(app: &H, s: &State, cx: &mut Cx<H>) -> AnyElement {
                     .child(text(count.to_string(), 16., 20., FontWeight::NORMAL, idx::INTERACTIVE_TEXT_DEFAULT))
                     .child(gpui::svg().path(phoenix_theme::icons::path("user")).size(z(20.)).text_color(c(tok(idx::INTERACTIVE_TEXT_DEFAULT))))
                     .tooltip(phoenix_ui_kit::tooltip::tip(phoenix_i18n::t!("gs.roles.view_members")))
+                    .a11y_button(|| format!("{}, {count}", phoenix_i18n::t!("gs.roles.view_members")).into())
                     .on_click(cx.listener(move |a, _, _, cx| {
                         cx.stop_propagation();
                         open_editor(id, false, true, a, cx)
@@ -1044,9 +1048,9 @@ pub fn list<H: ModalsHost>(app: &H, s: &State, cx: &mut Cx<H>) -> AnyElement {
                     .flex()
                     .justify_end()
                     .gap(z(8.))
-                    .child(kit::icon_btn(("ss-role-edit", id as usize), if lock { "chat/eye" } else { "pen" }, 40., 20., false).tooltip(phoenix_ui_kit::tooltip::tip(if lock { phoenix_i18n::t!("gs.roles.view") } else { phoenix_i18n::t!("gs.roles.edit") })))
+                    .child(kit::icon_btn(("ss-role-edit", id as usize), if lock { "chat/eye" } else { "pen" }, 40., 20., false).tooltip(phoenix_ui_kit::tooltip::tip(if lock { phoenix_i18n::t!("gs.roles.view") } else { phoenix_i18n::t!("gs.roles.edit") })).a11y_button(|| phoenix_i18n::t!(if lock { "gs.roles.view" } else { "gs.roles.edit" })))
                     .child(if menu {
-                        kit::icon_btn(("ss-role-more", id as usize), "more-horizontal", 40., 20., false).tooltip(phoenix_ui_kit::tooltip::tip(phoenix_i18n::t!("gs.roles.more"))).on_click(move |ev, w, cx| {
+                        kit::icon_btn(("ss-role-more", id as usize), "more-horizontal", 40., 20., false).tooltip(phoenix_ui_kit::tooltip::tip(phoenix_i18n::t!("gs.roles.more"))).a11y_button(|| phoenix_i18n::t!("gs.roles.more")).on_click(move |ev, w, cx| {
                             cx.stop_propagation();
                             open_role_menu(phoenix_model::Id(guild), id, ev.position(), w)
                         })
@@ -1087,6 +1091,7 @@ pub fn list<H: ModalsHost>(app: &H, s: &State, cx: &mut Cx<H>) -> AnyElement {
                 });
                 cx.notify();
             }))
+            .a11y_button(|| kit::s(r, "name").into())
             .on_click(cx.listener(move |a, _, _, cx| open_editor(id, false, false, a, cx)));
         table = table.child(row);
     }
@@ -1224,6 +1229,7 @@ fn side<H: ModalsHost>(app: &H, s: &State, cur: u64, cx: &mut Cx<H>) -> AnyEleme
                         open_role_menu(guild, id, ev.position, w)
                     })
                 })
+                .a11y_selected(gpui::Role::Tab, on, || kit::s(&r, "name").into())
                 .on_click(cx.listener(move |a, _, _, cx| {
                     if !on {
                         open_editor(id, everyone, false, a, cx)
@@ -1257,6 +1263,7 @@ fn side<H: ModalsHost>(app: &H, s: &State, cur: u64, cx: &mut Cx<H>) -> AnyEleme
                         .cursor_pointer()
                         .child(gpui::svg().path(phoenix_theme::icons::path("nav/back")).size(z(24.)).text_color(c(tok(idx::TEXT_DEFAULT))))
                         .child(text(phoenix_i18n::t!("gs.role.back"), 16., 20., FontWeight::SEMIBOLD, idx::TEXT_DEFAULT).ml(z(8.)))
+                        .a11y_button(|| phoenix_i18n::t!("gs.role.back"))
                         .on_click(cx.listener(|_, _, _, cx| {
                             with_state(|s| {
                                 park_draft(s, cx);
@@ -1270,6 +1277,7 @@ fn side<H: ModalsHost>(app: &H, s: &State, cur: u64, cx: &mut Cx<H>) -> AnyEleme
                         .cursor_pointer()
                         .tooltip(phoenix_ui_kit::tooltip::tip(phoenix_i18n::t!("gs.roles.create")))
                         .child(gpui::svg().path(phoenix_theme::icons::path("plus")).size(z(20.)).text_color(c(tok(idx::TEXT_STRONG))))
+                        .a11y_button(|| phoenix_i18n::t!("gs.roles.create"))
                         .on_click(cx.listener(move |a, _, _, cx| {
                             with_state(|s| {
                                 if let Some(e) = s.role.as_mut()
@@ -1305,6 +1313,7 @@ fn tabs<H: ModalsHost>(e: &Editor, cx: &mut Cx<H>) -> AnyElement {
         bar = bar.child(
             div()
                 .id(("ss-role-tab", i))
+                .a11y_selected(gpui::Role::Tab, on, || label.clone())
                 .relative()
                 .when(i > 0, |d| d.ml(z(30.)))
                 .mr(z(32.))
@@ -1394,6 +1403,7 @@ fn perm_row<H: ModalsHost>(bit: u32, on: bool, block: Option<&'static str>, lock
     let off = locked || block.is_some();
     let row = div()
         .id(("ss-perm", bit as usize))
+        .a11y_toggle(gpui::Role::Switch, on, || phoenix_i18n::t!(&format!("gs.perm.p{bit}")))
         .flex()
         .gap(z(24.))
         .when(!off, |d| d.cursor_pointer().group(phoenix_ui_kit::controls::SWITCH_ROW))
@@ -1433,6 +1443,7 @@ fn permissions<H: ModalsHost>(app: &H, s: &State, e: &Editor, cx: &mut Cx<H>) ->
         clear_off,
     )
     .when_some(clear_tip, |d, k| d.tooltip(phoenix_ui_kit::tooltip::tip(phoenix_i18n::t!(k))))
+    .a11y_button(|| phoenix_i18n::t!("gs.role.clear_perms"))
     .on_click(cx.listener(move |_, _, _, cx| {
         if clear_off {
             return;
@@ -1493,6 +1504,7 @@ fn style_card<H: ModalsHost>(i: usize, style: Style, label: SharedString, guild:
         None => text("Wumpus", 16., 22., FontWeight::MEDIUM, idx::TEXT_STRONG).text_color(c(preset.primary)).into_any_element(),
     };
     let now = chrono::Local::now().format("%H:%M").to_string();
+    let spoken = label.clone();
     let message = div()
         .relative()
         .h(z(86.8))
@@ -1554,6 +1566,7 @@ fn style_card<H: ModalsHost>(i: usize, style: Style, label: SharedString, guild:
                 .rounded_b(z(6.))
                 .child(text(label, 13.3, 16., FontWeight::MEDIUM, if on { idx::INTERACTIVE_TEXT_ACTIVE } else { idx::TEXT_SUBTLE })),
         )
+        .a11y_toggle(gpui::Role::RadioButton, on, || spoken.clone())
         .on_click(cx.listener(move |_, _, _, cx| {
             with_state(|s| {
                 if let Some(e) = s.role.as_mut() {
@@ -1570,6 +1583,7 @@ fn style_card<H: ModalsHost>(i: usize, style: Style, label: SharedString, guild:
 }
 
 fn swatch<H: ModalsHost>(id: (&'static str, usize), bg: gpui::Background, on: bool, set: RoleColors, cx: &mut Cx<H>) -> AnyElement {
+    let spoken_color: SharedString = format!("#{:06x}", set.primary).into();
     div()
         .id(id)
         .w(z(40.))
@@ -1578,6 +1592,7 @@ fn swatch<H: ModalsHost>(id: (&'static str, usize), bg: gpui::Background, on: bo
         .bg(bg)
         .cursor_pointer()
         .when(on, |d| d.border_2().border_color(gpui::white()))
+        .a11y_toggle(gpui::Role::RadioButton, on, || spoken_color.clone())
         .on_click(cx.listener(move |_, _, _, cx| {
             with_state(|s| {
                 if let Some(e) = s.role.as_mut() {
@@ -1632,7 +1647,7 @@ fn color_picker<H: ModalsHost>(e: &Editor, cx: &mut Cx<H>) -> AnyElement {
             .items_center()
             .justify_center()
             .when(gradient, |d| {
-                d.cursor_pointer().on_click(cx.listener(move |_, _, window, cx| {
+                d.cursor_pointer().a11y_button(|| phoenix_i18n::t!("color.pick_screen")).on_click(cx.listener(move |_, _, window, cx| {
                     cx.stop_propagation();
                     open(i, window, cx);
                     cx.notify();
@@ -1643,6 +1658,7 @@ fn color_picker<H: ModalsHost>(e: &Editor, cx: &mut Cx<H>) -> AnyElement {
     };
     let custom = div()
         .id("ss-role-custom")
+        .a11y_button(|| phoenix_i18n::t!("a11y.color_custom"))
         .relative()
         .w(z(154.))
         .h(z(50.))
@@ -1705,6 +1721,7 @@ fn display<H: ModalsHost>(app: &H, s: &State, e: &Editor, cx: &mut Cx<H>) -> Any
         .cursor_pointer()
         .child(labels(phoenix_i18n::t!("gs.role.hoist"), None).flex_1())
         .child(phoenix_ui_kit::controls::switch("ss-role-hoist-sw", e.hoist))
+        .a11y_toggle(gpui::Role::Switch, e.hoist, || phoenix_i18n::t!("gs.role.hoist"))
         .on_click(cx.listener(|_, _, _, cx| {
             with_state(|s| {
                 if let Some(e) = s.role.as_mut() {
@@ -1721,6 +1738,7 @@ fn display<H: ModalsHost>(app: &H, s: &State, e: &Editor, cx: &mut Cx<H>) -> Any
         .cursor_pointer()
         .child(labels(phoenix_i18n::t!("gs.role.mention"), Some(phoenix_i18n::t!("gs.role.mention_desc"))).flex_1())
         .child(phoenix_ui_kit::controls::switch("ss-role-mention-sw", e.mention))
+        .a11y_toggle(gpui::Role::Switch, e.mention, || phoenix_i18n::t!("gs.role.mention"))
         .on_click(cx.listener(|_, _, _, cx| {
             with_state(|s| {
                 if let Some(e) = s.role.as_mut() {
@@ -1733,7 +1751,7 @@ fn display<H: ModalsHost>(app: &H, s: &State, e: &Editor, cx: &mut Cx<H>) -> Any
     div()
         .flex()
         .flex_col()
-        .child(div().mt(z(16.)).flex().flex_col().child(required(phoenix_i18n::t!("gs.role.name")).mb(z(8.))).children(e.name.as_ref().map(crate::card::input_box)))
+        .child(div().mt(z(16.)).flex().flex_col().child(required(phoenix_i18n::t!("gs.role.name")).mb(z(8.))).children(e.name.as_ref().map(|i| crate::card::input_box_named(i, Some(phoenix_i18n::t!("gs.role.name"))))))
         .child(line())
         .child(text(phoenix_i18n::t!("gs.role.style"), 16., 20., FontWeight::MEDIUM, idx::TEXT_STRONG).mb(z(8.)))
         .child(
@@ -2021,7 +2039,7 @@ fn rule_row<H: ModalsHost>(ix: usize, last: bool, key: &str, r: &RuleView, items
     let field = r.field.clone();
     let key_s = key.to_owned();
     let (op, flag) = (r.op, r.flag);
-    let toggle = phoenix_ui_kit::controls::switch(SharedString::from(format!("ss-role-rule-{ix}-{}", r.field)), on).when(lock, |d| d.opacity(0.5)).on_click(cx.listener(move |_, _, _, cx| {
+    let toggle = phoenix_ui_kit::controls::switch(SharedString::from(format!("ss-role-rule-{ix}-{}", r.field)), on).a11y_toggle(gpui::Role::Switch, on, || r.title.clone()).when(lock, |d| d.opacity(0.5)).on_click(cx.listener(move |_, _, _, cx| {
         if lock {
             return;
         }
@@ -2126,7 +2144,7 @@ fn links<H: ModalsHost>(app: &H, s: &State, e: &Editor, cx: &mut Cx<H>) -> AnyEl
         cx.notify();
     });
     let cur = usize::from(!or);
-    let mut select = div().w_full().child(kit::dropdown(s, "role-links-op", opts[cur].clone().into_any_element(), opts, Some(cur), on_pick, cx));
+    let mut select = div().w_full().child(kit::dropdown(s, "role-links-op", phoenix_i18n::t!("a11y.role_links_rule"), opts[cur].clone().into_any_element(), opts, Some(cur), on_pick, cx));
     if lock || !can_or {
         select = select.opacity(0.5);
     }
@@ -2154,7 +2172,7 @@ fn links<H: ModalsHost>(app: &H, s: &State, e: &Editor, cx: &mut Cx<H>) -> AnyEl
                 .when(!views.is_empty(), |d| d.mb(z(16.)))
                 .child(div().mr(z(4.)).child(icon))
                 .child(text(phoenix_i18n::t!("gs.role.links_must", platformName = label), 16., 20., FontWeight::MEDIUM, idx::TEXT_DEFAULT).flex_1())
-                .child(disabled_when(kit::icon_btn(("ss-role-link-rm", i), "close-small", 32., 16., false), lock).tooltip(phoenix_ui_kit::tooltip::tip(phoenix_i18n::t!("gs.link.remove"))).on_click(cx.listener(move |_, _, _, cx| {
+                .child(disabled_when(kit::icon_btn(("ss-role-link-rm", i), "close-small", 32., 16., false), lock).tooltip(phoenix_ui_kit::tooltip::tip(phoenix_i18n::t!("gs.link.remove"))).a11y_button(|| phoenix_i18n::t!("common.delete")).on_click(cx.listener(move |_, _, _, cx| {
                     if lock {
                         return;
                     }
@@ -2211,6 +2229,7 @@ pub fn links_modal<H: ModalsHost>(app: &H, s: &State, e: &Editor, cx: &mut Cx<H>
             .hover(|s| s.bg(c(tok(idx::BACKGROUND_MOD_NORMAL))))
             .tooltip(phoenix_ui_kit::tooltip::tip(phoenix_settings_ui::platforms::platform_label(&kind)))
             .child(platform_icon(&kind, 28.))
+            .a11y_button(|| phoenix_settings_ui::platforms::platform_label(&kind).to_string().into())
             .on_click(cx.listener(move |_, _, _, cx| {
                 let kind = kind.clone();
                 set_links(|g| add_link(g, &kind), base.clone());
@@ -2254,6 +2273,7 @@ pub fn links_modal<H: ModalsHost>(app: &H, s: &State, e: &Editor, cx: &mut Cx<H>
                             .child(text(kit::s(a, "name"), 12., 16., FontWeight::SEMIBOLD, idx::TEXT_STRONG).truncate())
                             .when(!desc.is_empty(), |d| d.child(text(desc, 12., 16., FontWeight::NORMAL, idx::TEXT_DEFAULT).truncate())),
                     )
+                    .a11y_button(|| kit::s(a, "name").into())
                     .on_click(cx.listener(move |_, _, _, cx| {
                         let id = id.clone();
                         set_links(|g| add_app_link(g, &id), base.clone());
@@ -2322,6 +2342,7 @@ fn members<H: ModalsHost>(app: &H, s: &State, e: &Editor, cx: &mut Cx<H>) -> Any
                         .cursor_pointer()
                         .group("ss-role-rm")
                         .child(gpui::svg().path(phoenix_theme::icons::path("settings/circle-x")).size(z(16.)).text_color(c(tok(idx::INTERACTIVE_TEXT_DEFAULT))).group_hover("ss-role-rm", |s| s.text_color(c(tok(idx::INTERACTIVE_TEXT_HOVER)))))
+                        .a11y_button(|| phoenix_i18n::t!("common.delete"))
                         .on_click(cx.listener(move |a, ev: &gpui::ClickEvent, _, cx| {
                             cx.stop_propagation();
                             if ev.modifiers().shift {
@@ -2482,6 +2503,7 @@ pub fn editor<H: ModalsHost>(app: &H, s: &State, cx: &mut Cx<H>) -> AnyElement {
                     kit::icon_btn("ss-role-editor-more", "more-horizontal", 24., 20., false)
                         .when(menu, |b| {
                             b.tooltip(phoenix_ui_kit::tooltip::tip(phoenix_i18n::t!("gs.roles.more")))
+                                .a11y_button(|| phoenix_i18n::t!("gs.roles.more"))
                                 .on_click(move |ev, w, cx| {
                                     cx.stop_propagation();
                                     open_role_menu(guild, role, ev.position(), w);

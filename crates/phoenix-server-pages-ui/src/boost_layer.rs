@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use std::cell::Cell;
 
 use gpui::{AnyElement, Context, FontWeight, Hsla, IntoElement, ParentElement, SharedString, Styled, Window, div, img, prelude::*, rgb, rgba};
@@ -374,6 +375,7 @@ fn faq() -> AnyElement {
                 .gap(z(4.))
                 .when(on, |d| d.bg(tk(idx::BACKGROUND_SURFACE_HIGHEST)).border_color(tk(idx::BORDER_STRONG)))
                 .when(!on, |d| d.bg(tk(idx::BACKGROUND_BASE_LOW)).border_color(tk(idx::BORDER_SUBTLE)))
+                .a11y_button(|| phoenix_i18n::t!("a11y.faq", n = i + 1))
                 .on_click(move |_, w, _| {
                     FAQ_OPEN.with(|f| f.set(if f.get() == Some(i) { None } else { Some(i) }));
                     w.refresh();
@@ -571,6 +573,7 @@ pub fn render<H: BoostHost>(app: &H, window: &mut Window, cx: &mut Context<H>) -
         .justify_center()
         .cursor_pointer()
         .tooltip(phoenix_ui_kit::tooltip::tip(phoenix_i18n::t!("common.close")))
+        .a11y_button(|| phoenix_i18n::t!("common.close"))
         .on_click(cx.listener(|_, _, _, cx| {
             close();
             cx.notify();

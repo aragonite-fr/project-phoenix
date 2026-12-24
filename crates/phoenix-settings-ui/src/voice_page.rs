@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -180,6 +181,7 @@ fn select_box<H: VoicePageHost>(id: &'static str, label: SharedString, entries: 
         list = list.child(
             div()
                 .id(eid(format!("{id}-opt-{ix}")))
+                .a11y_selected(gpui::Role::ListBoxOption, selected, || text.clone())
                 .h(z(40.))
                 .px(z(8.))
                 .rounded(z(4.))
@@ -201,11 +203,13 @@ fn select_box<H: VoicePageHost>(id: &'static str, label: SharedString, entries: 
                 })),
         );
     }
+    let spoken = label.clone();
     div()
         .relative()
         .child(
             div()
                 .id(eid(format!("{id}-box")))
+                .a11y_combo(|| spoken.clone(), || spoken.clone())
                 .h(z(40.))
                 .pl(z(12.))
                 .pr(z(8.))
@@ -501,6 +505,7 @@ fn sensitivity<H: VoicePageHost>(p: &VoicePrefs, cx: &mut Context<H>) -> Div {
         .child(
             div()
                 .id("vs-auto-sens")
+                .a11y_toggle(gpui::Role::Switch, p.auto_sensitivity, || t!("voice.sensitivity"))
                 .group(controls::SWITCH_ROW)
                 .mb(z(16.))
                 .flex()
@@ -669,6 +674,7 @@ pub fn profile_row<H: VoicePageHost>(_: &H, cx: &mut Context<H>) -> AnyElement {
         let sel = p.audio_profile == i as u32;
         div()
             .id(eid(format!("vo-profile-{i}")))
+            .a11y_toggle(gpui::Role::RadioButton, sel, || t!(*t))
             .flex()
             .gap(z(12.))
             .cursor_pointer()
@@ -830,6 +836,7 @@ pub fn backgrounds<H: VoicePageHost>(app: &H, cx: &mut Context<H>) -> AnyElement
     let tile = |i: usize, inner: Div, badge: bool, selectable: bool, cx: &mut Context<H>| {
         div()
             .id(eid(format!("vo-bg-{i}")))
+            .a11y_button(|| phoenix_i18n::t!("a11y.background_n", n = i + 1))
             .relative()
             .w(z(162.))
             .h(z(94.))

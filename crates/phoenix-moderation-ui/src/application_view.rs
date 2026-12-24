@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use std::cell::RefCell;
 use std::collections::HashMap;
 
@@ -208,6 +209,7 @@ fn render_field<H: ApplicationHost>(app: &H, i: usize, f: &Value, answers: &Hash
                 .items_center()
                 .gap(z(8.))
                 .cursor_pointer()
+                .a11y_toggle(gpui::Role::CheckBox, agree, || phoenix_i18n::t!("a11y.accept_rules"))
                 .on_click(cx.listener(move |_, _, _, cx| {
                     set_answer(i, Answer::Agree(!agree));
                     cx.notify();
@@ -427,6 +429,7 @@ pub fn render<H: ApplicationHost>(app: &H, window: &mut Window, cx: &mut Context
                 .items_center()
                 .justify_center()
                 .cursor_pointer()
+                .a11y_button(|| phoenix_i18n::t!("common.close"))
                 .on_click(move |_, w, cx| close2(w, cx))
                 .child(gpui::svg().path(icons::path("close")).size(z(24.)).text_color(c(tok(idx::INTERACTIVE_TEXT_DEFAULT)))),
         );

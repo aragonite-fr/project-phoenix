@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use std::cell::{Cell, RefCell};
 
 use gpui::{AnimationExt as _, AnyElement, Context, FontWeight, IntoElement, ParentElement, SharedString, Styled, Window, div, img, prelude::*};
@@ -365,8 +366,10 @@ fn asset(u: &SharedString) -> AnyElement {
 }
 
 fn overlay_primary(id: SharedString, label: SharedString) -> gpui::Stateful<gpui::Div> {
+    let spoken = label.clone();
     div()
         .id(id)
+        .a11y_button(|| spoken)
         .w_full()
         .h(z(40.))
         .rounded(z(8.))
@@ -562,6 +565,7 @@ fn offer_header<H: ShopHost>(daily: &Daily, cx: &mut Context<H>) -> AnyElement {
                     .id("shop-daily-help")
                     .flex()
                     .cursor_pointer()
+                    .a11y_button(|| phoenix_i18n::t!("a11y.help"))
                     .on_click(move |_, _, cx| cx.open_url(&url))
                     .child(gpui::svg().path(phoenix_theme::icons::path("info")).size(z(18.)).flex_none().text_color(tk(idx::ICON_OVERLAY_LIGHT))),
             )
@@ -582,6 +586,7 @@ fn offer_header<H: ShopHost>(daily: &Daily, cx: &mut Context<H>) -> AnyElement {
         .line_height(z(20.))
         .font_weight(FontWeight::MEDIUM)
         .text_color(tk(idx::CONTROL_OVERLAY_SECONDARY_TEXT_DEFAULT))
+        .a11y_button(|| phoenix_i18n::t!("shop.daily_view_all"))
         .on_click(cx.listener(move |_, _, _, cx| {
             crate::page::open_collection(collection);
             cx.notify();

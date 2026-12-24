@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use gpui::{AnyElement, Context, Hsla, IntoElement, ParentElement, SharedString, Styled, div, prelude::*, svg};
 use phoenix_theme::{generated::idx, tok, z};
 use phoenix_ui_kit::tag::Tag as _;
@@ -71,9 +72,11 @@ pub fn named(name: &str, size: f32, color: Hsla) -> gpui::Svg {
 }
 
 pub fn participants_pill(open: bool) -> gpui::Stateful<gpui::Div> {
+    let spoken = phoenix_i18n::t!("a11y.participants");
     let white = t(idx::WHITE);
     div()
         .id("call-participants")
+        .a11y_button(|| spoken)
         .occlude()
         .h(z(32.))
         .p(z(4.))
@@ -95,8 +98,10 @@ pub fn participants_pill(open: bool) -> gpui::Stateful<gpui::Div> {
 }
 
 pub fn tile_overlay_button(id: SharedString, icon: &str, tip: SharedString, fade: f32) -> gpui::Stateful<gpui::Div> {
+    let spoken = tip.clone();
     div()
         .id(id)
+        .a11y_button(|| spoken)
         .flex_none()
         .size(z(32.))
         .rounded(z(8.))
@@ -172,7 +177,10 @@ pub fn center_button_full<H: 'static>(
     let bg = if active { hover } else { bg };
     let group: SharedString = format!("{id}-grp").into();
     let right_caret = caret.then(|| on_caret.clone()).flatten();
+    let spoken = tip.clone();
+    let caret_name: SharedString = format!("{tip}, {}", phoenix_i18n::t!("a11y.expand")).into();
     let btn = phoenix_ui_kit::hover::track(div().id(id), call_key(id))
+        .a11y_button(|| spoken)
         .size(z(40.))
         .flex_none()
         .flex()
@@ -210,6 +218,7 @@ pub fn center_button_full<H: 'static>(
                 .cursor_pointer()
                 .child(named(if active { "chevron-up" } else { "chevron" }, 16., caret_color))
                 .id(SharedString::from(format!("{id}-caret")))
+                .a11y_button(|| caret_name)
                 .node("button", || format!("{}-caret", call_node(id)))
                 .occlude()
                 .when_some(caret_tip, |d, tip| d.tip(tip))
@@ -233,8 +242,10 @@ pub fn section() -> gpui::Div {
 }
 
 pub fn tray_icon(id: &'static str, icon: gpui::Svg, tip: SharedString) -> gpui::Stateful<gpui::Div> {
+    let spoken = tip.clone();
     div()
         .id(id)
+        .a11y_button(|| spoken)
         .size(z(24.))
         .rounded(z(8.))
         .flex()

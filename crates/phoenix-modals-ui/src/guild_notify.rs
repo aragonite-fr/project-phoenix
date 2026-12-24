@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use gpui::{AnyElement, Context, Entity, FontWeight, IntoElement, ParentElement, SharedString, Styled, deferred, div, prelude::*};
 use gpui_component::input::InputState;
 use phoenix_api::rest::settings::RaidAlerts;
@@ -130,8 +131,10 @@ fn with_state(f: impl FnOnce(&mut State)) {
 
 fn row(id: impl Into<gpui::ElementId>, title: SharedString, desc: Option<SharedString>, on: bool) -> gpui::Stateful<gpui::Div> {
     let id: gpui::ElementId = id.into();
+    let spoken = title.clone();
     div()
         .id(id.clone())
+        .a11y_toggle(gpui::Role::Switch, on, || spoken)
         .flex()
         .items_start()
         .gap(z(24.))
@@ -298,9 +301,9 @@ fn picker<H: NotifyHost>(app: &H, s: &State, cx: &mut Context<H>) -> AnyElement 
             with_state(|s| s.picker = true);
             cx.notify();
         }))
-        .child(div().flex_1().min_w_0().child(gpui_component::input::Input::new(&search).appearance(false).bordered(false).px(z(0.)).text_size(z(16.)).line_height(z(20.))))
+        .child(div().flex_1().min_w_0().child(gpui_component::input::Input::new(&search).aria_label(phoenix_i18n::t!("gn.override")).appearance(false).bordered(false).px(z(0.)).text_size(z(16.)).line_height(z(20.))))
         .child(
-            div().id("gn-ov-chevron").flex_none().w(z(26.)).mr(z(8.)).h_full().flex().items_center().justify_end().cursor_pointer().on_click(cx.listener(|_, _, _, cx| {
+            div().id("gn-ov-chevron").flex_none().w(z(26.)).mr(z(8.)).h_full().flex().items_center().justify_end().cursor_pointer().a11y_button(|| phoenix_i18n::t!("a11y.expand")).on_click(cx.listener(|_, _, _, cx| {
                 cx.stop_propagation();
                 with_state(|s| s.picker = !s.picker);
                 cx.notify();
@@ -371,6 +374,7 @@ fn option_list<H: NotifyHost>(app: &H, guild: Id, q: &str, cx: &mut Context<H>) 
                         .text_color(c(tok(idx::INPUT_PLACEHOLDER_TEXT_DEFAULT)))
                         .child(n)
                 }))
+                .a11y_button(|| ch.name.to_string().into())
                 .on_click(cx.listener(move |_, _, w, cx| {
                     let mut search = None;
                     with_state(|s| {
@@ -494,6 +498,7 @@ fn override_table<H: NotifyHost>(app: &H, s: &State, cx: &mut Context<H>) -> Any
                     .text_color(c(tok(idx::ICON_SUBTLE)))
                     .group_hover("gn-ov-rm", |s| s.text_color(c(tok(idx::ICON_STRONG)))),
             )
+            .a11y_button(|| phoenix_i18n::t!("common.delete"))
             .on_click(cx.listener(move |a, _, _, cx| {
                 with_state(|s| {
                     s.added.retain(|x| *x != cid);

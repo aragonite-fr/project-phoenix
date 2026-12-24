@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use std::cell::RefCell;
 
 use gpui::{
@@ -239,7 +240,7 @@ pub fn valid_tag(s: &str) -> bool {
     (2..=4).contains(&n) && s.chars().all(|c| c.is_alphanumeric())
 }
 
-fn tile(id: impl Into<gpui::ElementId>, selected: bool, locked: bool) -> gpui::Stateful<gpui::Div> {
+fn tile(id: impl Into<gpui::ElementId>, label: SharedString, selected: bool, locked: bool) -> gpui::Stateful<gpui::Div> {
     let border = match (selected, locked) {
         (true, false) => idx::BRAND_400,
         (true, true) => idx::BORDER_STRONG,
@@ -247,6 +248,7 @@ fn tile(id: impl Into<gpui::ElementId>, selected: bool, locked: bool) -> gpui::S
     };
     div()
         .id(id.into())
+        .a11y_toggle(gpui::Role::RadioButton, selected, || label)
         .size(z(64.))
         .flex_none()
         .rounded(z(4.))
@@ -446,7 +448,7 @@ pub fn render<H: crate::Host>(app: &H, guild: Id, cx: &mut Context<H>) -> AnyEle
     let mut badges = Vec::new();
     for kind in DISPLAY {
         let sel = kind == badge;
-        let mut tl = tile(("gs2-badge", kind as usize), sel, locked).tooltip(
+        let mut tl = tile(("gs2-badge", kind as usize), phoenix_i18n::t!(clan_badges::label_key(kind)), sel, locked).tooltip(
             phoenix_ui_kit::tooltip::tip(phoenix_i18n::t!(clan_badges::label_key(kind))),
         );
         match badge_art(kind, None, None, 32.) {
@@ -478,7 +480,7 @@ pub fn render<H: crate::Host>(app: &H, guild: Id, cx: &mut Context<H>) -> AnyEle
     };
     let mut colors = Vec::new();
     for (i, (p, s)) in PALETTES.iter().copied().enumerate() {
-        let mut choice = tile(("gs2-color", i), preset == Some(i), locked);
+        let mut choice = tile(("gs2-color", i), phoenix_i18n::t!("a11y.tag_color", n = i + 1), preset == Some(i), locked);
         if let Some(art) = badge_art(badge, Some(p), Some(s), 32.) {
             choice = choice.child(art);
         } else if let Some([r, g, b]) = super::tag_colors::hex_to_rgb(p) {
@@ -488,7 +490,7 @@ pub fn render<H: crate::Host>(app: &H, guild: Id, cx: &mut Context<H>) -> AnyEle
         colors.push(choice.on_click(cx.listener(set_colors(Some(p), Some(s)))));
     }
     colors.push(
-        tile("gs2-color-reset", reset, locked)
+        tile("gs2-color-reset", phoenix_i18n::t!("gs2.tag_color_reset"), reset, locked)
             .relative()
             .tooltip(phoenix_ui_kit::tooltip::tip(phoenix_i18n::t!("gs2.tag_color_reset")))
             .children(badge_art(badge, None, None, 32.))
@@ -510,7 +512,7 @@ pub fn render<H: crate::Host>(app: &H, guild: Id, cx: &mut Context<H>) -> AnyEle
         sc.unwrap_or(PALETTES[0].1).to_owned(),
     );
     colors.push(
-        tile("gs2-color-custom", !reset && preset.is_none(), locked)
+        tile("gs2-color-custom", phoenix_i18n::t!("a11y.color_custom"), !reset && preset.is_none(), locked)
             .relative()
             .child(super::icon(
                 "server/dropper",
@@ -541,7 +543,7 @@ pub fn render<H: crate::Host>(app: &H, guild: Id, cx: &mut Context<H>) -> AnyEle
                 phoenix_i18n::t!("gs2.tag_enable"),
             ))
             .child(
-                switch("gs2-tag-enable", enabled).on_click(cx.listener(move |_, _, _, cx| {
+                switch("gs2-tag-enable", enabled).a11y_toggle(gpui::Role::Switch, enabled, || phoenix_i18n::t!("gs2.tag_enable")).on_click(cx.listener(move |_, _, _, cx| {
                     draft(guild, |d| d.enabled = Some(!enabled));
                     cx.notify();
                 })),

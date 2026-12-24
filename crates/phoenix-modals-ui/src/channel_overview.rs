@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use std::rc::Rc;
 
 use gpui::{AnyElement, App, Context, FontWeight, IntoElement, ParentElement, SharedString, Styled, div, prelude::*};
@@ -10,7 +11,6 @@ use phoenix_theme::{c, generated::idx, tok, z};
 use phoenix_ui_kit::controls::{BtnKind, button, checkbox_option};
 
 use crate::{
-    card::input_box,
     channel_settings::{AUTO_ARCHIVE, REGIONS, REQUIRE_TAG, SLOWMODE, State, TAG_MAX, TagDraft, slowmode_label, tag_json, with_state},
     host::{Field, ModalsHost},
     settings_form::{OnPick, description, dropdown, field, format_toolbar, helper, info_notice, radio_group, switch_field, text, value_slider, wrap_selection},
@@ -96,7 +96,7 @@ fn topic_block<H: ModalsHost>(s: &State, forum: bool, cx: &mut Context<H>) -> Op
                     .py(z(4.))
                     .text_size(z(16.))
                     .line_height(z(22.))
-                    .child(Textarea::new(&area).appearance(false).bordered(false))
+                    .child(Textarea::new(&area).appearance(false).bordered(false).aria_label(phoenix_i18n::t!("a11y.channel_topic")))
                     .child(div().absolute().right(z(13.)).bottom(z(10.)).child(text(left.to_string(), 14., 18., if left < 0 { idx::TEXT_FEEDBACK_CRITICAL } else { idx::TEXT_DEFAULT }).font_weight(FontWeight::SEMIBOLD))),
             )
             .into_any_element(),
@@ -120,7 +120,7 @@ pub fn render<H: ModalsHost>(app: &H, s: &State, cx: &mut Context<H>) -> AnyElem
     let mut d = div().flex().flex_col().gap(z(24.));
     if let Some(i) = &s.name {
         let key = if kind == ChannelKind::Category { "admin.category_name" } else { "admin.channel_name" };
-        d = d.child(field(phoenix_i18n::t!(key), None, input_box(i).pl(z(10.)).pr(z(4.)).gap(z(4.)).child(div().flex_none().w(z(32.)).h(z(30.)).flex().items_center().child(emoji_button("cs-name-emoji", Field::ChannelName, 30., 18., 12., cx))), None));
+        d = d.child(field(phoenix_i18n::t!(key), None, crate::card::input_box_named(i, Some(phoenix_i18n::t!(key))).pl(z(10.)).pr(z(4.)).gap(z(4.)).child(div().flex_none().w(z(32.)).h(z(30.)).flex().items_center().child(emoji_button("cs-name-emoji", Field::ChannelName, 30., 18., 12., cx))), None));
     }
     if kind == ChannelKind::Category {
         return d.child(illustration()).into_any_element();
@@ -136,7 +136,7 @@ pub fn render<H: ModalsHost>(app: &H, s: &State, cx: &mut Context<H>) -> AnyElem
             let mut row = div().flex().flex_wrap().items_center().gap(z(8.)).mb(z(16.));
             for (n, t) in s.tags.iter().enumerate() {
                 let tag = t.clone();
-                row = row.child(tag_pill(n, t).on_click(cx.listener(move |_, _, _, cx| {
+                row = row.child(tag_pill(n, t).a11y_button(|| crate::server_settings::kit::s(&tag, "name").into()).on_click(cx.listener(move |_, _, _, cx| {
                     let d = TagDraft::edit(n, &tag);
                     with_state(|s| s.tag_edit = Some(d));
                     cx.notify();
@@ -153,6 +153,7 @@ pub fn render<H: ModalsHost>(app: &H, s: &State, cx: &mut Context<H>) -> AnyElem
                     .flex()
                     .items_center()
                     .justify_center()
+                    .a11y_button(|| phoenix_i18n::t!("a11y.new_tag"))
                     .on_click(cx.listener(|_, _, _, cx| {
                         with_state(|s| s.tag_edit = Some(TagDraft::new()));
                         cx.notify();
@@ -185,6 +186,7 @@ pub fn render<H: ModalsHost>(app: &H, s: &State, cx: &mut Context<H>) -> AnyElem
                                 .id("cs-react-remove")
                                 .cursor_pointer()
                                 .hover(|d| d.underline())
+                                .a11y_button(|| phoenix_i18n::t!("cs.remove"))
                                 .on_click(cx.listener(|_, _, _, cx| {
                                     with_state(|s| s.default_reaction = None);
                                     cx.notify();
@@ -347,6 +349,7 @@ pub fn emoji_button<H: ModalsHost>(id: &'static str, f: Field, w: f32, h: f32, p
         .justify_center()
         .cursor_pointer()
         .group(id)
+        .a11y_button(|| phoenix_i18n::t!("a11y.choose_emoji"))
         .on_click(cx.listener(move |a, _, w, cx| a.open_emoji_field(f, w, cx)))
         .child(
             gpui::svg()
@@ -496,13 +499,14 @@ pub fn tag_modal<H: ModalsHost>(s: &State, t: &TagDraft, cx: &mut Context<H>) ->
                 Some(g) => div()
                     .id("cs-tag-emoji")
                     .cursor_pointer()
+                    .a11y_button(|| phoenix_i18n::t!("a11y.choose_emoji"))
                     .on_click(cx.listener(|a, _, w, cx| a.open_emoji_field(Field::TagEmoji, w, cx)))
                     .child(g)
                     .into_any_element(),
                 None => emoji_button("cs-tag-emoji", Field::TagEmoji, 18., 18., 0., cx).into_any_element(),
             }),
         )
-        .children(t.name.as_ref().map(|i| div().flex_1().min_w_0().child(gpui_component::input::Input::new(i).appearance(false).bordered(false))))
+        .children(t.name.as_ref().map(|i| div().flex_1().min_w_0().child(gpui_component::input::Input::new(i).appearance(false).bordered(false).aria_label(phoenix_i18n::t!("a11y.tag_name")))))
         .when(editing, |d| {
             d.child(
                 div()
@@ -515,6 +519,7 @@ pub fn tag_modal<H: ModalsHost>(s: &State, t: &TagDraft, cx: &mut Context<H>) ->
                     .justify_center()
                     .cursor_pointer()
                     .hover(|d| d.bg(c(tok(idx::BACKGROUND_MOD_SUBTLE))))
+                    .a11y_button(|| phoenix_i18n::t!("cs.remove"))
                     .on_click(cx.listener(|_, _, w, cx| {
                         let mut input = None;
                         with_state(|s| {
@@ -578,7 +583,7 @@ pub fn tag_modal<H: ModalsHost>(s: &State, t: &TagDraft, cx: &mut Context<H>) ->
             .w_full()
             .flex()
             .justify_between()
-            .child(crate::settings_form::critical_secondary("cs-tag-delete", phoenix_i18n::t!("cs.tag_delete")).h(z(40.)).px(z(16.)).text_size(z(16.)).line_height(z(20.)).on_click(move |_, w, cx| {
+            .child(crate::settings_form::critical_secondary("cs-tag-delete", phoenix_i18n::t!("cs.tag_delete")).h(z(40.)).px(z(16.)).text_size(z(16.)).line_height(z(20.)).a11y_button(|| phoenix_i18n::t!("cs.tag_delete")).on_click(move |_, w, cx| {
                 with_state(|s| {
                     if let Some(i) = index.filter(|i| *i < s.tags.len()) {
                         s.tags.remove(i);

@@ -203,6 +203,14 @@ pub fn sub_frame(id: &'static str, width: f32, title: SharedString, body: AnyEle
 }
 
 pub fn input_box(i: &Entity<InputState>) -> gpui::Div {
+    input_box_named(i, None)
+}
+
+pub fn input_box_named(i: &Entity<InputState>, name: Option<SharedString>) -> gpui::Div {
+    let mut input = Input::new(i).appearance(false).bordered(false).px(z(0.)).text_size(z(16.)).line_height(z(20.));
+    if let Some(name) = name {
+        input = input.aria_label(name);
+    }
     div()
         .h(z(40.))
         .px(z(12.))
@@ -213,10 +221,18 @@ pub fn input_box(i: &Entity<InputState>) -> gpui::Div {
         .flex()
         .items_center()
         .text_size(z(16.))
-        .child(Input::new(i).appearance(false).bordered(false).px(z(0.)).text_size(z(16.)).line_height(z(20.)))
+        .child(input)
 }
 
 pub fn area_box(a: &Entity<TextareaState>, rows: usize) -> gpui::Div {
+    area_box_named(a, rows, None)
+}
+
+pub fn area_box_named(a: &Entity<TextareaState>, rows: usize, name: Option<SharedString>) -> gpui::Div {
+    let mut area = Textarea::new(a).appearance(false).bordered(false);
+    if let Some(name) = name {
+        area = area.aria_label(name);
+    }
     div()
         .h(z(rows as f32 * 20.8 + 24.))
         .px(z(10.))
@@ -226,7 +242,7 @@ pub fn area_box(a: &Entity<TextareaState>, rows: usize) -> gpui::Div {
         .border_1()
         .border_color(c(tok(idx::INPUT_BORDER_DEFAULT)))
         .text_size(z(16.))
-        .child(Textarea::new(a).appearance(false).bordered(false))
+        .child(area)
 }
 
 #[cfg(test)]

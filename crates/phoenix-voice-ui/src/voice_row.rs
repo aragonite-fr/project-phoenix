@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use std::cell::RefCell;
 use std::collections::HashMap;
 
@@ -119,6 +120,7 @@ pub fn options_button<H: VoiceRowHost>(user: Id, guild: Option<Id>, _in_call: bo
                 .size(z(16.))
                 .text_color(c(tok(idx::CHANNELS_DEFAULT))),
         )
+        .a11y_button(|| phoenix_i18n::t!("header.more"))
         .on_click(move |ev, window, cx| {
             cx.stop_propagation();
             H::open_user_menu(user, guild, ev.position(), window);
@@ -442,6 +444,7 @@ pub fn stream_preview<H: VoiceRowHost>(app: &H, user: Id, entity: gpui::Entity<H
                     .text_color(c(tok(idx::CONTROL_CONNECTED_TEXT_DEFAULT)))
                     .child(svg().path(phoenix_theme::icons::path("voice/screen")).size(z(16.)).text_color(c(tok(idx::CONTROL_CONNECTED_TEXT_DEFAULT))))
                     .child(phoenix_i18n::t!("voice.watch_stream"))
+                    .a11y_button(|| phoenix_i18n::t!("voice.watch_stream"))
                     .on_click(move |_, _, cx| {
                         let k = watch_key.clone();
                         entity.update(cx, |a, cx| watch_from_sidebar(a, k, cx));

@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use crate::ui::tooltip::Tipped as _;
 use gpui::{AnyElement, Context, FontWeight, IntoElement, ParentElement, SharedString, Styled, div, prelude::*};
 
@@ -47,8 +48,10 @@ pub fn on_key(app: &mut PhoenixApp, ks: &gpui::Keystroke, cx: &mut Context<Phoen
 }
 
 fn action(id: &'static str, icon: &'static str, bg: usize, hover: usize, tip: SharedString) -> gpui::Stateful<gpui::Div> {
+    let spoken = tip.clone();
     div()
         .id(id)
+        .a11y_button(|| spoken)
         .line_height(z(0.))
         .size(z(56.))
         .rounded_full()

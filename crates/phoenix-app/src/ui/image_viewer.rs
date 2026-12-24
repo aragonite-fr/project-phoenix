@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use crate::theme::z;
 use gpui::{AnyElement, App, FontWeight, ParentElement, Styled, Window, div, img, prelude::*, px};
 
@@ -12,6 +13,13 @@ const SCRIM_LIGHTBOX: f32 = 235. / 255.;
 fn action(id: &'static str, icon: &str) -> gpui::Stateful<gpui::Div> {
     div()
         .id(id)
+        .a11y_button(move || match id {
+            "viewer-zoom" => crate::t!("a11y.zoom_image"),
+            "viewer-forward" => crate::t!("a11y.forward_media"),
+            "viewer-save" => crate::t!("a11y.download_media"),
+            "viewer-open" => crate::t!("viewer.open_browser"),
+            _ => crate::t!("header.more"),
+        })
         .size(z(32.))
         .flex_none()
         .flex()
@@ -98,6 +106,7 @@ pub fn render(window: &mut Window, cx: &mut App) -> Option<AnyElement> {
 
     let close = div()
         .id("viewer-close")
+        .a11y_button(|| crate::t!("common.close"))
         .absolute()
         .right_0()
         .top_0()

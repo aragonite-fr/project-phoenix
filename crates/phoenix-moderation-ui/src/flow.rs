@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 
@@ -348,8 +349,9 @@ fn txt(t: impl Into<SharedString>, size: f32, line: f32, weight: FontWeight, col
 }
 
 fn nav_button(id: &'static str, label: SharedString, kind: BtnKind, icon: Option<(&'static str, bool)>, disabled: bool) -> gpui::Stateful<gpui::Div> {
+    let spoken = label.clone();
     let fg = if matches!(kind, BtnKind::Primary) { idx::CONTROL_PRIMARY_TEXT_DEFAULT } else { idx::CONTROL_SECONDARY_TEXT_DEFAULT };
-    let b = button(id, SharedString::default(), kind).gap(z(8.));
+    let b = button(id, SharedString::default(), kind).a11y_button(|| spoken).gap(z(8.));
     let ic = |name: &'static str| gpui::svg().path(icons::path(name)).flex_none().size(z(20.)).text_color(c(tok(fg)));
     let b = match icon {
         Some((name, true)) => b.child(ic(name)).child(label),
@@ -518,6 +520,7 @@ fn member_bubble(n: u64) -> gpui::Div {
 fn option_card<H: JoinHost>(idx_: usize, opt: &OnboardingOption, selected: bool, pid: String, single: bool, count: u64, cx: &mut Context<H>) -> AnyElement {
     let oid = opt.id.clone();
     let emoji = opt.emoji.clone();
+    let spoken: SharedString = opt.title.clone().into();
     div()
         .id(("onb-opt", idx_))
         .relative()
@@ -537,6 +540,7 @@ fn option_card<H: JoinHost>(idx_: usize, opt: &OnboardingOption, selected: bool,
                 .active(|s| s.bg(c(tok(idx::OPACITY_BLURPLE_12))))
         })
         .cursor_pointer()
+        .a11y_toggle(gpui::Role::CheckBox, selected, || spoken.clone())
         .on_click(cx.listener(move |_, _, _, cx| {
             pick_option(&pid, &oid, single, cx);
         }))
@@ -633,6 +637,7 @@ fn dropdown<H: JoinHost>(prompt: &OnboardingPrompt, chosen: &HashSet<String>, op
         .hover(|s| s.border_color(c(tok(idx::INPUT_BORDER_HOVER))))
         .bg(c(tok(idx::INPUT_BACKGROUND_DEFAULT)))
         .cursor_pointer()
+        .a11y_button(|| phoenix_i18n::t!("a11y.expand"))
         .on_click(cx.listener(|_, _, _, cx| {
             STATE.with(|s| {
                 let mut st = s.borrow_mut();
@@ -690,6 +695,7 @@ fn dropdown<H: JoinHost>(prompt: &OnboardingPrompt, chosen: &HashSet<String>, op
     for (n, o) in prompt.options.iter().enumerate() {
         let on = chosen.contains(&o.id);
         let (pid, oid, single) = (prompt.id.clone(), o.id.clone(), prompt.single_select);
+        let spoken: SharedString = o.title.clone().into();
         list = list.child(
             div()
                 .id(("onb-dd-opt", n))
@@ -701,6 +707,7 @@ fn dropdown<H: JoinHost>(prompt: &OnboardingPrompt, chosen: &HashSet<String>, op
                 .rounded(z(4.))
                 .cursor_pointer()
                 .hover(|s| s.bg(c(tok(idx::BACKGROUND_MOD_SUBTLE))))
+                .a11y_toggle(gpui::Role::CheckBox, on, || spoken.clone())
                 .on_click(cx.listener(move |_, _, _, cx| pick_option(&pid, &oid, single, cx)))
                 .when(!o.emoji.is_empty(), |d| d.child(emoji_element(&o.emoji, f32::from(z(20.)))))
                 .child(txt(o.title.clone(), 16., 20., FontWeight::MEDIUM, idx::TEXT_STRONG).flex_1())

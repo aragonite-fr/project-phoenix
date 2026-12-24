@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use std::cell::{Cell, RefCell};
 
 use chrono::{DateTime, Utc};
@@ -667,11 +668,11 @@ fn tile<H: QuestHost>(q: &Quest, premium: bool, cx: &mut Context<H>) -> AnyEleme
                         .gap(z(16.))
                         .when(matches!(q.task, Task::Video { .. }), |d| {
                             let cta = Cta::Video { quest: q.id, enroll: !q.enrolled };
-                            d.child(util_button("play").id(("quest-play", q.id)).cursor_pointer().on_click(cx.listener(move |a, _, _, cx| run(a, &cta, cx))))
+                            d.child(util_button("play").id(("quest-play", q.id)).cursor_pointer().a11y_button(|| phoenix_i18n::t!("a11y.play")).on_click(cx.listener(move |a, _, _, cx| run(a, &cta, cx))))
                         })
                         .child({
                             let target = q.clone();
-                            util_button("more-horizontal").id(("quest-more", q.id)).cursor_pointer().on_click(move |ev, w, _| {
+                            util_button("more-horizontal").id(("quest-more", q.id)).cursor_pointer().a11y_button(|| phoenix_i18n::t!("a11y.quest_options")).on_click(move |ev, w, _| {
                                 H::open_quest_menu(target.clone(), ev.position(), w);
                             })
                         }),
@@ -807,11 +808,13 @@ fn header_bar<H: QuestHost>(cx: &mut Context<H>) -> AnyElement {
     let balance = BALANCE.with(|b| b.get());
     let claimed_tab = CLAIMED_TAB.with(|c| c.get());
     let tab = |id: &'static str, label: SharedString, on: bool, claimed: bool| {
+        let spoken = label.clone();
         div()
             .id(id)
             .border_b_2()
             .border_color(if on { tk(idx::ICON_STRONG) } else { gpui::transparent_black() })
             .when(!on, |d| d.hover(|s| s.border_color(tk(idx::BRAND_500))))
+            .a11y_selected(gpui::Role::Tab, on, || spoken.clone())
             .on_click(move |_, w, _| {
                 CLAIMED_TAB.with(|c| c.set(claimed));
                 POPOUT.with(|p| p.set(None));
@@ -842,6 +845,7 @@ fn header_bar<H: QuestHost>(cx: &mut Context<H>) -> AnyElement {
                 .id("quests-balance")
                 .pl(z(8.))
                 .cursor_pointer()
+                .a11y_button(|| phoenix_i18n::t!("a11y.orbs_balance"))
                 .on_click(cx.listener(|a, _, _, cx| open_orbs_shop(a, cx)))
                 .child(
                     div()
@@ -883,9 +887,9 @@ fn sponsored_hero<H: QuestHost>(h: Sponsored, blurred: bool, cx: &mut Context<H>
     };
     let mut row = div().flex().items_center().gap(z(8.));
     if let Some((url, label)) = h.cta.clone() {
-        row = row.child(btn("quests-hero-cta", true).child(label).on_click(move |_, _, cx| cx.open_url(&url)));
+        row = row.child(btn("quests-hero-cta", true).child(label.clone()).a11y_button(|| label).on_click(move |_, _, cx| cx.open_url(&url)));
     }
-    row = row.child(btn("quests-hero-list", false).child(phoenix_i18n::t!("quests.see_quests")).on_click(cx.listener(|_, _, _, cx| {
+    row = row.child(btn("quests-hero-list", false).child(phoenix_i18n::t!("quests.see_quests")).a11y_button(|| phoenix_i18n::t!("quests.see_quests")).on_click(cx.listener(|_, _, _, cx| {
         phoenix_ui_kit::scrollbar::handle("quests-scroll").set_offset(gpui::point(gpui::px(0.), -z(HERO_H + 64.)));
         cx.notify();
     })));
@@ -1014,7 +1018,8 @@ fn hero<H: QuestHost>(width: f32, cx: &mut Context<H>) -> AnyElement {
             .text_size(z(16.))
             .line_height(z(20.))
             .font_weight(FontWeight::MEDIUM)
-            .child(label)
+            .child(label.clone())
+            .a11y_button(|| label)
             .on_click(cx.listener(move |a, _, _, cx| if light { open_orbs_shop(a, cx) } else { cx.open_url(PAID_TERMS_ORBS) }))
     };
     div()

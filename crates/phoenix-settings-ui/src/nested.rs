@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use gpui::{AnyElement, Context, Div, FontWeight, IntoElement, ParentElement, SharedString, Styled, div, prelude::*, relative};
 
 use parking_lot::RwLock;
@@ -287,6 +288,7 @@ fn mfa<H: NestedHost>(app: &H, cx: &mut Context<H>) -> Div {
             .child(
                 div()
                     .id("mfa-sms-reveal")
+                    .a11y_button(|| phoenix_i18n::t!("common.reveal"))
                     .text_size(z(16.))
                     .line_height(z(20.))
                     .font_weight(FontWeight::MEDIUM)
@@ -342,6 +344,7 @@ fn family_tabs<H: NestedHost>(tab: usize, cx: &mut Context<H>) -> Div {
         let bar = |color: usize| div().absolute().left_0().right_0().bottom(z(-1.)).h(z(2.)).rounded_t(z(2.)).bg(c(tok(color)));
         div()
             .id(("family-tab", ix))
+            .a11y_selected(gpui::Role::Tab, active, || phoenix_i18n::t!(key))
             .group("family-tab")
             .relative()
             .when(ix > 0, |d| d.ml(z(30.)))
@@ -706,6 +709,7 @@ fn security_keys<H: NestedHost>(app: &H, cx: &mut Context<H>) -> AnyElement {
                 .child(
                     div()
                         .id(SharedString::from(format!("mfa-key-{}", k.id)))
+                        .a11y_button(|| phoenix_i18n::t!("common.delete"))
                         .size(z(32.))
                         .rounded(z(8.))
                         .flex()

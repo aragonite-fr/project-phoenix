@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use gpui::{AnyElement, Context, Div, FontWeight, IntoElement, ParentElement, SharedString, Styled, div, prelude::*};
 use phoenix_backend::types::account::AccountInfo;
 use phoenix_theme::{c, generated::idx, tok, z};
@@ -41,6 +42,7 @@ pub fn value_chevron(v: Option<SharedString>) -> AnyElement {
 pub fn reveal_button<H: SettingsHost>(id: &'static str, shown: bool, on: impl Fn(&mut H) + 'static, cx: &mut Context<H>) -> AnyElement {
     div()
         .id(id)
+        .a11y_button(|| if shown { phoenix_i18n::t!("common.hide") } else { phoenix_i18n::t!("common.reveal") })
         .text_size(z(16.))
         .line_height(z(20.))
         .font_weight(FontWeight::MEDIUM)
@@ -106,6 +108,7 @@ pub fn standing_rows<H: NestedHost>(info: &AccountInfo, cx: &mut Context<H>) -> 
     rows.push(
         div()
             .id("acct-standing")
+            .a11y_button(|| phoenix_i18n::t!("settings.account.status"))
             .cursor_pointer()
             .on_click(cx.listener(|a, _, _, cx| crate::nested::open(a, crate::nested::Nested::Standing, cx)))
             .child(leading_item("check", ok, phoenix_i18n::t!("settings.account.status"), state.description(), value_chevron(Some(state.label()))))

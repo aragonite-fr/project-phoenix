@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use gpui::{AnyElement, Context, IntoElement, ParentElement, Styled, div, prelude::*};
 
 use phoenix_theme::{c, generated::idx, tok, z};
@@ -67,7 +68,7 @@ pub fn current<H: SettingsHost>(app: &H, cx: &mut Context<H>) -> AnyElement {
             .text_color(c(tok(idx::INTERACTIVE_TEXT_ACTIVE))).child(current))
         .child(div().flex().items_center().gap(z(4.)).text_size(z(14.)).line_height(z(18.))
             .child(div().text_color(c(tok(idx::TEXT_MUTED))).child(phoenix_i18n::t!("sp.rg.cant_find")))
-            .child(div().id("rg-add").cursor_pointer().text_color(c(tok(idx::TEXT_LINK)))
+            .child(div().id("rg-add").a11y_button(|| phoenix_i18n::t!("common.add")).cursor_pointer().text_color(c(tok(idx::TEXT_LINK)))
                 .child(phoenix_i18n::t!("sp.rg.add"))
                 .on_click(cx.listener(|a, _, _, cx| {
                     if let Some(s) = a.settings_mut() {

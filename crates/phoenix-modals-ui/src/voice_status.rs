@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use std::sync::Arc;
 
 use gpui::{AnyElement, App, Context, Entity, FontWeight, IntoElement, ParentElement, SharedString, Styled, Window, div, img, prelude::*};
@@ -95,6 +96,7 @@ fn emoji_button<H: VoiceStatusHost>(cx: &mut Context<H>) -> AnyElement {
         .justify_center()
         .cursor_pointer()
         .group("vstatus-emoji")
+        .a11y_button(|| phoenix_i18n::t!("a11y.choose_emoji"))
         .on_click(cx.listener(|a, _, w, cx| a.open_voice_status_emoji(w, cx)))
         .child(
             gpui::svg()
@@ -189,6 +191,7 @@ pub fn render<H: VoiceStatusHost>(s: &State, cx: &mut Context<H>) -> AnyElement 
                 .justify_center()
                 .cursor_pointer()
                 .hover(|st| st.bg(c(tok(idx::CONTROL_ICON_ONLY_BACKGROUND_HOVER))))
+                .a11y_button(|| phoenix_i18n::t!("common.close"))
                 .on_click({
                     let close = close2.clone();
                     move |_, w, cx| close(w, cx)

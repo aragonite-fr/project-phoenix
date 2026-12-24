@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use std::rc::Rc;
 
 use gpui::{AnyElement, Context, Div, FontWeight, IntoElement, ParentElement, SharedString, Stateful, Styled, div, prelude::*};
@@ -63,8 +64,10 @@ pub fn divider() -> Div {
 }
 
 pub fn switch_field<H: ModalsHost>(id: &'static str, label: SharedString, desc: Option<SharedString>, on: bool, flip: impl Fn(&mut State) + 'static, cx: &mut Cx<H>) -> AnyElement {
+    let spoken = label.clone();
     div()
         .id(id)
+        .a11y_toggle(gpui::Role::Switch, on, || spoken)
         .flex()
         .gap(z(24.))
         .group(phoenix_ui_kit::controls::SWITCH_ROW)
@@ -99,9 +102,11 @@ pub fn select_box(id: impl Into<gpui::ElementId>, value: AnyElement, open: bool)
         .when(open, |d| d.child(div().absolute().top(z(-1.)).bottom(z(-1.)).left(z(-1.)).right(z(-1.)).rounded(z(8.)).border_2().border_color(c(tok(idx::INPUT_BORDER_ACTIVE)))))
 }
 
-pub fn dropdown<H: ModalsHost>(s: &State, id: &'static str, value: AnyElement, opts: Vec<SharedString>, cur: Option<usize>, on_pick: OnPick<H>, cx: &mut Cx<H>) -> AnyElement {
+#[allow(clippy::too_many_arguments)]
+pub fn dropdown<H: ModalsHost>(s: &State, id: &'static str, name: SharedString, value: AnyElement, opts: Vec<SharedString>, cur: Option<usize>, on_pick: OnPick<H>, cx: &mut Cx<H>) -> AnyElement {
     let open = s.open_select == Some(id);
-    let field = select_box(SharedString::from(format!("ss-sel-{id}")), value, open).on_click(cx.listener(move |_, _, _, cx| {
+    let current = cur.and_then(|i| opts.get(i).cloned()).unwrap_or_default();
+    let field = select_box(SharedString::from(format!("ss-sel-{id}")), value, open).a11y_combo(|| name, || current).on_click(cx.listener(move |_, _, _, cx| {
         with_state(|s| s.open_select = if s.open_select == Some(id) { None } else { Some(id) });
         cx.notify();
     }));
@@ -132,6 +137,7 @@ pub fn dropdown<H: ModalsHost>(s: &State, id: &'static str, value: AnyElement, o
                 let f = on_pick.clone();
                 div()
                     .id(SharedString::from(format!("ss-sel-{id}-{i}")))
+                    .a11y_selected(gpui::Role::ListBoxOption, cur == Some(i), || o.clone())
                     .h(z(40.))
                     .pl(z(8.))
                     .pr(z(4.))

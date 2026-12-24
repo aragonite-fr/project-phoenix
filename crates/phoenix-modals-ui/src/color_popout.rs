@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -147,6 +148,7 @@ fn dropper() -> AnyElement {
         .cursor_pointer()
         .child(gpui::svg().path(phoenix_theme::icons::path("server/dropper")).size(z(16.)).text_color(c(tok(idx::INTERACTIVE_ICON_DEFAULT))))
         .tooltip(phoenix_ui_kit::tooltip::tip(phoenix_i18n::t!("color.pick_screen")))
+        .a11y_button(|| phoenix_i18n::t!("color.pick_screen"))
         .on_click(|_, window, cx| {
             cx.stop_propagation();
             let handle = window.window_handle();
@@ -299,7 +301,7 @@ pub fn render(key: &'static str, trigger: (f32, f32)) -> Option<AnyElement> {
         .gap(z(4.))
         .text_size(z(14.))
         .child(div().text_color(c(tok(idx::TEXT_MUTED))).child("#"))
-        .child(div().flex_1().min_w_0().child(Input::new(&hex).appearance(false).bordered(false).px(z(0.)).text_size(z(14.)).line_height(z(18.))))
+        .child(div().flex_1().min_w_0().child(Input::new(&hex).appearance(false).bordered(false).aria_label(phoenix_i18n::t!("a11y.color_hex")).px(z(0.)).text_size(z(14.)).line_height(z(18.))))
         .child(dropper());
     let pop = div()
         .id("color-popout")

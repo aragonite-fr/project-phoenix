@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use gpui::{AnyElement, Context, Entity, IntoElement, ParentElement, SharedString, Styled, Window, div, prelude::*};
 use gpui_component::input::{InputEvent, InputState};
 
@@ -101,6 +102,7 @@ fn text_button(id: &'static str, text: SharedString, weight: gpui::FontWeight) -
         .font_weight(weight)
         .text_color(c(tok(idx::TEXT_BRAND)))
         .hover(|s| s.underline())
+        .a11y_button(|| text.clone())
         .child(text)
 }
 

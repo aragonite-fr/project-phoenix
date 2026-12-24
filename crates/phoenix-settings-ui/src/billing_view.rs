@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use std::marker::PhantomData;
 
 use gpui::{AnyElement, Context, Div, FontWeight, IntoElement, ParentElement, SharedString, Styled, div, prelude::*};
@@ -139,7 +140,7 @@ fn detail(label: SharedString, value: impl IntoElement, first: bool) -> Div {
 fn refund(r: &crate::billing::Refund) -> Div {
     use crate::billing::{POLICY_GIFT, POLICY_IN_GAME};
     let link = |t: SharedString| {
-        div().id(eid(format!("billing-help-{t}"))).text_color(c(tok(idx::TEXT_LINK))).cursor_pointer().child(t)
+        div().id(eid(format!("billing-help-{t}"))).a11y_named(gpui::Role::Link, { let t = t.clone(); move || t }).text_color(c(tok(idx::TEXT_LINK))).cursor_pointer().child(t)
             .on_click(|_, _, cx| cx.open_url(&support()))
     };
     let body = match (r.window, r.policy) {
@@ -172,7 +173,7 @@ fn refund(r: &crate::billing::Refund) -> Div {
         col = col.child(
             div().flex().items_end().justify_between()
                 .child(div().flex().children(criteria))
-                .child(div().id("billing-report").text_color(c(tok(idx::TEXT_LINK))).cursor_pointer().child(tr("sp.bl.report"))
+                .child(div().id("billing-report").a11y_named(gpui::Role::Link, || tr("sp.bl.report")).text_color(c(tok(idx::TEXT_LINK))).cursor_pointer().child(tr("sp.bl.report"))
                     .on_click(|_, _, cx| cx.open_url(&support()))),
         );
     }
@@ -184,7 +185,7 @@ fn refund(r: &crate::billing::Refund) -> Div {
 fn expanded(p: &crate::billing::Payment) -> gpui::Stateful<Div> {
     let id = p.id.clone();
     let copied = COPIED.read().as_deref() == Some(id.as_str());
-    let copy = div().id(eid(format!("billing-copy-{id}"))).cursor_pointer().child(id.clone())
+    let copy = div().id(eid(format!("billing-copy-{id}"))).a11y_button(|| phoenix_i18n::t!("common.copy")).cursor_pointer().child(id.clone())
         .tooltip(phoenix_ui_kit::tooltip::tip(tr(if copied { "sp.bl.copied" } else { "sp.bl.copy" })))
         .on_click(move |_, w, cx| {
             cx.stop_propagation();
@@ -207,6 +208,7 @@ fn expanded(p: &crate::billing::Payment) -> gpui::Stateful<Div> {
     list = list.child(detail(tr("sp.bl.payment_id"), copy, false));
     div()
         .id(eid(format!("billing-exp-{}", p.id)))
+        .a11y_named(gpui::Role::Group, || phoenix_i18n::t!("a11y.payment_details"))
         .p(z(16.))
         .flex()
         .flex_col()
@@ -224,7 +226,7 @@ static COPIED: parking_lot::RwLock<Option<String>> = parking_lot::RwLock::new(No
 fn pager<H: SettingsHost>(page: usize, pages: usize, cx: &mut Context<H>) -> Div {
     let hair = phoenix_ui_kit::viewport::hairline_css();
     let arrow = |id: &'static str, icon: &'static str, label: &'static str, enabled: bool, to: usize, cx: &mut Context<H>| {
-        div().id(id).size(z(38. + hair * 2.)).flex_none().rounded(z(8.)).border(z(hair)).border_color(gpui::transparent_black()).flex().items_center().justify_center()
+        div().id(id).a11y_button(|| tr(label)).size(z(38. + hair * 2.)).flex_none().rounded(z(8.)).border(z(hair)).border_color(gpui::transparent_black()).flex().items_center().justify_center()
             .tooltip(phoenix_ui_kit::tooltip::tip(tr(label)))
             .child(gpui::svg().path(phoenix_theme::icons::path(icon)).size(z(20.)).text_color(c(tok(idx::INTERACTIVE_TEXT_DEFAULT))))
             .when(!enabled, |d| d.opacity(0.5).cursor_not_allowed())
@@ -284,6 +286,7 @@ fn history<H: SettingsHost>(_: &H, cx: &mut Context<H>) -> AnyElement {
                     let id = p.id.clone();
                     let summary = div()
                         .id(eid(format!("billing-row-{}", p.id)))
+                        .a11y_button(|| phoenix_i18n::t!("a11y.payment_details"))
                         .h(z(56.))
                         .px(z(16.))
                         .flex()

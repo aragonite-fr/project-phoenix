@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use gpui::{AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled, div, svg};
@@ -88,6 +89,7 @@ pub fn notice(app: &PhoenixApp, cx: &mut Context<PhoenixApp>) -> Option<AnyEleme
         .flex()
         .items_center()
         .cursor_pointer()
+        .a11y_button(|| crate::t!("common.close"))
         .on_click(cx.listener(|a, _, _, cx| close(a, cx)))
         .child(svg().path(crate::icons::path("close-small")).size(z(18.)).text_color(text));
     let code = div()
@@ -95,6 +97,7 @@ pub fn notice(app: &PhoenixApp, cx: &mut Context<PhoenixApp>) -> Option<AnyEleme
         .ml(z(8.))
         .font_weight(FontWeight::SEMIBOLD)
         .cursor_pointer()
+        .a11y_button(|| crate::t!("voice.no_input.error", errorCode = ERROR_CODE.to_string()))
         .on_click(|_, _, cx| cx.open_url(&article(ERROR_CODES_ARTICLE)))
         .child(crate::t!("voice.no_input.error", errorCode = ERROR_CODE.to_string()));
     let button = div()
@@ -110,6 +113,7 @@ pub fn notice(app: &PhoenixApp, cx: &mut Context<PhoenixApp>) -> Option<AnyEleme
         .line_height(z(22.))
         .cursor_pointer()
         .hover(|s| s.bg(c(tok(idx::BACKGROUND_MOD_SUBTLE))))
+        .a11y_button(|| crate::t!("voice.no_input.visit_settings"))
         .on_click(cx.listener(|a, _, _, cx| visit_settings(a, cx)))
         .child(crate::t!("voice.no_input.visit_settings"));
     Some(

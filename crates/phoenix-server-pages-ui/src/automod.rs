@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use std::rc::Rc;
 
 use gpui::{AnyElement, Context, FontWeight, IntoElement, ParentElement, SharedString, Styled, div, prelude::*};
@@ -102,6 +103,7 @@ fn header<H: crate::Host>(app: &H, guild: Id, r: &AutomodRule, open: bool, cx: &
         .flex()
         .items_center()
         .when(!open, |d| d.cursor_pointer())
+        .a11y_button(|| r.name.clone().into())
         .on_click(cx.listener(move |_, _, _, cx| {
             super::with(|s| {
                 if s.rule_draft.as_ref().is_some_and(|(g, d)| *g == guild && d.id == rule.id) {
@@ -117,7 +119,7 @@ fn header<H: crate::Host>(app: &H, guild: Id, r: &AutomodRule, open: bool, cx: &
             div()
                 .flex()
                 .items_center()
-                .child(switch(SharedString::from(format!("gs2-am-sw-{id}")), enabled).on_click({
+                .child(switch(SharedString::from(format!("gs2-am-sw-{id}")), enabled).a11y_toggle(gpui::Role::Switch, enabled, || r.name.clone().into()).on_click({
                     let r = r.clone();
                     cx.listener(move |a, _, _, cx| {
                         cx.stop_propagation();
@@ -143,6 +145,7 @@ fn header<H: crate::Host>(app: &H, guild: Id, r: &AutomodRule, open: bool, cx: &
                         .items_center()
                         .justify_center()
                         .cursor_pointer()
+                        .a11y_button(|| phoenix_i18n::t!("header.more"))
                         .on_click({
                             let r = r.clone();
                             cx.listener(move |_, ev: &gpui::ClickEvent, _, cx| {
@@ -256,6 +259,7 @@ fn add_row<H: crate::Host>(guild: Id, kind: u8, existing: usize, cx: &mut Contex
         .items_center()
         .gap(z(8.))
         .cursor_pointer()
+        .a11y_button(|| phoenix_i18n::t!("gs2.am_create_named", name = default_name(kind)))
         .on_click(cx.listener(start_new(guild, kind, existing)))
         .child(icon("plus-circle", 20., idx::TEXT_LINK))
         .child(text(16., 20., FontWeight::SEMIBOLD, idx::TEXT_LINK, phoenix_i18n::t!("gs2.am_create_named", name = default_name(kind))))
@@ -349,7 +353,7 @@ fn editor<H: crate::Host>(app: &H, guild: Id, d: &AutomodRule, cx: &mut Context<
         let mut chips = div().flex().flex_wrap().items_center().gap(z(8.));
         for (i, r) in m.regex_patterns.iter().enumerate() {
             let pat = r.clone();
-            chips = chips.child(chip(r).id(("am-rx-chip", i)).cursor_pointer().on_click(cx.listener(move |_, _, _, cx| {
+            chips = chips.child(chip(r).id(("am-rx-chip", i)).cursor_pointer().a11y_button(|| phoenix_i18n::t!("a11y.remove_item", name = r.clone())).on_click(cx.listener(move |_, _, _, cx| {
                 super::with(|s| {
                     if let Some((_, r)) = s.rule_draft.as_mut() {
                         r.trigger_metadata.regex_patterns.retain(|x| *x != pat);
@@ -435,6 +439,7 @@ fn editor<H: crate::Host>(app: &H, guild: Id, d: &AutomodRule, cx: &mut Context<
                 .items_start()
                 .gap(z(16.))
                 .cursor_pointer()
+                .a11y_toggle(gpui::Role::CheckBox, on, || phoenix_i18n::t!(h))
                 .on_click(cx.listener(move |_, _, _, cx| {
                     super::with(|s| {
                         if let Some((_, r)) = s.rule_draft.as_mut() {

@@ -718,7 +718,7 @@ pub fn select_field(id: impl Into<ElementId>, value: impl Into<SharedString>) ->
     let id: ElementId = id.into();
     let nid = crate::tag::id_for(|| format!("field-{id}"));
     crate::a11y::role(div().id(id), gpui::Role::ComboBox)
-        .when(crate::a11y::on(), move |d| d.aria_value(spoken))
+        .when(crate::a11y::on(), move |d| d.aria_value(spoken.clone()).aria_label(spoken))
         .h(z(40.))
         .pl(z(12.))
         .flex()

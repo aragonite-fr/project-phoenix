@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use gpui::{AnyElement, App, Context, FontWeight, IntoElement, ParentElement, SharedString, Styled, div, prelude::*};
 
 use phoenix_backend::backend::{Backend as _, HistoryAt};
@@ -244,6 +245,7 @@ fn resource<H: GuideHost>(i: usize, r: &GuideEntry, preview: Option<&Preview>, c
         .bg(t(idx::BACKGROUND_SURFACE_HIGH))
         .hover(|s| s.bg(t(idx::BACKGROUND_SURFACE_HIGHER)))
         .cursor_pointer()
+        .a11y_button(|| phoenix_i18n::t!("a11y.open_resource", n = i + 1))
         .on_click(cx.listener(move |a, _, _, cx| {
             if a.channel(ch).is_some() {
                 a.select_channel(ch, cx);
@@ -445,6 +447,7 @@ fn action_row<H: GuideHost>(i: usize, a: &GuideEntry, cx: &Context<H>) -> AnyEle
         .bg(t(idx::BACKGROUND_SURFACE_HIGH))
         .hover(|s| s.bg(t(idx::BACKGROUND_SURFACE_HIGHER)))
         .cursor_pointer()
+        .a11y_button(|| phoenix_i18n::t!("a11y.open_task", n = i + 1))
         .on_click(cx.listener(move |app, _, _, cx| {
             if app.channel(ch).is_some() {
                 app.select_channel(ch, cx);

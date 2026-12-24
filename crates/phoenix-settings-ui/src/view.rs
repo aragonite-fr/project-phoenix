@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use gpui::{
     AnyElement, Context, Div, ElementId, FontWeight, IntoElement, ParentElement, SharedString, Stateful, Styled, Window, div, prelude::*,
 };
@@ -192,6 +193,7 @@ fn theme_key(t: AppTheme) -> &'static str {
 pub fn theme_card(t: AppTheme, selected: bool) -> Stateful<Div> {
     div()
         .id(eid(format!("theme-{}", t.label())))
+        .a11y_selected(gpui::Role::RadioButton, selected, || t.label())
         .relative()
         .size(z(48.))
         .flex_none()
@@ -352,6 +354,7 @@ fn subnav<H: SettingsViewHost>(rows: Vec<SharedString>, active: usize, cx: &mut 
         .child(div().flex_1().min_w_0().flex().flex_col().gap(z(row_gap)).children(rows.into_iter().enumerate().map(|(i, t)| {
             phoenix_ui_kit::bidi::align(div(), &t)
                 .id(("settings-subnav", i))
+                .a11y_button(|| t.clone())
                 .cursor_pointer()
                 .text_size(z(16.))
                 .line_height(z(20.))
@@ -436,10 +439,11 @@ fn footer<H: SettingsViewHost>(cx: &mut Context<H>) -> Div {
                             idx::TEXT_LINK,
                         ),
                     )
+                    .a11y_named(gpui::Role::Link, || phoenix_i18n::t!("settings.footer.copy_debug"))
                     .on_click(cx.listener(|a, _, window, cx| copy_debug_info(a, window, cx))),
                 )
                 .child(bullet())
-                .child(link("settings-open-logs", note(phoenix_i18n::t!("settings.footer.open_logs"), idx::TEXT_LINK)).on_click(|_, _, cx| open_log_dir::<H>(cx))),
+                .child(link("settings-open-logs", note(phoenix_i18n::t!("settings.footer.open_logs"), idx::TEXT_LINK)).a11y_named(gpui::Role::Link, || phoenix_i18n::t!("settings.footer.open_logs")).on_click(|_, _, cx| open_log_dir::<H>(cx))),
         )
         .child(
             div()
@@ -447,13 +451,14 @@ fn footer<H: SettingsViewHost>(cx: &mut Context<H>) -> Div {
                 .flex_wrap()
                 .items_center()
                 .gap(z(4.))
-                .child(link("settings-privacy", note(phoenix_i18n::t!("settings.footer.privacy"), idx::TEXT_LINK)).on_click(|_, _, cx| cx.open_url("https://discord.com/privacy")))
+                .child(link("settings-privacy", note(phoenix_i18n::t!("settings.footer.privacy"), idx::TEXT_LINK)).a11y_named(gpui::Role::Link, || phoenix_i18n::t!("settings.footer.privacy")).on_click(|_, _, cx| cx.open_url("https://discord.com/privacy")))
                 .child(bullet())
-                .child(link("settings-terms", note(phoenix_i18n::t!("settings.footer.terms"), idx::TEXT_LINK)).on_click(|_, _, cx| cx.open_url("https://discord.com/terms")))
+                .child(link("settings-terms", note(phoenix_i18n::t!("settings.footer.terms"), idx::TEXT_LINK)).a11y_named(gpui::Role::Link, || phoenix_i18n::t!("settings.footer.terms")).on_click(|_, _, cx| cx.open_url("https://discord.com/terms")))
                 .child(bullet())
                 .child(
                     note(phoenix_i18n::t!("settings.footer.more"), idx::TEXT_MUTED)
                         .id("settings-more")
+                        .a11y_button(|| phoenix_i18n::t!("header.more"))
                         .cursor_pointer()
                         .when(H::more_menu_open(), |d| d.text_color(c(tok(idx::TEXT_DEFAULT))))
                         .hover(|s| s.underline().text_color(c(tok(idx::TEXT_DEFAULT))))
@@ -568,6 +573,7 @@ fn nav<H: SettingsViewHost>(app: &H, inner: Option<f32>, cx: &mut Context<H>) ->
     }
     let profile = div()
         .id("nav-profiles")
+        .a11y_named(gpui::Role::Link, || phoenix_i18n::t!("a11y.profiles"))
         .p(z(phoenix_theme::space::xs()))
         .rounded(z(8.))
         .flex()
@@ -651,6 +657,7 @@ fn nav<H: SettingsViewHost>(app: &H, inner: Option<f32>, cx: &mut Context<H>) ->
             d.child(
                 div()
                     .id("settings-search-clear")
+                    .a11y_button(|| phoenix_i18n::t!("settings.search_clear"))
                     .size(z(30.))
                     .flex()
                     .items_center()
@@ -809,6 +816,7 @@ fn content_header<H: SettingsViewHost>(label: SharedString, nested: Option<Neste
                     .child(
                         div()
                             .id("settings-crumb-parent")
+                            .a11y_button(|| phoenix_i18n::t!("common.back"))
                             .flex()
                             .items_center()
                             .gap(z(10.))
@@ -1040,6 +1048,7 @@ fn changelog_modal<H: SettingsViewHost>(cx: &mut Context<H>) -> AnyElement {
                 .justify_center()
                 .cursor_pointer()
                 .hover(|s| s.bg(c(tok(idx::CONTROL_ICON_ONLY_BACKGROUND_HOVER))))
+                .a11y_button(|| phoenix_i18n::t!("common.close"))
                 .on_click(move |_, w, cx| close_btn(w, cx))
                 .child(gpui::svg().path(phoenix_theme::icons::path("close")).size(z(20.)).text_color(c(tok(idx::CONTROL_ICON_ONLY_ICON_DEFAULT)))),
         )
@@ -1055,6 +1064,7 @@ fn changelog_modal<H: SettingsViewHost>(cx: &mut Context<H>) -> AnyElement {
                 .child(
                     div()
                         .id("changelog-releases")
+                        .a11y_named(gpui::Role::Link, || phoenix_i18n::t!("a11y.releases"))
                         .cursor_pointer()
                         .text_size(z(14.))
                         .line_height(z(18.))

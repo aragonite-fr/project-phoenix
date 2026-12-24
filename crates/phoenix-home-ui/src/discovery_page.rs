@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use std::cell::{Cell, RefCell};
 
 use gpui::{AnyElement, Context, FontWeight, Hsla, IntoElement, ParentElement, SharedString, Styled, Window, div, img, prelude::*};
@@ -217,6 +218,7 @@ pub fn sidebar<H: DiscoveryHost>(cx: &mut Context<H>) -> AnyElement {
                 .text_color(col)
                 .when(on, |d| d.bg(tk(idx::INTERACTIVE_BACKGROUND_ACTIVE)))
                 .when(!on, |d| d.hover(|s| s.bg(tk(idx::INTERACTIVE_BACKGROUND_HOVER)).text_color(tk(idx::INTERACTIVE_TEXT_HOVER))))
+                .a11y_selected(gpui::Role::Tab, on, || crate::discovery_view::tab_label(t))
                 .on_click(cx.listener(move |_, _, _, cx| {
                     open(t);
                     cx.notify();
@@ -263,6 +265,7 @@ fn card<H: DiscoveryHost>(g: &DiscoverableGuild, cx: &mut Context<H>) -> AnyElem
         .id(("discovery-card-max", g.id))
         .cursor_pointer()
         .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        .a11y_button(|| phoenix_i18n::t!("a11y.expand"))
         .on_click({
             let gid = phoenix_model::Id(g.id);
             cx.listener(move |a, ev: &gpui::ClickEvent, w, cx| {
@@ -336,6 +339,7 @@ fn card<H: DiscoveryHost>(g: &DiscoverableGuild, cx: &mut Context<H>) -> AnyElem
         .border_color(tk(idx::BORDER_SUBTLE))
         .cursor_pointer()
         .hover(|s| s.bg(tk(idx::BACKGROUND_SURFACE_HIGH)).border_color(tk(idx::BORDER_STRONG)).shadow_sm())
+        .a11y_button(|| g.name.clone())
         .on_click(cx.listener(move |a, _, _, cx| lurk(a, id, cx)))
         .child(banner)
         .child(maximize)
@@ -348,6 +352,7 @@ fn card<H: DiscoveryHost>(g: &DiscoverableGuild, cx: &mut Context<H>) -> AnyElem
 fn tab_strip<H: DiscoveryHost>(items: Vec<TabItem>, cx: &mut Context<H>) -> gpui::Div {
     let mut tabs = div().h_full().flex().items_center().gap(z(24.));
     for (n, (id, label, on, target)) in items.into_iter().enumerate() {
+        let spoken = label.clone();
         let mut t = div()
             .id(id)
             .h_full()
@@ -363,6 +368,7 @@ fn tab_strip<H: DiscoveryHost>(items: Vec<TabItem>, cx: &mut Context<H>) -> gpui
             .child(label)
             .when(on, |d| d.child(div().absolute().left_0().right_0().bottom_0().h(z(2.)).bg(tk(idx::BRAND_500))))
             .node("tab", move || format!("discovery-tab-{n}"));
+        t = t.a11y_selected(gpui::Role::Tab, on, || spoken.clone());
         if let Some(c) = target {
             t = t.on_click(cx.listener(move |_, _, _, cx| {
                 set_category(c);
@@ -390,6 +396,7 @@ fn search_field<H: DiscoveryHost>(cx: &mut Context<H>) -> gpui::Div {
                     .items_center()
                     .justify_center()
                     .cursor_pointer()
+                    .a11y_button(|| phoenix_i18n::t!("settings.search_clear"))
                     .on_click(cx.listener(|_, _, w, cx| {
                         clear_search(w, cx);
                     }))
@@ -503,6 +510,7 @@ fn collapsed_search<H: DiscoveryHost>(kind: Tab, cx: &mut Context<H>) -> gpui::D
             .items_center()
             .justify_center()
             .cursor_pointer()
+            .a11y_button(|| phoenix_i18n::t!("search.placeholder"))
             .on_click(cx.listener(move |_, _, w, cx| {
                 set_search_bar(kind, SearchBar::Floating);
                 let input = match kind {
@@ -537,6 +545,7 @@ fn more_tab<H: DiscoveryHost>(kind: Tab, label: SharedString, selected: bool, me
         }
     };
     let chevron = if open { "chevron-up" } else { "chevron" };
+    let spoken_more = label.clone();
     div()
         .id("discovery-cat-more")
         .group("discovery-cat-more")
@@ -563,6 +572,7 @@ fn more_tab<H: DiscoveryHost>(kind: Tab, label: SharedString, selected: bool, me
                 .text_color(color(false, true))
                 .group_hover("discovery-cat-more", |s| s.text_color(color(true, true))),
         )
+        .a11y_button(|| spoken_more.clone())
         .on_click(cx.listener(move |_, _, _, cx| {
             MORE_OPEN.with(|m| m.set(if m.get() == Some(kind) { None } else { Some(kind) }));
             cx.notify();
@@ -716,6 +726,7 @@ fn search_page<H: DiscoveryHost>(vw: f32, cx: &mut Context<H>) -> AnyElement {
         let on = cat.unwrap_or(-1) == id;
         let label: SharedString = if id < 0 { phoenix_i18n::t!("discovery.search_all") } else { names.get(&id).cloned().unwrap_or_default() };
         let q = query.clone();
+        let spoken = label.clone();
         cats = cats.child(
             div()
                 .id(("discovery-search-cat", n))
@@ -727,6 +738,7 @@ fn search_page<H: DiscoveryHost>(vw: f32, cx: &mut Context<H>) -> AnyElement {
                 .cursor_pointer()
                 .when(on, |d| d.bg(tk(idx::INTERACTIVE_BACKGROUND_ACTIVE)))
                 .when(!on, |d| d.hover(|s| s.bg(tk(idx::INTERACTIVE_BACKGROUND_HOVER))))
+                .a11y_button(|| spoken.clone())
                 .on_click(cx.listener(move |a, _, _, cx| start_search(a, q.clone(), (id >= 0).then_some(id), false, cx)))
                 .child(text(14., 18., FontWeight::MEDIUM, tk(idx::TEXT_STRONG), label).flex_1().min_w_0().overflow_hidden().text_ellipsis().whitespace_nowrap())
                 .child(text(14., 18., FontWeight::NORMAL, tk(idx::TEXT_MUTED), group_digits(*count)).ml(z(8.))),
@@ -753,6 +765,7 @@ fn search_page<H: DiscoveryHost>(vw: f32, cx: &mut Context<H>) -> AnyElement {
         .items_center()
         .justify_center()
         .cursor_pointer()
+        .a11y_button(|| phoenix_i18n::t!("common.back"))
         .on_click(cx.listener(|_, _, w, cx| clear_search(w, cx)))
         .child(gpui::svg().path(phoenix_theme::icons::path("nav/back")).size(z(18.)).text_color(tk(idx::INTERACTIVE_TEXT_ACTIVE)));
     let left = div()
@@ -817,6 +830,7 @@ fn app_card<H: DiscoveryHost>(a: &DirectoryApp, cx: &mut Context<H>) -> AnyEleme
     let id = a.id;
     div()
         .id(("discovery-app", a.id))
+        .a11y_button(|| a.name.clone())
         .on_click(cx.listener(move |_, _, _, cx| {
             H::open_app_profile(id);
             cx.notify();
@@ -865,7 +879,7 @@ fn apps_page<H: DiscoveryHost>(app: &H, window: &mut Window, cx: &mut Context<H>
         for a in &c.apps {
             grid = grid.child(app_card(a, cx));
         }
-        body = body.child(grid);
+        body = body.child(grid.id(("discovery-collection", n)));
     }
     let scroll = APP_SCROLL.with(|s| {
         div()
@@ -994,6 +1008,7 @@ fn app_search_field<H: DiscoveryHost>(cx: &mut Context<H>) -> gpui::Div {
                     .items_center()
                     .justify_center()
                     .cursor_pointer()
+                    .a11y_button(|| phoenix_i18n::t!("settings.search_clear"))
                     .on_click(cx.listener(|_, _, w, cx| {
                         clear_app_search(w, cx);
                     }))
@@ -1046,6 +1061,7 @@ fn app_search_page<H: DiscoveryHost>(window: &mut Window, cx: &mut Context<H>) -
         .items_center()
         .justify_center()
         .cursor_pointer()
+        .a11y_button(|| phoenix_i18n::t!("common.back"))
         .on_click(cx.listener(|_, _, w, cx| {
             clear_app_search(w, cx);
         }))

@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use std::cell::RefCell;
 
 use gpui::{AnyElement, Context, FontWeight, IntoElement, ParentElement, SharedString, Styled, deferred, div, prelude::*, svg};
@@ -88,11 +89,13 @@ pub fn notice<H: ViewAsHost>(app: &H, cx: &mut Context<H>) -> Option<AnyElement>
     let v = current().filter(|v| Some(v.guild) == app.selected_guild())?;
     let white = c(tok(idx::WHITE));
     let back = button("viewas-back")
+        .a11y_button(|| phoenix_i18n::t!("viewas.back"))
         .ml(z(0.))
         .on_click(cx.listener(|a, _, _, cx| stop(a, true, cx)))
         .child(svg().path(phoenix_theme::icons::path("arrow-left")).size(z(16.)).text_color(white))
         .child(phoenix_i18n::t!("viewas.back"));
     let select = button("viewas-select")
+        .a11y_button(|| phoenix_i18n::t!("a11y.choose_roles"))
         .on_click(cx.listener(|_, _, _, cx| {
             VIEW.with(|s| {
                 if let Some(v) = s.borrow_mut().as_mut() {
@@ -103,7 +106,7 @@ pub fn notice<H: ViewAsHost>(app: &H, cx: &mut Context<H>) -> Option<AnyElement>
         }))
         .child(phoenix_i18n::t!("viewas.select"))
         .child(svg().path(phoenix_theme::icons::path("chevron")).size(z(16.)).text_color(white));
-    let disable = button("viewas-disable").ml(z(20.)).on_click(cx.listener(|a, _, _, cx| stop(a, false, cx))).child(phoenix_i18n::t!("viewas.disable"));
+    let disable = button("viewas-disable").a11y_button(|| phoenix_i18n::t!("viewas.disable")).ml(z(20.)).on_click(cx.listener(|a, _, _, cx| stop(a, false, cx))).child(phoenix_i18n::t!("viewas.disable"));
     let picker = v.picker.then(|| picker(app, &v, cx));
     Some(
         div()
@@ -153,6 +156,7 @@ fn picker<H: ViewAsHost>(app: &H, v: &ViewAs, cx: &mut Context<H>) -> AnyElement
                 .gap(z(8.))
                 .cursor_pointer()
                 .hover(|s| s.bg(c(tok(idx::BACKGROUND_MOD_SUBTLE))))
+                .a11y_toggle(gpui::Role::CheckBox, on, || r.name.clone())
                 .on_click(cx.listener(move |a, _, _, cx| {
                     VIEW.with(|s| {
                         if let Some(v) = s.borrow_mut().as_mut() {

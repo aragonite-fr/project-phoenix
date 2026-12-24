@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
@@ -637,6 +638,7 @@ fn action_button<H: VoicePanelHost>(
     cx: &mut Context<H>,
 ) -> impl IntoElement {
     let hk = hover::key(id);
+    let spoken = label.clone();
     let fg = tk(idx::CONTROL_SECONDARY_TEXT_DEFAULT);
     hover::track(div().id(id), hk)
         .flex_1()
@@ -661,6 +663,7 @@ fn action_button<H: VoicePanelHost>(
             || asset_icon(path, 20. * phoenix_theme::zoom(), fg).into_any_element(),
         ))
         .tip(label)
+        .a11y_button(|| spoken.clone())
         .on_click(cx.listener(move |a, _, _, cx| {
             hover_icon::clicked(hk);
             a.open_activities(cx)
@@ -728,6 +731,7 @@ fn camera_button<H: VoicePanelHost>(app: &H, cx: &mut Context<H>) -> impl IntoEl
                 cx.notify();
             }),
         )
+        .a11y_button(|| if on { t!("voice.camera_off") } else { t!("voice.camera_on") })
         .on_click(cx.listener(move |a, _, _, cx| {
             a.set_camera(!on, cx);
         }))
@@ -781,6 +785,7 @@ fn screen_button<H: VoicePanelHost>(app: &H, cx: &mut Context<H>) -> impl IntoEl
                 }
             }),
         )
+        .a11y_button(|| crate::go_live::label(app))
         .on_click(cx.listener(|a, _, _, cx| a.toggle_go_live(cx)))
 }
 
@@ -895,6 +900,7 @@ pub fn voice_panel<H: VoicePanelHost>(app: &H, cx: &mut Context<H>) -> impl Into
                         .tooltip(move |window, cx| {
                             gpui_component::tooltip::Tooltip::new(ping.clone()).build(window, cx)
                         })
+                        .a11y_button(|| t!("a11y.voice_status"))
                         .on_click(cx.listener(|_, _, _, cx| {
                             POPOUT.with(|p| {
                                 p.set(if p.get().is_some() {
@@ -944,6 +950,7 @@ pub fn voice_panel<H: VoicePanelHost>(app: &H, cx: &mut Context<H>) -> impl Into
                                         .text_ellipsis()
                                         .hover(|s| s.underline())
                                         .node("link", || "voice-channel-link".into())
+                                        .a11y_named(gpui::Role::Link, || label.clone())
                                         .on_click(cx.listener(|a, _, _, cx| {
                                             cx.stop_propagation();
                                             a.open_voice_channel(cx);
@@ -1029,6 +1036,7 @@ pub fn voice_panel<H: VoicePanelHost>(app: &H, cx: &mut Context<H>) -> impl Into
                             )
                             .node("button", || "voice-disconnect".into())
                             .tip(t!("voice.disconnect"))
+                            .a11y_button(|| t!("voice.disconnect"))
                             .on_click(cx.listener(|a, _, _, cx| a.leave_voice(cx))),
                         ),
                 ),
@@ -1080,6 +1088,7 @@ pub fn voice_user_row<H: VoicePanelHost>(app: &H, entity: &Entity<H>, user: Id) 
     };
     div()
         .id(("voice-user-row", user.0))
+        .a11y_button(|| u.map(|u| u.display_name.clone()).unwrap_or_default())
         .group("voice-user-row")
         .cursor_pointer()
         .child(
@@ -1543,6 +1552,7 @@ fn noise_popout<H: VoicePanelHost>(
                             .cursor_pointer()
                             .hover(|d| d.underline())
                             .child(t!("voice.noise_quick_learn"))
+                            .a11y_named(gpui::Role::Link, || t!("voice.noise_quick_learn"))
                             .on_click(|_, _, cx| cx.open_url("https://krisp.ai/discord/")),
                         ),
                 ),
@@ -1582,6 +1592,7 @@ fn noise_popout<H: VoicePanelHost>(
 
 fn popout<H: VoicePanelHost>(app: &H, tab: Tab, cx: &mut Context<H>) -> AnyElement {
     let tab_button = |id: &'static str, label: SharedString, t: Tab, cx: &mut Context<H>| {
+        let spoken = label.clone();
         let sel = t == tab;
         div()
             .id(id)
@@ -1602,6 +1613,7 @@ fn popout<H: VoicePanelHost>(app: &H, tab: Tab, cx: &mut Context<H>) -> AnyEleme
             }))
             .hover(|s| s.text_color(c(Palette::TEXT_NORMAL)))
             .child(label)
+            .a11y_selected(gpui::Role::Tab, sel, || spoken.clone())
             .on_click(cx.listener(move |_, _, _, cx| {
                 POPOUT.with(|p| p.set(Some(t)));
                 cx.notify();

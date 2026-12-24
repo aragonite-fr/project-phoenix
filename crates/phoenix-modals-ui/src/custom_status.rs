@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use chrono::{Duration, Local};
 use gpui::{AnyElement, Context, Entity, FontWeight, IntoElement, ParentElement, SharedString, Styled, Window, div, prelude::*};
 use gpui_component::input::{Input, InputState};
@@ -114,7 +115,7 @@ pub fn render<H: CustomStatusHost>(app: &H, s: &CustomStatus, cx: &mut Context<H
         .pr(z(36.))
         .text_size(z(16.))
         .text_color(tk(idx::TEXT_DEFAULT))
-        .children(s.input.as_ref().map(|i| div().flex_1().min_w_0().child(Input::new(i).appearance(false).bordered(false))))
+        .children(s.input.as_ref().map(|i| div().flex_1().min_w_0().child(Input::new(i).appearance(false).bordered(false).aria_label(phoenix_i18n::t!("a11y.custom_status")))))
         .child(
             div()
                 .id("cstatus-emoji")
@@ -129,6 +130,7 @@ pub fn render<H: CustomStatusHost>(app: &H, s: &CustomStatus, cx: &mut Context<H
                 .justify_center()
                 .cursor_pointer()
                 .node("button", || "cstatus-emoji".into())
+                .a11y_button(|| phoenix_i18n::t!("a11y.choose_emoji"))
                 .on_click(cx.listener(|a, _, w, cx| a.open_status_emoji_picker(w, cx)))
                 .child(H::status_anchor_probe())
                 .child(match &s.emoji {
@@ -152,6 +154,7 @@ pub fn render<H: CustomStatusHost>(app: &H, s: &CustomStatus, cx: &mut Context<H
                     .opacity(0.6)
                     .hover(|st| st.opacity(1.))
                     .node("button", || "cstatus-clear".into())
+                    .a11y_button(|| phoenix_i18n::t!("common.delete"))
                     .on_click(cx.listener(|a, _, w, cx| {
                         a.with_custom_status(&mut |s| {
                             s.emoji = None;
@@ -175,6 +178,7 @@ pub fn render<H: CustomStatusHost>(app: &H, s: &CustomStatus, cx: &mut Context<H
                 .child(div().w_full().text_size(z(16.)).line_height(z(20.)).font_weight(FontWeight::SEMIBOLD).text_color(tk(idx::TEXT_STRONG)).child(t!("cstatus.label")))
                 .child(field),
         );
+    let spoken = selected_label(s.clear_after);
     let select = div()
         .id("cstatus-clear-after")
         .relative()
@@ -192,6 +196,7 @@ pub fn render<H: CustomStatusHost>(app: &H, s: &CustomStatus, cx: &mut Context<H
         .node("field", || "cstatus-clear-after".into())
         .text_color(tk(idx::TEXT_DEFAULT))
         .hover(|st| st.bg(tk(idx::BACKGROUND_MOD_SUBTLE)))
+        .a11y_combo(|| spoken.clone(), || spoken.clone())
         .on_click(cx.listener(|a, _, _, cx| {
             a.with_custom_status(&mut |s| s.select_open = !s.select_open);
             cx.notify();
@@ -222,6 +227,7 @@ fn clear_after_menu<H: CustomStatusHost>(current: ClearAfter, cx: &mut Context<H
         .child(div().min_w(z(200.)).px(z(8.)).py(z(8.)).text_size(z(14.)).line_height(z(18.)).font_weight(FontWeight::MEDIUM).text_color(tk(idx::TEXT_MUTED)).child(t!("cstatus.clear_after")));
     for (n, ch) in CHOICES.into_iter().enumerate() {
         let sel = ch == current;
+        let spoken = selected_label(ch);
         menu = menu.child(
             div()
                 .id(("cstatus-opt", n))
@@ -238,6 +244,7 @@ fn clear_after_menu<H: CustomStatusHost>(current: ClearAfter, cx: &mut Context<H
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(tk(idx::TEXT_STRONG))
                 .hover(|st| st.bg(tk(idx::INTERACTIVE_BACKGROUND_HOVER)))
+                .a11y_selected(gpui::Role::ListBoxOption, sel, || spoken.clone())
                 .on_click(cx.listener(move |a, _, _, cx| {
                     a.with_custom_status(&mut |s| {
                         s.clear_after = ch;

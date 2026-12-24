@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use std::rc::Rc;
 
 use gpui::{AnyElement, Context, FontWeight, IntoElement, ParentElement, Styled, div, prelude::*};
@@ -88,7 +89,7 @@ pub fn modal<H: crate::Host>(app: &H, guild: Id, cx: &mut Context<H>) -> AnyElem
                 .child(super::field(guild, "delete-mfa-code", "", cx).mt(z(8.)).when(mfa_error, |d| d.border_color(t(idx::BORDER_FEEDBACK_CRITICAL))))
                 .when(authenticator && backup && !pending, |d| {
                     let label = if use_backup { phoenix_i18n::t!("gs2.delete_mfa_use_app") } else { phoenix_i18n::t!("gs2.delete_mfa_use_backup") };
-                    d.child(div().id("delete-mfa-switch").mt(z(8.)).child(super::link(label)).on_click(cx.listener(move |_, _, _, cx| {
+                    d.child(div().id("delete-mfa-switch").mt(z(8.)).child(super::link(label)).a11y_named(gpui::Role::Link, || phoenix_i18n::t!(if use_backup { "gs2.delete_mfa_use_app" } else { "gs2.delete_mfa_use_backup" })).on_click(cx.listener(move |_, _, _, cx| {
                         super::set_flag(guild, "delete-mfa-use-backup", !use_backup);
                         super::set_flag(guild, "delete-mfa-error", false);
                         super::forget_input(guild, "delete-mfa-code");

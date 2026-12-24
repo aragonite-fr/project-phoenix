@@ -150,10 +150,10 @@ fn app_label(a: &LauncherApp) -> SharedString {
     if a.description.is_empty() { a.name.clone() } else { format!("{}, {}", a.name, a.description).into() }
 }
 
-fn card<H: LauncherHost>(a: &LauncherApp, cx: &mut Context<H>) -> AnyElement {
+fn card<H: LauncherHost>(i: usize, a: &LauncherApp, cx: &mut Context<H>) -> AnyElement {
     let banner = div().w_full().h(px(126.)).flex_none().bg(tk(idx::BACKGROUND_SURFACE_HIGHEST)).when_some(a.cover.clone(), |d, u| d.child(img(u).size_full().object_fit(gpui::ObjectFit::Cover)));
     div()
-        .id(SharedString::from(format!("launcher-card-{}", a.id)))
+        .id(SharedString::from(format!("launcher-card-{}-{i}", a.id)))
         .w(px(224.))
         .h(px(180.))
         .rounded(px(12.))
@@ -217,7 +217,7 @@ fn section<H: LauncherHost>(ix: usize, col: &Collection, cx: &mut Context<H>) ->
             .into_any_element()
     });
     let body = if col.cards {
-        div().flex().flex_wrap().gap(px(12.)).children(col.apps.iter().map(|a| card(a, cx))).into_any_element()
+        div().flex().flex_wrap().gap(px(12.)).children(col.apps.iter().enumerate().map(|(i, a)| card(i, a, cx))).into_any_element()
     } else {
         let shown = if expanded { col.apps.len() } else { col.apps.len().min(ROWS) };
         rows(&col.apps[..shown], cx)

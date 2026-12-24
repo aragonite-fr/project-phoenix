@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use gpui::{AnyElement, Context, Div, IntoElement, ParentElement, SharedString, Stateful, Styled, Window, div, prelude::*};
 use phoenix_backend::types::account as acct_info;
 use phoenix_i18n::t;
@@ -87,8 +88,9 @@ pub fn render<H: MyAccountHost>(app: &H, cx: &mut Context<H>) -> Div {
         None => field_row(t!("settings.account.phone"), t!("settings.account.no_phone"), Some(edit_ph.into_any_element())),
     };
     let link_row = |id: &'static str, title: SharedString, v: Option<SharedString>, to: Nested| {
-        controls::control_item(title, None, Some(acct::value_chevron(v)))
+        controls::control_item(title.clone(), None, Some(acct::value_chevron(v)))
             .id(id)
+            .a11y_button(|| title)
             .cursor_pointer()
             .hover(|s| s.bg(c(tok(idx::INTERACTIVE_BACKGROUND_HOVER))))
             .on_click(cx.listener(move |a: &mut H, _, _, cx| nested::open(a, to, cx)))
@@ -128,6 +130,7 @@ pub fn render<H: MyAccountHost>(app: &H, cx: &mut Context<H>) -> Div {
         tr("settings.account.family_setup"),
         controls::control_item(t!("settings.account.family_setup"), Some(t!("settings.account.family_d")), Some(acct::value_chevron(None)))
             .id("acct-family")
+            .a11y_button(|| phoenix_i18n::t!("settings.family.hero_title"))
             .cursor_pointer()
             .hover(|s| s.bg(c(tok(idx::INTERACTIVE_BACKGROUND_HOVER))))
             .on_click(cx.listener(|a: &mut H, _, _, cx| nested::open(a, Nested::FamilyCenter, cx)))

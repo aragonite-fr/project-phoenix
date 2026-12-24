@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use std::cell::Cell;
 
 use gpui::{
@@ -98,8 +99,10 @@ fn controls_fade(window: &mut Window) -> f32 {
 }
 
 fn tray_icon(id: &'static str, path: SharedString, tip: SharedString) -> gpui::Stateful<gpui::Div> {
+    let spoken = tip.clone();
     div()
         .id(id)
+        .a11y_button(|| spoken)
         .ml(z(16.))
         .flex()
         .cursor_pointer()
@@ -335,6 +338,7 @@ pub fn render<H: PipHost>(app: &H, window: &mut Window, cx: &mut Context<H>) -> 
                                             .child(channel_name),
                                     )
                                     .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                                    .a11y_button(|| phoenix_i18n::t!("a11y.open_call"))
                                     .on_click(cx.listener(|a, _, _, cx| a.jump_to_call(cx))),
                             )
                                 .when(watched_streams(app, ch_id).len() >= 2, |d| {
@@ -351,6 +355,7 @@ pub fn render<H: PipHost>(app: &H, window: &mut Window, cx: &mut Context<H>) -> 
                                             .cursor_pointer()
                                             .child(gpui::svg().path("icons/more-vertical.svg").size(z(20.)).text_color(white))
                                             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                                            .a11y_button(|| phoenix_i18n::t!("a11y.switch_stream"))
                                             .on_click(move |ev, w, _| {
                                                 H::open_pip_switch(ch_id, user_id, ev.position(), w)
                                             }),

@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use std::cell::{Cell, RefCell};
 
 use phoenix_ui_kit::tooltip::Tipped as _;
@@ -348,8 +349,10 @@ fn header<H: ShopHost>(width: f32, window: &mut Window, cx: &mut Context<H>) -> 
     let hidden: Vec<HeadTab> = hidden.to_vec();
     let menu_open = HEAD_MENU.with(Cell::get);
     let tab_el = |id: gpui::ElementId, text: SharedString, selected: bool, icon: Option<&'static str>, caret: Option<bool>| {
+        let spoken = text.clone();
         div()
             .id(id)
+            .a11y_selected(gpui::Role::Tab, selected, || spoken)
             .flex_none()
             .h(z(48.))
             .pt(z(2.))
@@ -457,6 +460,7 @@ fn header<H: ShopHost>(width: f32, window: &mut Window, cx: &mut Context<H>) -> 
                         .w(z(32.))
                         .border_1()
                         .border_color(tk(idx::BORDER_MUTED))
+                        .a11y_button(|| phoenix_i18n::t!("search.placeholder"))
                         .on_click(cx.listener(move |_, _, window, cx| {
                             SEARCH_OPEN.with(|o| o.set(true));
                             search_focus.update(cx, |s, cx| s.focus(window, cx));
@@ -636,6 +640,7 @@ pub fn card_sized<H: ShopHost>(app: &H, k: &ShopCard, width: f32, height: f32, s
         .node_opt("card", phoenix_ui_kit::tag::seq("shop-card"))
         .bg(tk(idx::BACKGROUND_BASE_LOW))
         .cursor_pointer()
+        .a11y_button(|| k.name.clone())
         .on_click(cx.listener(move |a, _, _, cx| a.open_shop_product(look_of(&open), cx)))
         .when_some(k.bundle_art.clone(), |d, (bg, fg)| {
             d.bg(gpui::black())
@@ -718,6 +723,7 @@ pub fn card_sized<H: ShopHost>(app: &H, k: &ShopCard, width: f32, height: f32, s
                                 }
                             })
                         })
+                        .a11y_button(|| if on { phoenix_i18n::t!("wishlist.remove_tip") } else { phoenix_i18n::t!("wishlist.add_tip") })
                         .on_click({
                             let id = wish_id.clone();
                             cx.listener(move |a, _, _, cx| {
@@ -794,6 +800,7 @@ pub fn card_sized<H: ShopHost>(app: &H, k: &ShopCard, width: f32, height: f32, s
                         )
                         .child(
                             phoenix_ui_kit::controls::button(gift_id, SharedString::default(), phoenix_ui_kit::controls::BtnKind::Primary)
+                                .a11y_button(|| phoenix_i18n::t!("nitro.gift"))
                                 .size(z(40.))
                                 .child(glyph("gift", 20., gpui::white()))
                                 .on_click(cx.listener(move |a, _, _, cx| {
@@ -846,6 +853,7 @@ pub fn carousel_arrow<H: ShopHost>(id: SharedString, icon: &'static str, left: b
                 .justify_center()
                 .cursor_pointer()
                 .child(glyph(icon, 20., gpui::white()))
+                .a11y_button(|| phoenix_i18n::t!(if left { "common.back" } else { "common.next" }))
                 .on_click(cx.listener(move |_, _, _, cx| {
                     CAROUSEL.with(|c| {
                         let mut c = c.borrow_mut();
@@ -998,6 +1006,7 @@ fn countdown_banner<H: ShopHost>(sale: &CollectionSale, now_secs: i64, cx: &mut 
                     .line_height(z(20.))
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(cta_fg)
+                    .a11y_button(|| phoenix_i18n::t!("shop.take_me_there"))
                     .on_click(cx.listener(move |_, _, _, cx| {
                         if let Some(c) = category {
                             open_collection(c);
@@ -1124,6 +1133,7 @@ fn marketing<H: ShopHost>(block: usize, tiles: &[Tile], cx: &mut Context<H>) -> 
                                 .font_weight(FontWeight::MEDIUM)
                                 .text_color(gpui::black())
                                 .hover(|s| s.bg(gpui::rgb(0xe8e8ea)))
+                                .a11y_button(|| phoenix_i18n::t!("shop.take_me_there"))
                                 .on_click(cx.listener(move |_, _, _, cx| {
                                     open_collection(category);
                                     cx.notify();

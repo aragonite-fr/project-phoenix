@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use std::rc::Rc;
 
 use gpui::{AnyElement, App, Context, Entity, FontWeight, IntoElement, ParentElement, SharedString, Styled, div, prelude::*};
@@ -161,6 +162,7 @@ fn access_row<H: ModalsHost>(id: impl Into<gpui::ElementId>, lead: AnyElement, n
                     .ml(z(4.))
                     .when(!can, |d| d.opacity(0.5))
                     .when(can, |d| d.cursor_pointer())
+                    .a11y_button(|| phoenix_i18n::t!("common.delete"))
                     .on_click(cx.listener(move |_, _, _, cx| {
                         if let Some(r) = &remove {
                             r(cx);
@@ -266,6 +268,7 @@ fn private_card<H: ModalsHost>(app: &H, s: &State, cx: &mut Context<H>) -> AnyEl
                         .justify_between()
                         .cursor_pointer()
                         .group(phoenix_ui_kit::controls::SWITCH_ROW)
+                        .a11y_toggle(gpui::Role::Switch, private, || phoenix_i18n::t!("admin.private_channel"))
                         .on_click(cx.listener(move |_, _, _, cx| {
                             with_state(|s| {
                                 let Some(g) = s.guild else { return };
@@ -309,6 +312,14 @@ fn private_card<H: ModalsHost>(app: &H, s: &State, cx: &mut Context<H>) -> AnyEl
     card.into_any_element()
 }
 
+fn tri_name(v: i8) -> SharedString {
+    match v {
+        -1 => phoenix_i18n::t!("a11y.perm_deny"),
+        0 => phoenix_i18n::t!("a11y.perm_inherit"),
+        _ => phoenix_i18n::t!("a11y.perm_allow"),
+    }
+}
+
 fn tri<H: ModalsHost>(n: usize, bit: u64, state: i8, target: Id, kind: u8, cx: &mut Context<H>) -> AnyElement {
     let cell = |v: i8| {
         let on = state == v;
@@ -329,6 +340,7 @@ fn tri<H: ModalsHost>(n: usize, bit: u64, state: i8, target: Id, kind: u8, cx: &
             .when(!on, |d| d.hover(|d| d.bg(c(tok(idx::INTERACTIVE_BACKGROUND_HOVER)))))
             .when(v == -1, |d| d.rounded_l(z(8.)))
             .when(v == 1, |d| d.rounded_r(z(8.)))
+            .a11y_toggle(gpui::Role::RadioButton, on, || tri_name(v))
             .on_click(cx.listener(move |_, _, _, cx| {
                 with_state(|s| s.overwrite_mut(target, kind).set(bit, v));
                 cx.notify();
@@ -354,6 +366,7 @@ fn advanced<H: ModalsHost>(app: &H, s: &State, cx: &mut Context<H>) -> AnyElemen
                 .items_center()
                 .justify_between()
                 .cursor_pointer()
+                .a11y_button(|| phoenix_i18n::t!("cs.roles_members"))
                 .on_click(cx.listener(|_, _, _, cx| {
                     with_state(|s| s.add_members = Some(AddMembers { search: None, picked: Vec::new() }));
                     cx.notify();
@@ -365,6 +378,7 @@ fn advanced<H: ModalsHost>(app: &H, s: &State, cx: &mut Context<H>) -> AnyElemen
         let on = o.id == sel;
         let id = o.id;
         let col = if o.kind == 0 && Some(o.id) != s.guild { Some(role_info(s, o.id).and_then(|r| r.1)) } else { None };
+        let spoken = target_name(app, s, o);
         side = side.child(
             div()
                 .id(("cs-adv-role", n))
@@ -379,6 +393,7 @@ fn advanced<H: ModalsHost>(app: &H, s: &State, cx: &mut Context<H>) -> AnyElemen
                 .text_color(c(tok(if on { idx::TEXT_STRONG } else { idx::TEXT_SUBTLE })))
                 .when(on, |d| d.bg(c(tok(idx::BACKGROUND_MOD_STRONG))))
                 .when(!on, |d| d.cursor_pointer().hover(|d| d.bg(c(tok(idx::BACKGROUND_MOD_SUBTLE))).text_color(c(tok(idx::TEXT_STRONG)))))
+                .a11y_selected(gpui::Role::Tab, on, || spoken.clone())
                 .on_click(cx.listener(move |_, _, _, cx| {
                     with_state(|s| s.selected = Some(id));
                     cx.notify();
@@ -455,6 +470,7 @@ fn advanced<H: ModalsHost>(app: &H, s: &State, cx: &mut Context<H>) -> AnyElemen
                 .flex()
                 .items_center()
                 .cursor_pointer()
+                .a11y_button(|| phoenix_i18n::t!("cs.advanced"))
                 .on_click(cx.listener(|_, _, _, cx| {
                     with_state(|s| s.advanced_open = !s.advanced_open);
                     cx.notify();
@@ -503,6 +519,7 @@ pub fn picker_body<H: ModalsHost>(app: &H, guild: Option<Id>, roles: Option<&[Va
     let mut list = div().id("cs-am-list").flex_1().min_h_0().max_h(z(358.)).overflow_y_scroll().pt(z(12.)).pb(z(12.)).pl(z(24.)).pr(z(8.)).flex().flex_col();
     let row = |key: (&'static str, usize), lead: AnyElement, name: SharedString, tag: SharedString, id: Id, kind: u8, on: bool| {
         let t = toggle.clone();
+        let spoken = name.clone();
         div()
             .id(key)
             .h(z(40.))
@@ -515,6 +532,7 @@ pub fn picker_body<H: ModalsHost>(app: &H, guild: Option<Id>, roles: Option<&[Va
             .justify_between()
             .cursor_pointer()
             .hover(|d| d.bg(c(tok(idx::BACKGROUND_MOD_SUBTLE))))
+            .a11y_toggle(gpui::Role::RadioButton, on, || spoken.clone())
             .on_click(move |_, _, cx| t(id, kind, cx))
             .child(
                 div()

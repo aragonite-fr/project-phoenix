@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use gpui::{AnyElement, Context, FontWeight, ParentElement, SharedString, Size, Styled, div, prelude::*, px};
 use phoenix_api::rest::reporting::{ReportNode, ReportTarget};
 use phoenix_backend::{backend::Backend as _, types::synced::SettingsPatch};
@@ -293,6 +294,7 @@ fn recommended_settings<H: ReportHost>(app: &H, r: &Report, n: &ReportNode, cx: 
         .text_color(c(tok(idx::TEXT_BRAND)))
         .hover(|s| s.underline())
         .child(t!("report.upsell_settings"))
+        .a11y_named(gpui::Role::Link, || t!("report.upsell_settings"))
         .on_click(cx.listener(|a, _, _, cx| {
             a.close_modal(cx);
             a.open_privacy_settings(cx);
@@ -515,6 +517,7 @@ pub fn render<H: ReportHost>(app: &H, r: &Report, cx: &mut Context<H>) -> AnyEle
                 .justify_center()
                 .cursor_pointer()
                 .hover(|s| s.bg(c(tok(idx::CONTROL_ICON_ONLY_BACKGROUND_HOVER))))
+                .a11y_button(|| t!("common.close"))
                 .on_click({
                     let close = close.clone();
                     move |_, w, cx| close(w, cx)

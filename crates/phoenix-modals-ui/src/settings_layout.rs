@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use std::rc::Rc;
 
 use gpui::{AnyElement, Context, FontWeight, IntoElement, ParentElement, SharedString, Styled, Window, div, prelude::*};
@@ -58,6 +59,7 @@ fn side_item<H: ModalsHost>(n: usize, label: SharedString, index: usize, danger:
             let s = s.bg(c(tok(active_bg)));
             if danger { s.text_color(c(tok(idx::WHITE))) } else { s }
         })
+        .a11y_selected(gpui::Role::Tab, on, || label.clone())
         .on_click(cx.listener(move |a, _, _, cx| {
             pick(index, a, cx);
             cx.notify();
@@ -132,6 +134,7 @@ pub fn close_tools<H: ModalsHost>(cx: &mut Context<H>) -> gpui::Div {
                 .cursor_pointer()
                 .hover(|s| s.bg(c(tok(idx::INTERACTIVE_BACKGROUND_HOVER))).border_color(c(tok(idx::INTERACTIVE_TEXT_HOVER))).text_color(c(tok(idx::INTERACTIVE_TEXT_HOVER))))
                 .active(|s| s.bg(c(tok(idx::INTERACTIVE_BACKGROUND_ACTIVE))).border_color(c(tok(idx::INTERACTIVE_TEXT_ACTIVE))).text_color(c(tok(idx::INTERACTIVE_TEXT_ACTIVE))))
+                .a11y_button(|| phoenix_i18n::t!("common.close"))
                 .on_click(cx.listener(|h, _, _, cx| {
                     if !phoenix_ui_kit::unsaved::block() {
                         h.close_modal(cx);
@@ -339,10 +342,11 @@ pub fn unsaved_bar_with<H: ModalsHost>(text: BarText, reset: Act<H>, save: Optio
                     .flex()
                     .justify_end()
                     .gap(z(10.))
-                    .child(reset_link().id("unsaved-reset").cursor_pointer().hover(|s| s.underline()).on_click(move |e, w, cx| on_reset(e, w, cx)))
+                    .child(reset_link().id("unsaved-reset").cursor_pointer().hover(|s| s.underline()).a11y_button(|| phoenix_i18n::t!("admin.reset")).on_click(move |e, w, cx| on_reset(e, w, cx)))
                     .children(on_save.clone().map(|on_save| {
                         save_button(save_label.clone())
                             .id("unsaved-save")
+                            .a11y_button(|| save_label.clone())
                             .cursor_pointer()
                             .hover(|s| s.bg(c(tok(idx::CONTROL_CONNECTED_BACKGROUND_HOVER))))
                             .active(|s| s.bg(c(tok(idx::CONTROL_CONNECTED_BACKGROUND_ACTIVE))))
@@ -427,7 +431,9 @@ pub fn link_btn(id: impl Into<gpui::ElementId>, t: SharedString, danger: bool) -
         .cursor_pointer()
         .text_color(c(tok(if danger { idx::TEXT_FEEDBACK_CRITICAL } else { idx::TEXT_LINK })))
         .hover(|s| s.bg(c(tok(idx::BACKGROUND_MOD_SUBTLE))))
-        .child(t)
+        .map(|d| {
+            d.a11y_button(|| t.clone()).child(t)
+        })
 }
 
 #[cfg(test)]

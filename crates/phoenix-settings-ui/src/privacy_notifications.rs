@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use std::marker::PhantomData;
 
 use gpui::{AnyElement, Context, IntoElement, ParentElement, SharedString, Styled, div, prelude::*};
@@ -133,6 +134,7 @@ fn content_filters<H: SettingsHost>(app: &H, cx: &mut Context<H>) -> AnyElement 
         let on = i == tab;
         div()
             .id(eid(format!("cf-tab-{i}")))
+            .a11y_selected(gpui::Role::Tab, on, || tr(t))
             .h(z(40.))
             .px(z(10.))
             .flex()

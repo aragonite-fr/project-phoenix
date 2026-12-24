@@ -55,6 +55,30 @@ pub fn pressed<E: StatefulInteractiveElement>(el: E) -> E {
     if on() { el.on_click(|_, _, _| {}) } else { el }
 }
 
+pub trait A11yExt: StatefulInteractiveElement {
+    fn a11y_button(self, label: impl FnOnce() -> SharedString) -> Self {
+        named(self, Role::Button, label)
+    }
+
+    fn a11y_named(self, role: Role, label: impl FnOnce() -> SharedString) -> Self {
+        named(self, role, label)
+    }
+
+    fn a11y_selected(self, role: Role, selected: bool, label: impl FnOnce() -> SharedString) -> Self {
+        if on() { self.role(role).aria_label(label()).aria_selected(selected) } else { self }
+    }
+
+    fn a11y_toggle(self, role: Role, toggled: bool, label: impl FnOnce() -> SharedString) -> Self {
+        if on() { check(self, role, label(), toggled) } else { self }
+    }
+
+    fn a11y_combo(self, label: impl FnOnce() -> SharedString, value: impl FnOnce() -> SharedString) -> Self {
+        if on() { self.role(Role::ComboBox).aria_label(label()).aria_value(value()) } else { self }
+    }
+}
+
+impl<E: StatefulInteractiveElement> A11yExt for E {}
+
 pub fn locked(name: SharedString, locked: bool) -> SharedString {
     if locked { phoenix_i18n::t!("a11y.item_locked", name = name) } else { name }
 }

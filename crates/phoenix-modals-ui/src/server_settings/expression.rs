@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use gpui::{AnyElement, FontWeight, IntoElement, ParentElement, SharedString, Styled, div, prelude::*};
 use phoenix_api::{models::Snowflake, rest::guild_manage::AdminCall};
 use serde_json::Value;
@@ -95,7 +96,7 @@ fn emoji_table<H: ModalsHost>(title: SharedString, list: &[&Value], slots: usize
                 .when(i > 0, |d| d.border_t_1().border_color(c(tok(idx::BORDER_SUBTLE))))
                 .child(div().w(z(48.1)).flex_none().child(gpui::img(url).size(z(32.)).object_fit(gpui::ObjectFit::Contain)))
                 .child(div().flex_1().min_w_0().flex().items_center().text_size(z(16.)).line_height(z(20.)).text_color(c(tok(idx::TEXT_DEFAULT))).child(match &input {
-                    Some(i) => div().flex_1().min_w_0().child(gpui_component::input::Input::new(i).appearance(false).bordered(false).text_size(z(16.))).into_any_element(),
+                    Some(i) => div().flex_1().min_w_0().child(gpui_component::input::Input::new(i).appearance(false).bordered(false).aria_label(phoenix_i18n::t!("a11y.emoji_name")).text_size(z(16.))).into_any_element(),
                     None => div().child(format!(":{}:", kit::s(e, "name"))).into_any_element(),
                 }))
                 .child(div().flex_1().min_w_0().child(uploader(e.get("user"))))
@@ -105,12 +106,12 @@ fn emoji_table<H: ModalsHost>(title: SharedString, list: &[&Value], slots: usize
                         .gap(z(10.))
                         .invisible()
                         .group_hover(group.clone(), |s| s.visible())
-                        .child(kit::icon_btn(("ss-emoji-edit", eid as usize), "pen", 32., 16., false).on_click(cx.listener(move |_, _, w, cx| {
+                        .child(kit::icon_btn(("ss-emoji-edit", eid as usize), "pen", 32., 16., false).a11y_button(|| phoenix_i18n::t!("common.edit")).on_click(cx.listener(move |_, _, w, cx| {
                             if let Some(f) = &focus {
                                 f.update(cx, |st, cx| st.focus(w, cx));
                             }
                         })))
-                        .child(kit::icon_btn(("ss-emoji-del", eid as usize), "close-small", 32., 16., true).on_click(cx.listener(move |a, _, _, cx| {
+                        .child(kit::icon_btn(("ss-emoji-del", eid as usize), "close-small", 32., 16., true).a11y_button(|| phoenix_i18n::t!("common.delete")).on_click(cx.listener(move |a, _, _, cx| {
                             let Some(g) = super::with_state(|s| s.guild) else { return };
                             a.admin(AdminCall::DeleteEmoji { guild: crate::host::sf(g), emoji: Snowflake(eid) }, cx, move |a, r, cx| {
                                 match r {
@@ -241,7 +242,7 @@ fn sticker_card<H: ModalsHost>(i: usize, st: &Value, cx: &mut Cx<H>) -> AnyEleme
                 .flex()
                 .flex_col()
                 .child(action(0, "pen", idx::TEXT_SUBTLE))
-                .child(action(1, "close-small", idx::TEXT_FEEDBACK_CRITICAL).mt(z(8.)).on_click(cx.listener(move |a, _, _, cx| {
+                .child(action(1, "close-small", idx::TEXT_FEEDBACK_CRITICAL).mt(z(8.)).a11y_button(|| phoenix_i18n::t!("common.delete")).on_click(cx.listener(move |a, _, _, cx| {
                     if let Some(g) = super::with_state(|s| s.guild) {
                         a.admin(phoenix_api::rest::guild_manage::AdminCall::DeleteSticker { guild: crate::host::sf(g), sticker: phoenix_api::models::Snowflake(sid) }, cx, move |a, r, cx| match r {
                             Ok(_) => {
@@ -390,6 +391,7 @@ pub fn stickers<H: ModalsHost>(app: &H, s: &State, cx: &mut Cx<H>) -> AnyElement
                     .items_center()
                     .justify_center()
                     .cursor_pointer()
+                    .a11y_button(|| phoenix_i18n::t!("common.add"))
                     .on_click(cx.listener(move |_, _, _, cx| {
                         (super::hooks::get().open_sticker)(guild, partnered);
                         cx.notify();
@@ -466,7 +468,7 @@ pub fn soundboard<H: ModalsHost>(_app: &H, s: &State, cx: &mut Cx<H>) -> AnyElem
                 .child(div().w(z(200.)).flex().items_center().gap(z(8.)).child(kit::avatar(kit::user_avatar(&user, 40), 20.)).child(text(kit::s(&user, "username"), 14., 18., FontWeight::NORMAL, idx::TEXT_DEFAULT).truncate()))
                 .child({
                     let sid = kit::n(snd, "sound_id");
-                    div().flex_1().flex().justify_end().gap(z(8.)).child(kit::icon_btn(("ss-sound-play", i), "play", 32., 16., false)).child(kit::icon_btn(("ss-sound-del", i), "close-small", 32., 16., true).on_click(cx.listener(move |a, _, _, cx| {
+                    div().flex_1().flex().justify_end().gap(z(8.)).child(kit::icon_btn(("ss-sound-play", i), "play", 32., 16., false)).child(kit::icon_btn(("ss-sound-del", i), "close-small", 32., 16., true).a11y_button(|| phoenix_i18n::t!("common.delete")).on_click(cx.listener(move |a, _, _, cx| {
                         a.admin(AdminCall::DeleteSound { guild: crate::host::sf(guild), sound: Snowflake(sid) }, cx, move |a, r, cx| {
                             match r {
                                 Ok(_) => {

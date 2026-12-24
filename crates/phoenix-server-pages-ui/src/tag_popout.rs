@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use gpui::{
     AnyElement, Context, Div, ElementId, Entity, FontWeight, IntoElement, MouseButton, ParentElement, Pixels, Point, SharedString, Stateful, Styled,
     Window, div, img, prelude::*, px,
@@ -47,7 +48,9 @@ pub fn clickable<H: GuideHost>(
     let tip = phoenix_i18n::t!("tag_popout.tooltip", tag = tag.0.as_ref());
     let t = tag.0.clone();
     let b = tag.1.clone();
+    let spoken = tip.clone();
     chip.id(id)
+        .a11y_button(|| spoken)
         .cursor_pointer()
         .hover(|s| s.bg(tk(idx::BACKGROUND_MOD_MUTED)))
         .tooltip(phoenix_ui_kit::tooltip::tip(tip))
@@ -251,7 +254,7 @@ fn render_fallback<H: GuideHost>(pop: &TagPopout, msg: SharedString, is_error: b
                 .line_height(z(18.))
                 .text_color(tk(if is_error { idx::TEXT_FEEDBACK_WARNING } else { idx::TEXT_SUBTLE }))
                 .when(is_error, |d| {
-                    d.cursor_pointer().on_click(cx.listener(move |a, _, w, cx| {
+                    d.cursor_pointer().a11y_button(|| phoenix_i18n::t!("a11y.retry")).on_click(cx.listener(move |a, _, w, cx| {
                         *a.tag_popout_slot() = None;
                         open(a, gid, tag.clone(), badge.clone(), at, w, cx);
                     }))
@@ -350,7 +353,7 @@ fn render_profile<H: GuideHost>(app: &H, pop: &TagPopout, p: &GuildProfile, max_
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(tk(idx::TEXT_STRONG))
         .when(is_member, |d| {
-            d.cursor_pointer().hover(|s| s.underline()).on_click(cx.listener(move |a, _, _, cx| {
+            d.cursor_pointer().hover(|s| s.underline()).a11y_button(|| phoenix_i18n::t!("a11y.open_server")).on_click(cx.listener(move |a, _, _, cx| {
                 *a.tag_popout_slot() = None;
                 a.select_guild(Some(gid), cx);
             }))
@@ -445,6 +448,7 @@ fn render_profile<H: GuideHost>(app: &H, pop: &TagPopout, p: &GuildProfile, max_
             .text_size(z(14.))
             .font_weight(FontWeight::MEDIUM)
             .text_color(tk(idx::WHITE))
+            .a11y_button(|| phoenix_i18n::t!("a11y.open_server"))
             .on_click(cx.listener(move |a, _, window, cx| {
                 if is_member {
                     *a.tag_popout_slot() = None;

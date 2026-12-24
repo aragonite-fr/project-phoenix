@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use std::{cell::RefCell, collections::HashMap, rc::Rc};
 
 use gpui::{AnyElement, App, Context, FontWeight, IntoElement, ParentElement, SharedString, Styled, Window, div, prelude::*};
@@ -467,6 +468,7 @@ fn banner<H: crate::Host>(app: &H, guild: Id, g: &Value, cx: &mut Context<H>) ->
                     .justify_center()
                     .cursor_pointer()
                     .hover(|s| s.bg(t(idx::CONTROL_ICON_ONLY_BACKGROUND_HOVER)))
+                    .a11y_button(|| phoenix_i18n::t!("common.close"))
                     .on_click(cx.listener(|_, _, _, cx| {
                         super::set_flag(Id(0), "community-upsell", true);
                         cx.notify();

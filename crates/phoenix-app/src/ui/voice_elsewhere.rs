@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use gpui::{AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled, div, svg};
 
 use crate::{
@@ -33,6 +34,7 @@ pub fn notice(app: &PhoenixApp, cx: &mut Context<PhoenixApp>) -> Option<AnyEleme
         .flex()
         .items_center()
         .cursor_pointer()
+        .a11y_button(|| crate::t!("common.close"))
         .on_click(cx.listener(|a, _, _, cx| dismiss(a, cx)))
         .child(svg().path(crate::icons::path("close-small")).size(z(18.)).text_color(text));
     let button = div()
@@ -48,6 +50,7 @@ pub fn notice(app: &PhoenixApp, cx: &mut Context<PhoenixApp>) -> Option<AnyEleme
         .line_height(z(22.))
         .cursor_pointer()
         .hover(|s| s.bg(c(tok(idx::BACKGROUND_MOD_SUBTLE))))
+        .a11y_button(|| crate::t!("voice.reconnect"))
         .on_click(cx.listener(|a, _, _, cx| reconnect(a, cx)))
         .child(crate::t!("voice.reconnect"));
     Some(

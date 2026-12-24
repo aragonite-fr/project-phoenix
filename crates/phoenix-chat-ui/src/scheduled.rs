@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use std::{cell::RefCell, collections::HashMap, rc::Rc};
 
 use chrono::{DateTime, Datelike, Duration, Local, NaiveDate, TimeZone, Timelike};
@@ -210,8 +211,10 @@ pub fn with_day(at: i64, day: NaiveDate) -> i64 {
 }
 
 pub fn date_field(id: &'static str, value: SharedString) -> gpui::Stateful<gpui::Div> {
+    let spoken = value.clone();
     div()
         .id(id)
+        .a11y_button(|| spoken)
         .h(z(40.))
         .px(z(12.))
         .py(z(8.))

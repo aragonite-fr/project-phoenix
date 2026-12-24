@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use std::rc::Rc;
 
 use gpui::{AnyElement, App, Div, FontWeight, InteractiveElement, IntoElement, ParentElement, RenderOnce, StatefulInteractiveElement, Styled, Window, div};
@@ -44,6 +45,7 @@ fn session(s: &Session, current: bool, now: i64, on_logout: &OnLogout) -> Div {
         let f = on_logout.clone();
         div()
             .id(gpui::ElementId::Name(format!("session-logout-{hash}").into()))
+            .a11y_button(|| phoenix_i18n::t!("settings.logout"))
             .group("session-logout")
             .ml_auto()
             .flex_none()
@@ -77,6 +79,7 @@ impl RenderOnce for Devices {
                 rows.push(
                     session_row("settings/laptop-phone", true, phoenix_i18n::t!("settings.devices.old_hint"), None, hint, None)
                         .id("session-old-hint")
+                        .a11y_button(|| phoenix_i18n::t!("settings.devices.old_hint"))
                         .cursor_pointer()
                         .on_click(move |_, w, cx| f(w, cx))
                         .into_any_element(),

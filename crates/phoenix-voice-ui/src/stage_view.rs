@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use std::cell::Cell;
 use std::rc::Rc;
 
@@ -108,6 +109,7 @@ fn requests_toggle<H: StageHost>(app: &H, ch: Id, cx: &mut Context<H>) -> AnyEle
         .cursor_pointer()
         .child(text(16., 20., FontWeight::MEDIUM, t(idx::TEXT_STRONG), phoenix_i18n::t!("stage.allow_requests")).flex_1().min_w_0())
         .child(div().flex_none().child(phoenix_ui_kit::controls::switch(("stage-rts-switch", ch.0), on)))
+        .a11y_toggle(gpui::Role::Switch, on, || phoenix_i18n::t!("stage.allow_requests"))
         .on_click(cx.listener(move |a, _, _, cx| {
             a.stage_set_everyone_requests(ch, !on, cx);
             cx.notify();
@@ -158,7 +160,7 @@ pub fn header_topic<H: StageHost>(app: &H, ch: Id, cx: &mut Context<H>) -> Optio
             .text_ellipsis()
             .child(SharedString::from(topic))
             .when(edit, |d| {
-                d.cursor_pointer().tip(phoenix_i18n::t!("stage.edit")).on_click(cx.listener(move |a, _, _, cx| a.open_stage_topic(ch, cx)))
+                d.cursor_pointer().tip(phoenix_i18n::t!("stage.edit")).a11y_button(|| phoenix_i18n::t!("stage.edit")).on_click(cx.listener(move |a, _, _, cx| a.open_stage_topic(ch, cx)))
             })
             .into_any_element(),
     )
@@ -215,8 +217,10 @@ pub fn audience_toggle<H: StageHost>(app: &H, ch: Id, cx: &mut Context<H>) -> Op
 }
 
 fn icon_button(id: (&'static str, u64), icon: &str, tip: SharedString, enabled: bool) -> gpui::Stateful<gpui::Div> {
+    let spoken = tip.clone();
     div()
         .id(id)
+        .a11y_button(|| spoken)
         .size(z(32.))
         .flex_none()
         .rounded(z(8.))
@@ -408,8 +412,10 @@ fn waiting_line(names: &[SharedString]) -> SharedString {
 }
 
 fn prompt_card(id: &'static str, icon: &str, title: SharedString, body: Option<SharedString>) -> gpui::Stateful<gpui::Div> {
+    let spoken = title.clone();
     div()
         .id(id)
+        .a11y_button(|| spoken)
         .w(z(400.))
         .mt(z(8.))
         .p(z(16.))
@@ -577,6 +583,7 @@ fn leave_button<H: StageHost>(app: &H, chan: &Channel, cx: &mut Context<H>) -> A
         .when(!split, |d| d.rounded(z(12.)))
         .tip(phoenix_i18n::t!("stage.disconnect_quietly"))
         .child(icon(Icon::PhoneHangup, 20. * phoenix_theme::zoom(), fg))
+        .a11y_button(|| phoenix_i18n::t!("stage.disconnect_quietly"))
         .on_click(cx.listener(|a, _, _, cx| a.stage_leave(cx)));
     if !split {
         return main.into_any_element();
@@ -599,6 +606,7 @@ fn leave_button<H: StageHost>(app: &H, chan: &Channel, cx: &mut Context<H>) -> A
                 .hover(|s| s.bg(hover))
                 .cursor_pointer()
                 .child(icon(Icon::Chevron, 16. * phoenix_theme::zoom(), fg))
+                .a11y_button(|| phoenix_i18n::t!("a11y.leave_options"))
                 .on_click(cx.listener(|_, ev: &gpui::ClickEvent, _, cx| {
                     LEAVE_MENU.with(|m| m.set(if m.get().is_some() { None } else { Some(ev.position()) }));
                     cx.notify();

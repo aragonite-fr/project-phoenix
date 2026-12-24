@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use gpui::{AnyElement, Context, Entity, FontWeight, IntoElement, ParentElement, SharedString, Styled, div, prelude::*};
 use gpui_component::input::InputState;
 
@@ -63,12 +64,14 @@ pub fn render_pick<H: ModalsHost>(app: &H, p: &VoicePick, cx: &mut Context<H>) -
         list = list.child(div().p(z(16.)).text_center().text_size(z(16.)).line_height(z(20.)).text_color(c(tok(idx::TEXT_MUTED))).child(phoenix_i18n::t!("kb.no_channel")));
     }
     for (id, name, guild) in rows {
+        let spoken = name.clone();
         list = list.child(
             div()
                 .id(("vpick-row", id.0))
                 .rounded(z(4.))
                 .cursor_pointer()
                 .hover(|s| s.bg(c(tok(idx::INTERACTIVE_BACKGROUND_HOVER))))
+                .a11y_button(|| spoken.clone())
                 .on_click(cx.listener(move |a, _, _, cx| {
                     a.close_modal(cx);
                     a.set_keybind_channel(keybind, id, cx);

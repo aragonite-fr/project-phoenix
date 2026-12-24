@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use std::cell::{Cell, RefCell};
 
 use chrono::{DateTime, Utc};
@@ -283,6 +284,7 @@ fn more_button<H: QuestHost>(q: &Quest) -> AnyElement {
         .opacity(0.9)
         .hover(|s| s.opacity(1.))
         .active(|s| s.opacity(0.7))
+        .a11y_button(|| phoenix_i18n::t!("a11y.quest_options"))
         .on_click(move |ev, w, cx| {
             cx.stop_propagation();
             H::open_quest_bar_menu(target.clone(), ev.position(), w)

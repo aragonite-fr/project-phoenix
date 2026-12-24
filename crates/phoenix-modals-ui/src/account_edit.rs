@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use gpui::{AnyElement, Context, Entity, FontWeight, IntoElement, ParentElement, SharedString, Styled, Window, div, img, prelude::*};
 use gpui_component::input::{Input, InputState};
 
@@ -354,6 +355,7 @@ fn country_picker<H: ModalsHost>(s: &State, cx: &mut Cx<H>) -> gpui::Div {
     let list = crate::countries::COUNTRIES;
     let cur = list.get(s.country);
     let label = cur.map(|c| c.name()).unwrap_or_default();
+    let spoken = label;
     let trigger = div()
         .id("acct-country")
         .h(z(40.))
@@ -368,6 +370,7 @@ fn country_picker<H: ModalsHost>(s: &State, cx: &mut Cx<H>) -> gpui::Div {
         .cursor_pointer()
         .child(div().flex_1().min_w_0().truncate().text_size(z(16.)).text_color(c(tok(idx::TEXT_DEFAULT))).child(label))
         .child(gpui::svg().path(phoenix_theme::icons::path("settings/chevron-down")).size(z(16.)).text_color(c(tok(idx::INPUT_ICON_DEFAULT))))
+        .a11y_combo(|| phoenix_i18n::t!("acct.country_code"), || spoken.to_string().into())
         .on_click(cx.listener(|_, _, _, cx| {
             slot::with(|s: &mut State| s.country_open = !s.country_open);
             cx.notify();
@@ -399,6 +402,7 @@ fn country_picker<H: ModalsHost>(s: &State, cx: &mut Cx<H>) -> gpui::Div {
                         .when(n == s.country, |d| d.bg(c(tok(idx::BACKGROUND_MOD_NORMAL))))
                         .child(div().flex_1().min_w_0().truncate().text_size(z(14.)).text_color(c(tok(idx::TEXT_DEFAULT))).child(ct.name()))
                         .child(div().flex_none().text_size(z(14.)).text_color(c(tok(idx::TEXT_SUBTLE))).child(ct.code))
+                        .a11y_selected(gpui::Role::ListBoxOption, n == s.country, || format!("{} {}", ct.name(), ct.code).into())
                         .on_click(cx.listener(move |_, _, _, cx| {
                             slot::with(|s: &mut State| {
                                 s.country = n;

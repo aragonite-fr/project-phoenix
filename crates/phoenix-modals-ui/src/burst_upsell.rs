@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use std::cell::RefCell;
 use std::sync::Arc;
 
@@ -219,6 +220,7 @@ pub fn render<H: BurstUpsellHost>(cx: &mut Context<H>) -> AnyElement {
                 .justify_center()
                 .cursor_pointer()
                 .hover(|s| s.bg(c(tok(idx::CONTROL_ICON_ONLY_BACKGROUND_HOVER))))
+                .a11y_button(|| phoenix_i18n::t!("common.close"))
                 .on_click(move |_, w, cx| close_x(w, cx))
                 .child(gpui::svg().path(icons::path("close")).size(z(20.)).text_color(c(tok(idx::CONTROL_ICON_ONLY_ICON_DEFAULT)))),
         );

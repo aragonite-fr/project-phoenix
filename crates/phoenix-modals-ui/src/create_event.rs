@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use std::rc::Rc;
 
 use chrono::{DateTime, Datelike, Duration, Local, NaiveDate, TimeZone, Timelike, Utc};
@@ -18,7 +19,7 @@ use phoenix_theme::{c, generated::idx, tok, z};
 use phoenix_ui_kit::controls::{BtnKind, button, radio_indicator, select_field};
 
 use crate::{
-    card::{close_action, input_box},
+    card::close_action,
     fields::field_label,
     host::ModalsHost,
     settings_form::text,
@@ -350,6 +351,7 @@ fn steps<H: EventHost>(s: &State, valid: [bool; 3], cx: &mut Context<H>) -> AnyE
     let mut row = div().w_full().flex().flex_row().gap(z(8.));
     for (n, label) in labels.into_iter().enumerate() {
         let on = n == step;
+        let spoken = label.clone();
         row = row.child(
             div()
                 .id(("event-step", n))
@@ -358,6 +360,7 @@ fn steps<H: EventHost>(s: &State, valid: [bool; 3], cx: &mut Context<H>) -> AnyE
                 .flex_col()
                 .items_start()
                 .when(n < step || (n > step && reachable), |d| d.cursor_pointer())
+                .a11y_selected(gpui::Role::Tab, on, || spoken.clone())
                 .on_click(cx.listener(move |a, _, _, cx| {
                     if n < step {
                         set_state(|s| {
@@ -380,6 +383,7 @@ type KindOption = (Kind, &'static str, SharedString, SharedString, bool);
 
 fn radio_option<H: EventHost>(id: usize, on: bool, opt: KindOption, cx: &mut Context<H>) -> AnyElement {
     let (kind, icon, name, desc, disabled) = opt;
+    let spoken = name.clone();
     div()
         .id(("event-kind", id))
         .relative()
@@ -387,7 +391,7 @@ fn radio_option<H: EventHost>(id: usize, on: bool, opt: KindOption, cx: &mut Con
         .rounded(z(8.))
         .when(disabled, |d| d.opacity(0.5))
         .when(!disabled, |d| {
-            d.cursor_pointer().on_click(cx.listener(move |a, _, _, cx| {
+            d.cursor_pointer().a11y_toggle(gpui::Role::RadioButton, on, || spoken.clone()).on_click(cx.listener(move |a, _, _, cx| {
                 a.set_event_kind(kind, cx);
             }))
         })
@@ -441,7 +445,7 @@ fn location_step<H: EventHost>(app: &H, s: &State, cx: &mut Context<H>) -> AnyEl
     let mut col = div().mt(z(24.)).flex().flex_col().gap(z(16.)).child(heading(phoenix_i18n::t!("event.where_title"), phoenix_i18n::t!("event.where_sub"))).child(group);
     match s.kind {
         Some(Kind::External) => {
-            col = col.child(div().flex().flex_col().child(field_label(phoenix_i18n::t!("event.location_label"), true)).children(s.location.as_ref().map(input_box)));
+            col = col.child(div().flex().flex_col().child(field_label(phoenix_i18n::t!("event.location_label"), true)).children(s.location.as_ref().map(|i| crate::card::input_box_named(i, Some(phoenix_i18n::t!("event.location_label"))))));
         }
         Some(k) => {
             let list = if k == Kind::Stage { stages } else { voices };
@@ -455,9 +459,9 @@ fn location_step<H: EventHost>(app: &H, s: &State, cx: &mut Context<H>) -> AnyEl
                     .relative()
                     .flex()
                     .flex_col()
-                    .child(field_label(label, true))
+                    .child(field_label(label.clone(), true))
                     .child(
-                        channel_field(current.map(|(_, n)| (channel_icon(k, locked), n)))
+                        channel_field(label, current.map(|(_, n)| (channel_icon(k, locked), n)))
                             .when(open, |d| d.border_color(c(tok(idx::INPUT_BORDER_ACTIVE))))
                             .on_click(cx.listener(toggle(Open::Channel))),
                     )
@@ -542,6 +546,7 @@ fn stage_callout<H: EventHost>(cx: &mut Context<H>) -> AnyElement {
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(c(tok(idx::TEXT_SUBTLE)))
                         .hover(|d| d.text_color(c(tok(idx::TEXT_DEFAULT))))
+                        .a11y_button(|| phoenix_i18n::t!("event.stage_upsell_dismiss"))
                         .on_click(cx.listener(|_, _, _, cx| {
                             set_state(|s| s.stage_upsell_dismissed = true);
                             cx.notify();
@@ -567,12 +572,13 @@ fn age_notice() -> AnyElement {
         .into_any_element()
 }
 
-fn channel_field(current: Option<(&'static str, SharedString)>) -> gpui::Stateful<gpui::Div> {
+fn channel_field(label: SharedString, current: Option<(&'static str, SharedString)>) -> gpui::Stateful<gpui::Div> {
     let (icon, name) = match current {
         Some((i, n)) => (Some(i), n),
         None => (None, SharedString::default()),
     };
-    select_field("event-channel", SharedString::default()).child(
+    let spoken = name.clone();
+    select_field("event-channel", SharedString::default()).a11y_combo(|| label, || spoken).child(
         div()
             .absolute()
             .top_0()
@@ -606,6 +612,7 @@ fn channel_list<H: EventHost>(options: Vec<(&'static str, SharedString, i64, boo
         .flex_col();
     for (n, (icon, name, v, sel)) in options.into_iter().enumerate() {
         let pick = pick.clone();
+        let spoken = name.clone();
         col = col.child(
             div()
                 .id(("event-channel-opt", n))
@@ -620,6 +627,7 @@ fn channel_list<H: EventHost>(options: Vec<(&'static str, SharedString, i64, boo
                 .text_color(c(tok(if sel { idx::TEXT_STRONG } else { idx::TEXT_DEFAULT })))
                 .when(sel, |d| d.bg(c(tok(idx::BACKGROUND_MOD_NORMAL))))
                 .hover(|s| s.bg(c(tok(idx::BACKGROUND_MOD_SUBTLE))))
+                .a11y_selected(gpui::Role::ListBoxOption, sel, || spoken.clone())
                 .on_click(cx.listener(move |_, _, _, cx| {
                     pick(v);
                     cx.notify();
@@ -671,6 +679,7 @@ fn cover_crop_modal<H: EventHost>(crop: &CoverCrop, cx: &mut Context<H>) -> AnyE
                             div()
                                 .id("event-crop-close")
                                 .cursor_pointer()
+                                .a11y_button(|| phoenix_i18n::t!("common.close"))
                                 .on_click(cx.listener(|_, _, _, cx| {
                                     set_state(|s| s.crop = None);
                                     cx.notify();
@@ -784,6 +793,7 @@ fn cover_crop_modal<H: EventHost>(crop: &CoverCrop, cx: &mut Context<H>) -> AnyE
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(c(tok(idx::TEXT_DEFAULT)))
                         .hover(|d| d.underline())
+                        .a11y_button(|| phoenix_i18n::t!("admin.reset"))
                         .on_click(cx.listener(|_, _, _, cx| {
                             set_state(|s| {
                                 if let Some(c) = &mut s.crop {
@@ -838,6 +848,7 @@ fn cover_field<H: EventHost>(s: &State, cx: &mut Context<H>) -> AnyElement {
                 .h(z(138.))
                 .mb(z(8.))
                 .cursor_pointer()
+                .a11y_button(|| phoenix_i18n::t!("a11y.event_cover"))
                 .on_click(cx.listener(|_, _, _, cx| pick_cover(cx)))
                 .child(div().size_full().rounded(z(8.)).overflow_hidden().child(gpui::img(path).size_full().object_fit(gpui::ObjectFit::Cover)))
                 .child(
@@ -1015,7 +1026,7 @@ fn info_step<H: EventHost>(s: &State, cx: &mut Context<H>) -> AnyElement {
         .flex()
         .flex_col()
         .gap(z(16.))
-        .child(div().flex().flex_col().child(field_label(phoenix_i18n::t!("event.topic"), true)).children(s.topic.as_ref().map(input_box)))
+        .child(div().flex().flex_col().child(field_label(phoenix_i18n::t!("event.topic"), true)).children(s.topic.as_ref().map(|i| crate::card::input_box_named(i, Some(phoenix_i18n::t!("event.topic"))))))
         .child(schedule)
         .when_some(sched_err, |d, e| d.child(text(phoenix_i18n::t!(e), 12., 16., idx::TEXT_FEEDBACK_CRITICAL).mb(z(8.))))
         .child(
@@ -1048,7 +1059,7 @@ fn info_step<H: EventHost>(s: &State, cx: &mut Context<H>) -> AnyElement {
                                     .child(phoenix_i18n::t!("event.description_ph")),
                             )
                         })
-                        .child(Textarea::new(a).appearance(false).bordered(false))
+                        .child(Textarea::new(a).appearance(false).bordered(false).aria_label(phoenix_i18n::t!("a11y.event_description")))
                 })),
         )
         .child(cover);
@@ -1125,6 +1136,7 @@ fn success_slide<H: EventHost>(s: &State, cx: &mut Context<H>) -> AnyElement {
                 .cursor_pointer()
                 .text_color(c(tok(idx::INTERACTIVE_TEXT_DEFAULT)))
                 .hover(|d| d.text_color(c(tok(idx::INTERACTIVE_TEXT_HOVER))))
+                .a11y_button(|| phoenix_i18n::t!("common.close"))
                 .on_click(cx.listener(|a, _, _, cx| a.close_modal(cx)))
                 .child(gpui::svg().path(phoenix_theme::icons::path("close-small")).size(z(24.)).text_color(c(tok(idx::INTERACTIVE_TEXT_DEFAULT)))),
         )
@@ -1285,6 +1297,7 @@ pub fn render<H: EventHost>(app: &H, s: &State, cx: &mut Context<H>) -> AnyEleme
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(c(tok(idx::TEXT_DEFAULT)))
                         .hover(|d| d.underline())
+                        .a11y_button(|| phoenix_i18n::t!("common.back"))
                         .on_click(cx.listener(|_, _, _, cx| {
                             set_state(|s| {
                                 s.step = s.step.saturating_sub(1);

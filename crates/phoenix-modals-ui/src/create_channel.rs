@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use std::rc::Rc;
 
 use gpui::{AnyElement, Context, Entity, FontWeight, IntoElement, ParentElement, SharedString, Styled, div, prelude::*};
@@ -137,6 +138,7 @@ pub fn render<H: ModalsHost>(app: &H, s: &State, cx: &mut Context<H>) -> AnyElem
             list = list.child(
                 div()
                     .id(("cc-kind", n))
+                    .a11y_toggle(gpui::Role::RadioButton, on, || phoenix_i18n::t!(title))
                     .relative()
                     .pl(z(56.))
                     .rounded(z(8.))
@@ -168,7 +170,7 @@ pub fn render<H: ModalsHost>(app: &H, s: &State, cx: &mut Context<H>) -> AnyElem
                     .items_center()
                     .text_size(z(16.))
                     .when(!cat, |d| d.child(div().size(z(30.)).flex().items_center().justify_center().child(icon(private_icon(s.kind, s.private), 20., c(tok(idx::TEXT_DEFAULT))))))
-                    .child(div().flex_1().min_w_0().when(cat, |d| d.pl(z(8.))).child(Input::new(i).appearance(false).bordered(false))),
+                    .child(div().flex_1().min_w_0().when(cat, |d| d.pl(z(8.))).child(Input::new(i).aria_label(phoenix_i18n::t!(if cat { "admin.category_name" } else { "admin.channel_name" })).appearance(false).bordered(false))),
             ),
         );
     }
@@ -176,6 +178,7 @@ pub fn render<H: ModalsHost>(app: &H, s: &State, cx: &mut Context<H>) -> AnyElem
     body = body.child(
         div()
             .id("cc-private")
+            .a11y_toggle(gpui::Role::Switch, private, || phoenix_i18n::t!(if cat { "admin.private_category" } else { "admin.private_channel" }))
             .flex()
             .items_start()
             .gap(z(24.))

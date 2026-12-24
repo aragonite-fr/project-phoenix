@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use std::cell::RefCell;
 
 use gpui::{AnyElement, Bounds, Context, DispatchPhase, Focusable, IntoElement, MouseButton, MouseMoveEvent, MouseUpEvent, ParentElement, Pixels, SharedString, Styled, Window, canvas, div, prelude::*};
@@ -210,6 +211,7 @@ fn dropper<H: crate::Host>(i: usize, cx: &mut Context<H>) -> AnyElement {
         .flex_none()
         .cursor_pointer()
         .child(super::icon("server/dropper", 20., idx::INTERACTIVE_ICON_DEFAULT))
+        .a11y_button(|| phoenix_i18n::t!("color.pick_screen"))
         .on_click(cx.listener(move |_, _, _, cx| {
             cx.stop_propagation();
             let job = cx.background_executor().spawn(async move { phoenix_ui_kit::color::pick_screen_color() });
@@ -227,7 +229,7 @@ fn dropper<H: crate::Host>(i: usize, cx: &mut Context<H>) -> AnyElement {
 fn hex_field<H: crate::Host>(guild: Id, i: usize, c: Hsv, cx: &mut Context<H>) -> AnyElement {
     let hex = rgb_to_hex(hsv_to_rgb(c));
     let value: AnyElement = match super::input(guild, &hex_key(i), &hex[1..], cx) {
-        Some(e) => gpui_component::input::Input::new(&e).appearance(false).bordered(false).px(z(0.)).text_size(z(16.)).line_height(z(20.)).into_any_element(),
+        Some(e) => gpui_component::input::Input::new(&e).appearance(false).bordered(false).aria_label(phoenix_i18n::t!("a11y.color_hex")).px(z(0.)).text_size(z(16.)).line_height(z(20.)).into_any_element(),
         None => div().text_color(t(idx::TEXT_DEFAULT)).child(SharedString::from(hex[1..].to_owned())).into_any_element(),
     };
     div()

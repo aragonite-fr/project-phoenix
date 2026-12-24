@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use gpui::{AnyElement, Context, FontWeight, ParentElement, SharedString, Styled, div, prelude::*};
 
 use phoenix_model::Id;
@@ -110,6 +111,7 @@ pub fn render<H: ModalsHost>(app: &H, s: &State, cx: &mut Context<H>) -> AnyElem
         let selected = s.plan == plan;
         let label = plan.title();
         let price = plan.price();
+        let spoken: SharedString = format!("{label}, {price}").into();
         let row = div()
             .id(("gift-plan", i))
             .mb(z(12.))
@@ -119,6 +121,7 @@ pub fn render<H: ModalsHost>(app: &H, s: &State, cx: &mut Context<H>) -> AnyElem
             .when(selected, |d| d.bg(c(tok(idx::BACKGROUND_SURFACE_HIGH))).border_2().border_color(c(tok(idx::BRAND_500))))
             .when(!selected, |d| d.border_1().border_color(c(tok(idx::BORDER_NORMAL))))
             .hover(|st| st.bg(c(tok(idx::BACKGROUND_MOD_SUBTLE))))
+            .a11y_toggle(gpui::Role::RadioButton, selected, || spoken.clone())
             .on_click(cx.listener(move |_, _, _, cx| {
                 slot::with(|st: &mut State| st.select(plan));
                 cx.notify();

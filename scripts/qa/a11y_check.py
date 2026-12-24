@@ -319,18 +319,21 @@ def clickable(node):
     return action is not None and Atspi.Action.get_n_actions(action) > 0
 
 
-def survey(desktop, pid, names, unnamed):
-    try:
-        for node in walk(desktop, pid):
-            name = (node.get_name() or "").strip()
-            role = node.get_role()
-            if name:
-                names.add(name)
-            elif role in CONTROL_ROLES or clickable(node):
-                box = rect(node)
-                unnamed.add(f"{role_name(node)} at {box.x},{box.y} {box.width}x{box.height}")
-    except GLib.Error:
-        pass
+def survey(desktop, pid, names, unnamed, roles=CONTROL_ROLES):
+    for attempt in range(3):
+        try:
+            for node in walk(desktop, pid):
+                name = (node.get_name() or "").strip()
+                if name:
+                    names.add(name)
+                elif node.get_role() in roles or clickable(node):
+                    box = rect(node)
+                    unnamed.add(f"{role_name(node)} at {box.x},{box.y} {box.width}x{box.height}")
+            return
+        except GLib.Error:
+            if attempt == 2:
+                raise
+            time.sleep(0.5)
 
 
 def channel_entry(desktop, pid, suffix):
@@ -514,6 +517,31 @@ def act(desktop, app, window, action, value):
             return False
         box = rect(node)
         xdo("mousemove", "--window", window, box.x + box.width // 2, box.y + box.height // 2)
+    elif action == "reveal":
+        node = find(desktop, app.pid, value)
+        previous = None
+        for _ in range(20):
+            if node is None:
+                return False
+            box = rect(node)
+            if 180 <= box.y and box.y + box.height <= 560 or box.y == previous:
+                break
+            previous = box.y
+            xdo("mousemove", "--window", window, box.x + box.width // 2, 350)
+            xdo("click", "--repeat", 2, "--delay", 40, 5 if box.y + box.height > 560 else 4)
+            time.sleep(0.6)
+            node = find(desktop, app.pid, value)
+        time.sleep(1.5)
+        node = find(desktop, app.pid, value)
+        if node is None:
+            return False
+        click(window, node)
+    elif action == "context":
+        node = find(desktop, app.pid, value)
+        if node is None:
+            return False
+        box = rect(node)
+        xdo("mousemove", "--window", window, box.x + box.width // 2, box.y + box.height // 2, "click", 3)
     elif action == "wheel_to":
         for _ in range(80):
             direction = 4
@@ -541,7 +569,7 @@ def act(desktop, app, window, action, value):
     return True
 
 
-def picker_page(desktop, app, window, label, steps, expected):
+def picker_page(desktop, app, window, label, steps, expected, roles=CONTROL_ROLES):
     for action, value in steps:
         if not act(desktop, app, window, action, value):
             print("\n".join(sorted(elements(desktop, app.pid))), flush=True)
@@ -550,7 +578,7 @@ def picker_page(desktop, app, window, label, steps, expected):
     if app.poll() is not None:
         raise RuntimeError(f"demo exited with status {app.returncode}")
     names, unnamed = set(), set()
-    survey(desktop, app.pid, names, unnamed)
+    survey(desktop, app.pid, names, unnamed, roles)
     found = wait_for(desktop, app.pid, (), 0)
     results = [verdict(f"{label} | {prefix}", any(key.startswith(prefix) for key in found)) for prefix in expected]
     for item in sorted(unnamed):
@@ -565,6 +593,101 @@ def picker_check(desktop, app):
     window = ready(desktop, app)
     time.sleep(2)
     return all([picker_page(desktop, app, window, *page) for page in PICKER_PAGES])
+
+
+ESCAPE = (("key", "Escape"), ("key", "Escape"), ("key", "Escape"))
+GPUI = ("reveal", "tree item: Unread messages, GPUI Devs")
+GPUI_MENU = (*ESCAPE, GPUI, ("click", "button: GPUI Devs, server actions"))
+
+
+def server_menu(entry):
+    return (*GPUI_MENU, ("click", f"menu item: {entry}"))
+
+
+def server_tab(name):
+    return (("reveal", f"page tab: {name}"),)
+
+
+def user_page(name):
+    return (*ESCAPE, ("click", "button: User Settings"), ("reveal", f"link: {name}"))
+
+
+MODAL_PAGES = (
+    ("add server", (*ESCAPE, ("reveal", "button: Add a Server")), ("dialog: Add a Server", "button: Create My Own", "button: Gaming", "button: Close")),
+    ("invite friends", (*ESCAPE, ("click", "button: Invite to Server")), ("dialog: Invite friends", "entry: Find friends", "button: Invite", "button: Close")),
+    ("server menu", GPUI_MENU, ("menu item: Server Settings", "menu item: Create Channel")),
+    ("create channel", (("click", "menu item: Create Channel"),), ("radio button: Text", "radio button: Forum", "toggle button: Private Channel", "entry: Channel Name", "button: Create Channel", "button: Cancel")),
+    ("create category", server_menu("Create Category"), ("entry: Category Name", "toggle button: Private Category", "button: Create Category")),
+    ("create event", (*server_menu("Create Event"), ("click", "radio button: Voice Channel")), ("radio button: Stage Channel", "radio button: Somewhere Else", "combo box: ", "button: Next", "page tab: Location")),
+    ("event details", (("click", "button: Next"),), ("entry: Event Topic", "combo box: Does not repeat", "button: Upload Cover Image", "button: Back")),
+    ("notification settings", server_menu("Notification Settings"), ("toggle button: Mute GPUI Devs", "radio button: All Messages", "entry: Select a channel or category", "button: Done")),
+    ("server privacy", server_menu("Privacy Settings"), ("toggle button: Direct Messages", "toggle button: Message Requests", "toggle button: Share my activity")),
+    ("server boost", server_menu("Server Boost"), ("button: Boost This Server", "button: Question 1", "button: Close")),
+    ("security actions", server_menu("Security Actions"), ("toggle button: Pause Invites", "toggle button: Pause DMs", "combo box: ", "button: Save")),
+    ("leave server", (*ESCAPE, ("reveal", "tree item: 2 mentions, Rust Programming"), ("click", "button: Rust Programming, server actions"), ("click", "menu item: Leave Server")), ("dialog: Leave 'Rust Programming'", "button: Leave Server", "button: Cancel")),
+    ("channel overview", (*ESCAPE, GPUI, ("context", "link: welcome"), ("click", "menu item: Edit Channel")), ("page tab: Overview", "combo box: ", "entry: Channel topic", "button: Bold", "button: Choose an emoji", "button: Close")),
+    ("channel permissions", (("click", "page tab: Permissions"),), ("radio button: Allow", "radio button: Deny", "toggle button: Private Channel", "entry: Search permissions")),
+    ("channel invites", (("click", "page tab: Invites"),), ("button: Revoke", "button: Pause Invites")),
+    ("channel integrations", (("click", "page tab: Integrations"),), ("button: Webhooks", "button: Channels Followed")),
+    ("server profile", server_menu("Server Settings"), ("page tab: Server Profile", "radio button: Banner colour 1", "button: Change Server Icon", "button: Upload a banner")),
+    ("server engagement", server_tab("Engagement"), ("combo box: System Messages Channel", "combo box: Inactive Channel", "combo box: Inactive Timeout", "combo box: Invite Channel", "toggle button: Enable Server Widget", "radio button: All Messages")),
+    ("server boost perks", server_tab("Boost Perks"), ("toggle button: Show Boost progress bar", "button: Upload Background", "entry: Custom invite link")),
+    ("server emoji", server_tab("Emoji"), ("button: Upload Emoji", "entry: Emoji name")),
+    ("server stickers", server_tab("Stickers"), ("button: Unlock More Slots",)),
+    ("server soundboard", server_tab("Soundboard"), ("button: Upload Sound",)),
+    ("server members", server_tab("Members"), ("button: Prune", "entry: Search Members", "combo box: Member since", "combo box: Signals")),
+    ("prune members", (("click", "button: Prune"),), ("combo box: Last Seen", "combo box: Also include members with these roles", "button: Cancel")),
+    ("prune closed", (("click", "button: Cancel"),), ("entry: Search Members",)),
+    ("server invites", server_tab("Invites"), ("page tab: Invites", "button: Create Invite Link", "button: Pause Invites")),
+    ("server access", server_tab("Access"), ("page tab: Access", "button: Add a rule", "entry: Enter a rule", "toggle button: Server Rules")),
+    ("server integrations", server_tab("Integrations"), ("button: Webhooks", "button: Phoenix Bot", "button: Connect Twitch")),
+    ("server safety setup", server_tab("Safety Setup"), ("button: Edit",)),
+    ("server audit log", server_tab("Audit Log"), ("combo box: Filter by User", "combo box: Filter by Action", "button: ferris banned spammer")),
+    ("server bans", server_tab("Bans"), ("entry: Search Bans by User Id or Username", "button: spammer", "button: Search")),
+    ("server community settings", server_tab("Community Settings"), ("button: Disable Community", "combo box: Français", "button: Apply for Discovery")),
+    ("server onboarding", server_tab("Onboarding"), ("button: Take a look",)),
+    ("server server insights", server_tab("Server Insights"), ("button: Go to Server Insights",)),
+    ("server web presence", server_tab("Web Presence"), ("button: View Page", "combo box: GitHub", "combo box: Bots")),
+    ("server server template", server_tab("Server Template"), ("button: Generate Template",)),
+    ("server roles", server_tab("Roles"), ("page tab: Roles", "button: Create Role", "button: Default Permissions")),
+    ("role members", (("click", "button: Moderator"),), ("entry: Search members", "button: Add Members", "page tab: Permissions")),
+    ("role permissions", (("click", "page tab: Permissions"),), ("toggle button: Administrator", "toggle button: Connect")),
+    ("role display", (("click", "page tab: Display"),), ("radio button: Gradient", "button: Custom color", "button: Choose Image")),
+    ("user account", (*ESCAPE, ("click", "button: User Settings")), ("dialog: User Settings", "button: Edit", "link: Log Out", "link: Copy debug info")),
+    ("account edit", (("click", "button: Edit"),), ("button: Done", "button: Cancel", "button: Close")),
+    ("settings data & privacy", user_page("Data & Privacy"), ("radio button: Friends only", "button: Request Data")),
+    ("settings message permissions", user_page("Message Permissions"), ("radio button: Show all DMs", "toggle button: Server members")),
+    ("settings notifications", user_page("Notifications"), ("toggle button: Tips emails", "button: Unsubscribe")),
+    ("settings nitro", user_page("Nitro"), ("button: Manage subscription in Subscriptions", "button: Learn more about my Nitro")),
+    ("settings server boost", user_page("Server Boost"), ("button: Question 2",)),
+    ("settings subscriptions", user_page("Subscriptions"), ("button: Switch Plans",)),
+    ("settings gift inventory", user_page("Gift Inventory"), ("button: Redeem",)),
+    ("settings billing", user_page("Billing"), ("button: Add Payment Method", "button: Transaction History")),
+    ("settings appearance", user_page("Appearance"), ("radio button: Dark",)),
+    ("settings accessibility", user_page("Accessibility"), ("radio button: Always animate", "toggle button: Play animated emoji")),
+    ("settings voice & video", user_page("Voice & Video"), ("combo box: ", "button: Sound preview")),
+    ("settings language & time", user_page("Language & Time"), ("radio button: 24-hour", "combo box: English")),
+    ("settings system", user_page("System"), ("button: Add a Keybind", "button: Check for Updates")),
+    ("settings registered games", user_page("Registered Games"), ("button: Added Games",)),
+    ("settings activity privacy", user_page("Activity Privacy"), ("radio button: Share in all servers",)),
+    ("settings connected apps", user_page("Connected Apps"), ("button: Connect GitHub",)),
+    ("settings developer", user_page("Developer"), ("toggle button: Developer Mode",)),
+    ("shop", (*ESCAPE, ("reveal", "tree item: Direct Messages"), ("click", "link: Shop")), ("entry: Search the Shop", "page tab: Browse", "page tab: Featured")),
+    ("quests", (("click", "link: Quests"),), ("page tab: All Quests", "page tab: Claimed Quests", "button: Orbs balance")),
+    ("discovery", (*ESCAPE, ("reveal", "button: Discover")), ("page tab: Gaming", "page tab: Apps", "button: Search")),
+    ("app directory", server_menu("App Directory"), ("button: Sketchboard", "page tab: Apps", "entry: Search")),
+    ("voice call", (*ESCAPE, ("reveal", "tree item: Discord Phoenix"), ("reveal", "button: Lounge (voice")), ("button: Disconnect", "button: Turn On Camera", "button: Share Your Screen", "button: Open Soundboard", "button: Full Screen", "button: Pop Out")),
+    ("go live", (("click", "button: Share Your Screen"),), ("button: Choose What to Share", "page tab: Devices", "page tab: Applications")),
+    ("activities", (*ESCAPE, ("click", "button: Start An Activity")), ("dialog: Apps", "entry: Search apps and commands", "button: Watch Party")),
+    ("poll", (*ESCAPE, ("click", "button: Disconnect"), GPUI, ("click", "button: Upload a File"), ("click", "menu item: Create Poll")), ("check box: Allow Multiple Answers", "combo box: 24 hours", "button: Post", "entry: What question do you want to ask?")),
+)
+
+
+def modal_check(desktop, app):
+    window = ready(desktop, app)
+    time.sleep(2)
+    roles = (*CONTROL_ROLES, Atspi.Role.ENTRY)
+    return all([picker_page(desktop, app, window, *page, roles) for page in MODAL_PAGES])
 
 
 def ready(desktop, app):
@@ -644,6 +767,7 @@ def main():
     stage.add_argument("--chat", action="store_true")
     stage.add_argument("--social", action="store_true")
     stage.add_argument("--pickers", action="store_true")
+    stage.add_argument("--modals", action="store_true")
     args = parser.parse_args()
     bus = os.environ.get("PHX_QA_PRIVATE_BUS")
     if not bus or bus != os.environ.get("DBUS_SESSION_BUS_ADDRESS") or os.environ.get("PHOENIX_MOCK") != "1":
@@ -661,6 +785,8 @@ def main():
             return social_check(desktop, app)
         if args.pickers:
             return picker_check(desktop, app)
+        if args.modals:
+            return modal_check(desktop, app)
         return check(desktop, app, args.partial, args.menu)
     finally:
         app.terminate()

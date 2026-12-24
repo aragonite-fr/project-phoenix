@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use gpui::{AnyElement, Context, FontWeight, IntoElement, MouseButton, ParentElement, Styled, div, prelude::*};
 use phoenix_model::Id;
 use phoenix_theme::{c, generated::idx, tok, z};
@@ -86,6 +87,7 @@ pub fn render<H: FriendsHost>(app: &H, ch: Id, cx: &mut Context<H>) -> AnyElemen
                 .cursor_pointer()
                 .hover(|s| s.bg(c(tok(idx::CONTROL_ICON_ONLY_BACKGROUND_HOVER))))
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                .a11y_button(|| phoenix_i18n::t!("common.close"))
                 .on_click(move |_, w, cx| close(w, cx))
                 .child(gpui::svg().path(phoenix_theme::icons::path("close")).size(z(20.)).text_color(c(tok(idx::CONTROL_ICON_ONLY_ICON_DEFAULT)))),
         );

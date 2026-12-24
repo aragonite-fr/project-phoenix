@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use gpui::{AnyElement, Context, FontWeight, IntoElement, ParentElement, SharedString, Styled, div, prelude::*};
 use phoenix_api::rest::guild_server::{SafetyEdit, ServerCall};
 use serde_json::Value;
@@ -83,7 +84,7 @@ pub fn render<H: crate::Host>(app: &H, guild: Id, cx: &mut Context<H>) -> AnyEle
                             .child(text(16., 20., FontWeight::MEDIUM, idx::TEXT_STRONG, phoenix_i18n::t!("gs2.progress_bar")))
                             .child(text(14., 18., FontWeight::NORMAL, idx::TEXT_SUBTLE, phoenix_i18n::t!("gs2.progress_bar_desc"))),
                     )
-                    .child(switch("gs2-progress-bar", bar).on_click(cx.listener(move |a, _, _, cx| {
+                    .child(switch("gs2-progress-bar", bar).a11y_toggle(gpui::Role::Switch, bar, || phoenix_i18n::t!("gs2.progress_bar")).on_click(cx.listener(move |a, _, _, cx| {
                         write(a, ServerCall::EditSafety { guild: sf(guild), edit: SafetyEdit { premium_progress_bar_enabled: Some(!bar), ..Default::default() } }, None, cx);
                     }))),
                 )

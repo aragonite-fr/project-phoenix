@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use gpui::{Context, IntoElement, ParentElement, Styled, div, prelude::*};
 use phoenix_host::AppHost;
 use phoenix_model::Id;
@@ -160,6 +161,7 @@ pub fn bottom_controls<H: AppHost>(app: &H, level: Collapse, fullscreen: bool, s
                         } else {
                             glyph(hangup_icon, 20., hangup_fg).into_any_element()
                         })
+                        .a11y_button(|| phoenix_i18n::t!("voice.disconnect"))
                         .on_click(cx.listener(|a: &mut H, _, _, cx| a.run_call_hangup(cx))),
                 ),
         )

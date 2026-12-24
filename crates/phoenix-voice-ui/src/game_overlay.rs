@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use std::cell::Cell;
 
 use gpui::{
@@ -168,6 +169,7 @@ impl<H: OverlayHost> gpui::Render for Overlay<H> {
                             .flex_none()
                             .cursor_pointer()
                             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                            .a11y_button(|| phoenix_i18n::t!("common.close"))
                             .on_click(cx.listener(|this, _, window, cx| {
                                 HANDLE.with(Cell::take);
                                 let main = this.app.clone();

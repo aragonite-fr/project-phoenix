@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use gpui::{AnyElement, ClipboardItem, Context, Entity, FontWeight, IntoElement, ParentElement, SharedString, Styled, div, prelude::*};
 use gpui_component::input::InputState;
 use phoenix_api::rest::guild_manage::AdminCall;
@@ -9,7 +10,6 @@ use phoenix_theme::{c, generated::idx, tok, z};
 use phoenix_ui_kit::controls::{BtnKind, button_sm};
 
 use crate::{
-    card::input_box,
     channel_settings::{Section, State, pick_section, short_duration, with_state},
     host::{ModalsHost, sf},
     settings_form::{label, text},
@@ -74,6 +74,7 @@ pub fn webhook_row(w: &Value, open: bool, on_toggle: impl Fn(&gpui::ClickEvent, 
                 .py(z(20.))
                 .px(z(16.))
                 .cursor_pointer()
+                .a11y_button(|| name.clone().into())
                 .on_click(on_toggle)
                 .child(
                     div()
@@ -106,6 +107,7 @@ pub fn webhook_list(list: &[Value], open: Option<u64>, mut row: impl FnMut(&Valu
 }
 
 fn card<H: ModalsHost>(id: &'static str, icon_name: &'static str, title: SharedString, sub: SharedString, action: AnyElement, cx: &mut Context<H>, sec: Option<Section>) -> AnyElement {
+    let spoken = title.clone();
     div()
         .id(id)
         .mb(z(16.))
@@ -113,13 +115,12 @@ fn card<H: ModalsHost>(id: &'static str, icon_name: &'static str, title: SharedS
         .px(z(16.))
         .rounded(z(8.))
         .bg(c(tok(idx::BACKGROUND_SURFACE_HIGH)))
-        .when(sec.is_some(), |d| d.cursor_pointer())
-        .on_click(cx.listener(move |a, _, _, cx| {
-            if let Some(sec) = sec {
+        .when_some(sec, |d, sec| {
+            d.cursor_pointer().a11y_button(|| spoken).on_click(cx.listener(move |a, _, _, cx| {
                 pick_section(a, sec, cx);
                 cx.notify();
-            }
-        }))
+            }))
+        })
         .child(
             div()
                 .flex()
@@ -196,6 +197,7 @@ fn breadcrumb<H: ModalsHost>(last: SharedString, cx: &mut Context<H>) -> AnyElem
             div()
                 .id("cs-crumb")
                 .cursor_pointer()
+                .a11y_button(|| phoenix_i18n::t!("admin.cs_integrations"))
                 .on_click(cx.listener(|a, _, _, cx| {
                     pick_section(a, Section::Integrations, cx);
                     cx.notify();
@@ -256,7 +258,7 @@ fn expanded<H: ModalsHost>(app: &H, s: &State, w: &Value, name: Option<&Entity<I
                     div()
                         .flex()
                         .gap(z(20.))
-                        .child(div().flex_1().flex().flex_col().child(label(phoenix_i18n::t!("cs.webhook_name")).mb(z(8.))).children(name.map(input_box)))
+                        .child(div().flex_1().flex().flex_col().child(label(phoenix_i18n::t!("cs.webhook_name")).mb(z(8.))).children(name.map(|i| crate::card::input_box_named(i, Some(phoenix_i18n::t!("cs.webhook_name"))))))
                         .child(div().flex_1().flex().flex_col().child(label(phoenix_i18n::t!("cs.webhook_channel")).mb(z(8.))).child(crate::settings_form::dropdown("cs-hook-chan", labels, selected, open, toggle, pick, cx))),
                 )
                 .child(divider(24.))
@@ -434,6 +436,7 @@ fn avatar_uploader<H: ModalsHost>(w: &Value, local: Option<&std::path::Path>, cx
         .h(z(102.))
         .cursor_pointer()
         .group("cs-hook-avatar")
+        .a11y_button(|| phoenix_i18n::t!("a11y.change_avatar"))
         .on_click(cx.listener(|_, _, _, cx| pick_webhook_avatar(cx)))
         .child(
             div()

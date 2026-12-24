@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use gpui::{AnyElement, Context, FontWeight, ParentElement, SharedString, Styled, div, prelude::*};
 
 use phoenix_backend::types::home::{RelAction, Relationship, RelationshipKind};
@@ -92,6 +93,7 @@ fn spam_row<H: FriendRequestsHost>(app: &H, r: &Relationship, cx: &mut Context<H
     } else {
         avatar_with_status(u, 32., p, c(tok(idx::BACKGROUND_SURFACE_HIGH))).into_any_element()
     };
+    let spoken = name.clone();
     div()
         .id(("fr-spam", user.0))
         .group(g.clone())
@@ -103,6 +105,7 @@ fn spam_row<H: FriendRequestsHost>(app: &H, r: &Relationship, cx: &mut Context<H
         .gap(z(12.))
         .cursor_pointer()
         .hover(|s| s.bg(c(tok(idx::BACKGROUND_MOD_SUBTLE))))
+        .a11y_button(|| spoken.clone())
         .on_click(cx.listener(move |a, _, _, cx| a.open_friend_profile(user, cx)))
         .child(avatar)
         .child(

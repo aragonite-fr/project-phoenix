@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use gpui::{AnyElement, Context, Entity, FontWeight, IntoElement, ParentElement, SharedString, Styled, Window, div, prelude::*};
 use gpui_component::input::{Input, InputState, Textarea, TextareaState};
 use phoenix_model::Id;
@@ -214,6 +215,7 @@ pub fn render<H: PollHost>(s: &State, cx: &mut Context<H>) -> AnyElement {
                         .justify_center()
                         .cursor_pointer()
                         .child(emoji_el)
+                        .a11y_button(|| phoenix_i18n::t!("a11y.choose_emoji"))
                         .on_click(cx.listener(move |a, ev: &gpui::ClickEvent, w, cx| {
                             if has_emoji {
                                 update(|s| s.emoji_menu = Some((i, ev.position())));
@@ -236,6 +238,7 @@ pub fn render<H: PollHost>(s: &State, cx: &mut Context<H>) -> AnyElement {
                         .hover(|s| s.bg(c(tok(idx::CONTROL_ICON_ONLY_BACKGROUND_HOVER))))
                         .child(gpui::svg().path(icons::path("chat/trash")).size(z(16.)).text_color(c(tok(idx::TEXT_STRONG))))
                         .tooltip(tip(phoenix_i18n::t!("poll.remove_answer", n = i + 1)))
+                        .a11y_button(|| phoenix_i18n::t!("poll.remove_answer", n = i + 1))
                         .on_click(cx.listener(move |_, _, _, cx| {
                             update(|s| {
                                 if s.answers.len() > 1 && i < s.answers.len() {
@@ -294,6 +297,7 @@ pub fn render<H: PollHost>(s: &State, cx: &mut Context<H>) -> AnyElement {
                     .hover(|s| s.bg(c(tok(idx::BACKGROUND_MOD_SUBTLE))))
                     .cursor_pointer()
                     .child(duration_label(*h))
+                    .a11y_selected(gpui::Role::ListBoxOption, k == dur, || duration_label(*h).to_string().into())
                     .on_click(cx.listener(move |_, _, _, cx| {
                         update(|s| {
                             s.duration = k;
@@ -323,6 +327,7 @@ pub fn render<H: PollHost>(s: &State, cx: &mut Context<H>) -> AnyElement {
                 .gap(z(8.))
                 .child(
                     button("poll-schedule", SharedString::default(), if scheduled.is_some() { BtnKind::Active } else { BtnKind::Secondary })
+                        .a11y_button(|| H::poll_schedule_label(scheduled))
                         .w(z(40.))
                         .min_w(z(40.))
                         .px(z(0.))

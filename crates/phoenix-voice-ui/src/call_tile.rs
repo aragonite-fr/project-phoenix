@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use std::cell::Cell;
 
 use gpui::{
@@ -86,6 +87,7 @@ pub fn tile<H: AppHost>(
     let in_strip = crate::call_layers::in_strip();
     let key = (owner, stream);
     let hovered = HOVER_TILE.with(Cell::get) == Some(key);
+    let spoken = name.clone();
     let base = div()
         .id(SharedString::from(format!(
             "call-tile-{}-{}",
@@ -105,6 +107,7 @@ pub fn tile<H: AppHost>(
                 w.refresh();
             }
         })
+        .a11y_button(|| spoken.clone())
         .on_click(cx.listener(move |_, _, _, cx| {
             let cur = focus();
             let focused =
@@ -238,7 +241,8 @@ pub fn tile<H: AppHost>(
                             .justify_center()
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(c(idx::CONTROL_SECONDARY_TEXT_DEFAULT))
-                            .child(label)
+                            .child(label.clone())
+                            .a11y_button(|| label)
                             .on_click(cx.listener({
                                 let skey = skey.clone();
                                 move |a: &mut H, _, _, cx| {

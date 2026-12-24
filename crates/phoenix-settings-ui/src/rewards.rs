@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -286,6 +287,7 @@ pub fn render<H: AppHost>(has_xbox: bool, cx: &mut Context<H>) -> Option<AnyElem
                             .child(
                                 div()
                                     .id("rewards-xbox-link")
+                                    .a11y_button(|| phoenix_i18n::t!("a11y.connect", name = "Xbox"))
                                     .text_color(c(card_tok(idx::TEXT_LINK)))
                                     .cursor_pointer()
                                     .hover(|d| d.underline())

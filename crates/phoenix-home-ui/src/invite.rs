@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use gpui::{
     AnyElement, Context, FontWeight, IntoElement, ParentElement, SharedString, Styled, Window, div,
     prelude::*,
@@ -208,6 +209,11 @@ pub fn modal<H: InviteHost>(id: &'static str, cx: &mut Context<H>, inner: gpui::
                 .tag(|| "modal-card".into())
                 .shadow_lg()
                 .overflow_hidden()
+                .a11y_named(gpui::Role::Dialog, move || match id {
+                    "add-server-modal" => phoenix_i18n::t!("a11y.add_server"),
+                    "invite-modal" => phoenix_i18n::t!("a11y.invite_friends"),
+                    _ => phoenix_i18n::t!("a11y.join_server"),
+                })
                 .on_click(|_, _, cx| cx.stop_propagation())
                 .relative()
                 .child(inner)

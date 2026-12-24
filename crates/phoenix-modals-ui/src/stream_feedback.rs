@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use gpui::{AnyElement, Context, IntoElement, ParentElement, SharedString, Styled, deferred, div, prelude::*};
 
 use phoenix_host::AppHost;
@@ -50,6 +51,7 @@ fn select<H: AppHost>(s: &State, cx: &mut Context<H>) -> AnyElement {
     let boxed = settings_form::select_box("stream-fb-select", "", open)
         .child(div().absolute().left(z(12.)).right(z(36.)).top_0().bottom_0().flex().items_center().child(div().truncate().text_size(z(16.)).line_height(z(20.)).text_color(c(tok(color))).child(value)))
         .relative()
+        .a11y_combo(|| phoenix_i18n::t!("a11y.problem"), || s.problem.map(|k| label(PROBLEMS[k])).unwrap_or_default())
         .on_click(cx.listener(|_, _, _, cx| {
             update(|s| s.open = !s.open);
             cx.notify();
@@ -89,6 +91,7 @@ fn select<H: AppHost>(s: &State, cx: &mut Context<H>) -> AnyElement {
                     .cursor_pointer()
                     .child(div().truncate().child(label(id)))
                     .when(on, |d| d.child(gpui::svg().path(phoenix_theme::icons::path("check")).size(z(20.)).text_color(c(tok(idx::TEXT_BRAND)))))
+                    .a11y_selected(gpui::Role::ListBoxOption, on, || label(id))
                     .on_click(cx.listener(move |_, _, _, cx| {
                         update(|s| {
                             s.problem = Some(k);

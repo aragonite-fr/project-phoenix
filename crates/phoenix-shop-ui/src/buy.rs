@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use gpui::{AnyElement, Context, FontWeight, IntoElement, ParentElement, SharedString, Styled, div, prelude::*};
 use phoenix_api::rest::collectibles::LookSku;
 use phoenix_backend::backend::Backend as _;
@@ -157,6 +158,7 @@ pub fn render<H: ShopHost>(app: &H, s: &State, cx: &mut Context<H>) -> AnyElemen
             let u = app.user(uid);
             let selected = s.recipient == Some(uid);
             let name = u.map(|u| u.display_name.clone()).unwrap_or_else(|| SharedString::from(uid.0.to_string()));
+            let spoken = name.clone();
             list = list.child(
                 div()
                     .id(("shop-gift-friend", i))
@@ -169,6 +171,7 @@ pub fn render<H: ShopHost>(app: &H, s: &State, cx: &mut Context<H>) -> AnyElemen
                     .cursor_pointer()
                     .when(selected, |d| d.bg(c(tok(idx::BACKGROUND_MOD_STRONG))))
                     .hover(|st| st.bg(c(tok(idx::BACKGROUND_MOD_SUBTLE))))
+                    .a11y_button(|| spoken.clone())
                     .on_click(cx.listener(move |_, _, _, cx| {
                         H::edit_purchase(|st| st.recipient = Some(uid));
                         cx.notify();

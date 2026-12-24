@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use gpui::{AnyElement, Context, Div, ElementId, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString, StatefulInteractiveElement, Styled, div, prelude::FluentBuilder};
 use phoenix_backend::types::{local_prefs::LocalPrefs, synced::{SettingsPatch, SyncedSettings}};
 use phoenix_theme::{c, generated::idx, tok, z};
@@ -283,6 +284,7 @@ pub fn radio_group<H: SettingsHost>(app: &H, id: &'static str, opts: &'static [(
     div().flex().flex_col().pt(z(8.)).pb(z(4.)).gap(z(16.)).children(opts.iter().enumerate().map(|(i, (label, desc))| {
         div()
             .id(eid(format!("rg-{id}-{i}")))
+            .a11y_toggle(gpui::Role::RadioButton, i == cur, || tr(label))
             .flex()
             .gap(z(12.))
             .cursor_pointer()
@@ -387,7 +389,8 @@ pub fn related<H: SettingsHost>(app: &H, icon: &'static str, title: &'static str
                 .child(gpui::svg().path(phoenix_theme::icons::path(icon)).size(z(24.)).text_color(c(tok(idx::ICON_DEFAULT)))),
         );
     div()
-        .id(eid(format!("rel-{title}")))
+        .id(eid(format!("rel-{title}-{desc}")))
+        .a11y_button({ let t = title.to_string(); move || t.into() })
         .flex()
         .gap(z(12.))
         .mx(z(-12.))
@@ -442,6 +445,7 @@ pub fn render_block<H: SettingsHost>(app: &H, b: &'static B<H>, out: &mut Vec<An
             let name = sound_for(id);
             let link = div()
                 .id(eid(format!("snd-preview-{id}")))
+                .a11y_button(|| tr("sp.sound_preview"))
                 .text_size(z(14.))
                 .line_height(z(18.))
                 .text_color(c(tok(idx::TEXT_LINK)))
@@ -479,6 +483,7 @@ pub fn render_block<H: SettingsHost>(app: &H, b: &'static B<H>, out: &mut Vec<An
             }
             let id = *id;
             let label = if open { phoenix_i18n::t!("sp.snd.hide", n = rest) } else { phoenix_i18n::t!("sp.snd.show", n = rest) };
+            let spoken = label.clone();
             out.push(
                 item(
                     label,
@@ -494,6 +499,7 @@ pub fn render_block<H: SettingsHost>(app: &H, b: &'static B<H>, out: &mut Vec<An
                     true,
                 )
                 .id(eid(format!("col-{id}")))
+                .a11y_button(|| spoken)
                 .cursor_pointer()
                 .on_click(cx.listener(move |a, _, _, cx| {
                     if let Some(s) = a.settings_mut()
@@ -576,6 +582,7 @@ pub fn render_block<H: SettingsHost>(app: &H, b: &'static B<H>, out: &mut Vec<An
                     false,
                 )
                 .id(eid(format!("exp-{id}")))
+                .a11y_button(|| phoenix_i18n::t!("a11y.expand"))
                 .cursor_pointer()
                 .hover(|s| s.bg(c(tok(idx::INTERACTIVE_BACKGROUND_HOVER))))
                 .on_click(cx.listener(move |a, _, _, cx| {

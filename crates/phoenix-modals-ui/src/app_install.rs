@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use gpui::{AnyElement, Context, FontWeight, IntoElement, ParentElement, SharedString, Styled, Window, deferred, div, img, prelude::*};
 use serde_json::{Value, json};
 
@@ -482,7 +483,10 @@ fn fake_text(i: usize) -> SharedString {
 fn guild_select<H: AppInstallHost>(s: &State, auth: &Auth, cx: &mut Context<H>) -> AnyElement {
     let manageable: Vec<AuthGuild> = auth.guilds.iter().filter(|g| g.permissions & MANAGE_GUILD != 0 || g.permissions & 8 != 0).cloned().collect();
     let current = s.guild.and_then(|g| manageable.iter().find(|x| x.id == g)).map(|g| g.name.clone());
-    let field = phoenix_ui_kit::controls::select_field("oauth-guild", current.unwrap_or_else(|| phoenix_i18n::t!("oauth.guild_placeholder")))
+    let shown = current.unwrap_or_else(|| phoenix_i18n::t!("oauth.guild_placeholder"));
+    let spoken = shown.clone();
+    let field = phoenix_ui_kit::controls::select_field("oauth-guild", shown)
+        .a11y_combo(|| phoenix_i18n::t!("oauth.guild_placeholder"), || spoken)
         .on_click(cx.listener(|_, _, _, cx| {
             update(|s| s.picker = !s.picker);
             cx.notify();
@@ -519,6 +523,7 @@ fn guild_select<H: AppInstallHost>(s: &State, auth: &Auth, cx: &mut Context<H>) 
                     .hover(|st| st.bg(c(tok(idx::BACKGROUND_MOD_SUBTLE))))
                     .cursor_pointer()
                     .child(div().truncate().child(g.name.clone()))
+                    .a11y_selected(gpui::Role::ListBoxOption, on, || g.name.clone())
                     .on_click(cx.listener(move |_, _, _, cx| {
                         update(|s| {
                             s.guild = Some(id);
@@ -640,6 +645,7 @@ fn type_list<H: AppInstallHost>(s: &State, cx: &mut Context<H>) -> AnyElement {
             } else {
                 ("server/server", phoenix_i18n::t!("oauth.type_guild"), phoenix_i18n::t!("oauth.type_guild_sub"))
             };
+            let spoken = title.clone();
             div()
                 .id(("oauth-type", kind as u64))
                 .flex()
@@ -662,6 +668,7 @@ fn type_list<H: AppInstallHost>(s: &State, cx: &mut Context<H>) -> AnyElement {
                         .child(text(sub, 12., 16., FontWeight::MEDIUM, idx::TEXT_MUTED)),
                 )
                 .child(gpui::svg().path(phoenix_theme::icons::path("chevron-right")).size(z(24.)).flex_none().text_color(c(tok(idx::INTERACTIVE_TEXT_DEFAULT))))
+                .a11y_button(|| spoken)
                 .on_click(cx.listener(move |a, _, _, cx| {
                     update(|s| {
                         s.kind = Some(kind);

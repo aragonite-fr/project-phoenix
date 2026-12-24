@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use gpui::{AnyElement, Context, FontWeight, IntoElement, ParentElement, SharedString, Styled, div, prelude::*};
 use phoenix_api::{
     models::Snowflake,
@@ -147,6 +148,7 @@ fn overview<H: crate::Host>(app: &H, guild: Id, cx: &mut Context<H>) -> AnyEleme
                 icon("chevron-right", 16., idx::TEXT_DEFAULT).into_any_element(),
             )
             .cursor_pointer()
+            .a11y_button(|| phoenix_i18n::t!("gs2.webhooks"))
             .on_click(cx.listener(move |_, _, _, cx| {
                 set_sub(guild, SECTION, Sub::Webhooks);
                 cx.notify();
@@ -223,6 +225,7 @@ fn overview<H: crate::Host>(app: &H, guild: Id, cx: &mut Context<H>) -> AnyEleme
                 div().flex().items_center().gap(z(8.)).child(text(14., 18., FontWeight::NORMAL, idx::TEXT_DEFAULT, phoenix_i18n::t!("gs2.manage"))).child(icon("chevron-right", 16., idx::TEXT_DEFAULT)).into_any_element(),
             )
             .cursor_pointer()
+            .a11y_button(|| a.name.clone().into())
             .on_click(cx.listener(move |_, _, _, cx| {
                 set_sub(guild, SECTION, Sub::App(id.clone()));
                 cx.notify();
@@ -241,6 +244,7 @@ fn breadcrumb<H: crate::Host>(guild: Id, leaf: SharedString, cx: &mut Context<H>
             div()
                 .id("gs2-int-crumb")
                 .cursor_pointer()
+                .a11y_button(|| phoenix_i18n::t!("menu.gs.integrations"))
                 .on_click(cx.listener(move |_, _, _, cx| {
                     set_sub(guild, SECTION, Sub::Root);
                     cx.notify();
@@ -346,6 +350,7 @@ fn allow_deny<H: crate::Host>(id: &'static str, allowed: bool, on_set: impl Fn(&
             .rounded(z(4.))
             .cursor_pointer()
             .when(on, |d| d.bg(t(if deny { idx::BACKGROUND_FEEDBACK_CRITICAL } else { idx::BACKGROUND_FEEDBACK_POSITIVE })))
+            .a11y_toggle(gpui::Role::RadioButton, on, || if deny { phoenix_i18n::t!("a11y.perm_deny") } else { phoenix_i18n::t!("a11y.perm_allow") })
             .on_click(cx.listener(move |a, _, _, cx| f(a, set, cx)))
             .child(icon(if deny { "close-small" } else { "check" }, 16., if on { idx::WHITE } else if deny { idx::TEXT_FEEDBACK_CRITICAL } else { idx::TEXT_FEEDBACK_POSITIVE }))
     };

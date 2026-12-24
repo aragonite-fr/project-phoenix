@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use gpui::{AnyElement, Context, FontWeight, ParentElement, SharedString, Styled, div, prelude::*};
 
 use phoenix_model::Id;
@@ -119,6 +120,7 @@ pub fn render<H: ModalsHost>(app: &H, user: Id, cx: &mut Context<H>) -> AnyEleme
         .font_weight(FontWeight::MEDIUM)
         .text_color(tk(idx::TEXT_LINK))
         .hover(|s| s.underline())
+        .a11y_named(gpui::Role::Link, || phoenix_i18n::t!("ignore.guide"))
         .on_click(|_, _, cx| cx.open_url(&guide_url()))
         .child(phoenix_i18n::t!("ignore.guide"));
     let body = div().pt(z(20.)).flex().flex_col().gap(z(16.)).child(header).child(cells).child(div().flex().flex_col().gap(z(8.)).child(block).child(guide));

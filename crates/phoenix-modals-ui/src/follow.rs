@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use std::rc::Rc;
 
 use gpui::{AnyElement, App, Context, FontWeight, IntoElement, ParentElement, SharedString, Styled, Window, deferred, div, prelude::*};
@@ -70,6 +71,8 @@ type Pick = Rc<dyn Fn(usize, &mut Window, &mut App)>;
 fn select<H: FollowHost>(id: &'static str, label: SharedString, options: Vec<SharedString>, selected: Option<usize>, open: bool, disabled: bool, lead: Lead, key: u8, pick: Pick, cx: &mut Context<H>) -> AnyElement {
     let value = selected.and_then(|k| options.get(k).cloned());
     let shown = value.clone().unwrap_or_else(|| t!("select.placeholder"));
+    let spoken = shown.clone();
+    let title = label.clone();
     let mut row = div().flex_1().min_w_0().pl(z(12.)).flex().items_center().gap(z(8.));
     if let Some(l) = selected.and_then(&*lead) {
         row = row.child(l);
@@ -85,6 +88,7 @@ fn select<H: FollowHost>(id: &'static str, label: SharedString, options: Vec<Sha
     );
     let field = div()
         .id(SharedString::from(format!("{id}-box")))
+        .a11y_combo(|| title, || spoken)
         .h(z(40.))
         .w_full()
         .flex()
@@ -129,6 +133,7 @@ fn select<H: FollowHost>(id: &'static str, label: SharedString, options: Vec<Sha
         for (k, l) in options.into_iter().enumerate() {
             let pick = pick.clone();
             let on = Some(k) == selected;
+            let spoken = l.clone();
             list = list.child(
                 div()
                     .id((id, k))
@@ -148,6 +153,7 @@ fn select<H: FollowHost>(id: &'static str, label: SharedString, options: Vec<Sha
                     .children(lead(k))
                     .child(div().flex_1().min_w_0().truncate().child(l))
                     .when(on, |d| d.child(gpui::svg().path(icons::path("check")).size(z(20.)).text_color(c(tok(idx::TEXT_BRAND)))))
+                    .a11y_selected(gpui::Role::ListBoxOption, on, || spoken.clone())
                     .on_click(move |_, w, cx| pick(k, w, cx)),
             );
         }

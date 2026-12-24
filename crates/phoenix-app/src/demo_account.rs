@@ -1,4 +1,5 @@
 pub use phoenix_mock::demo_account::{DEV_ENV, ID, active, enabled_with, gated, saved_user, targets_for, user};
+use phoenix_ui_kit::a11y::A11yExt as _;
 use phoenix_chat_ui::history::HistoryHost as _;
 use phoenix_mock::demo_account::fresh_sink;
 use std::cell::RefCell;
@@ -84,6 +85,7 @@ pub fn notice(_app: &PhoenixApp, cx: &mut Context<PhoenixApp>) -> Option<gpui::A
             .line_height(z(22.))
             .cursor_pointer()
             .hover(|s| s.bg(c(tok(idx::BACKGROUND_MOD_SUBTLE))))
+            .a11y_button(|| crate::t!("accounts.demo_back"))
             .on_click(cx.listener(|a, _, _, cx| a.leave_demo(cx)))
             .child(crate::t!("accounts.demo_back"))
     };

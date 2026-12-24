@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use std::{cell::RefCell, rc::Rc};
 
 use gpui::{AnyElement, Context, FontWeight, IntoElement, ParentElement, SharedString, Styled, deferred, div, prelude::*};
@@ -328,9 +329,11 @@ fn select<H: crate::Host>(
     let open = select_open(key);
     let shown: Vec<SharedString> = options.iter().filter(|o| selected.contains(&o.0)).map(|o| o.1.clone()).collect();
     let (value, col) = if shown.is_empty() { (placeholder, idx::TEXT_MUTED) } else { (SharedString::from(shown.join(", ")), idx::TEXT_STRONG) };
+    let value_name = value.clone();
     let boxed = phoenix_modals_ui::settings_form::select_box(SharedString::from(format!("obe-sel-{key}")), "", open)
         .relative()
         .child(div().absolute().left(z(12.)).right(z(36.)).top_0().bottom_0().flex().items_center().child(text(16., 20., FontWeight::NORMAL, col, value).truncate()))
+        .a11y_combo(|| value_name.clone(), || value_name.clone())
         .on_click(cx.listener(move |_, _, _, cx| {
             toggle_select(key);
             cx.notify();
@@ -356,6 +359,7 @@ fn select<H: crate::Host>(
         for (i, (id, label, ic)) in options.into_iter().enumerate() {
             let on = selected.contains(&id);
             let pick = pick.clone();
+            let spoken = label.clone();
             list = list.child(
                 div()
                     .id((key, i))
@@ -372,6 +376,7 @@ fn select<H: crate::Host>(
                     .when_some(ic, |d, ic| d.child(icon(ic, 16., idx::INTERACTIVE_TEXT_DEFAULT)))
                     .child(div().flex_1().min_w_0().child(text(16., 20., FontWeight::NORMAL, idx::TEXT_STRONG, label).truncate()))
                     .when(on, |d| d.child(icon("check", 20., idx::TEXT_BRAND)))
+                    .a11y_selected(gpui::Role::ListBoxOption, on, || spoken.clone())
                     .on_click(cx.listener(move |_, _, _, cx| {
                         pick(id.clone());
                         if !multi {
@@ -391,8 +396,10 @@ fn channel_icon(c: &Chan) -> &'static str {
 }
 
 fn critical_link(id: &'static str, label: SharedString) -> gpui::Stateful<gpui::Div> {
+    let spoken = label.clone();
     div()
         .id(id)
+        .a11y_button(|| spoken)
         .cursor_pointer()
         .text_size(z(14.))
         .line_height(z(18.))
@@ -716,7 +723,7 @@ fn task<H: crate::Host>(
                 .bg(t(if on { idx::BACKGROUND_MOD_STRONG } else { idx::BACKGROUND_MOD_NORMAL }))
                 .when(!allowed, |dv| dv.opacity(0.5).cursor(gpui::CursorStyle::OperationNotAllowed))
                 .when(allowed, |dv| {
-                    dv.cursor_pointer().on_click(cx.listener(move |_, _, _, cx| {
+                    dv.cursor_pointer().a11y_toggle(gpui::Role::RadioButton, on, || phoenix_i18n::t!("a11y.option", n = value)).on_click(cx.listener(move |_, _, _, cx| {
                         update(|e| {
                             if let Editor::Task { action, .. } = e {
                                 *action = Some(value);
@@ -771,6 +778,7 @@ fn task<H: crate::Host>(
                 .justify_center()
                 .child(icon("image-plus", 20., idx::CONTROL_SECONDARY_TEXT_DEFAULT))
         })
+        .a11y_button(|| phoenix_i18n::t!("obe.thumb_upload_image"))
         .on_click(cx.listener(|_, _, _, cx| {
             update(|e| {
                 if let Editor::Task { thumb_menu, .. } = e {
@@ -807,6 +815,7 @@ fn task<H: crate::Host>(
                     .gap(z(8.))
                     .child(icon("emoji", 16., idx::INTERACTIVE_TEXT_DEFAULT))
                     .child(text(14., 18., FontWeight::MEDIUM, idx::TEXT_STRONG, phoenix_i18n::t!("obe.thumb_choose_emoji")))
+                    .a11y_button(|| phoenix_i18n::t!("obe.thumb_choose_emoji"))
                     .on_click(cx.listener(|a, _, w, cx| {
                         update(|e| {
                             if let Editor::Task { thumb_menu, .. } = e {
@@ -829,6 +838,7 @@ fn task<H: crate::Host>(
                     .gap(z(8.))
                     .child(icon("chat/upload", 16., idx::INTERACTIVE_TEXT_DEFAULT))
                     .child(text(14., 18., FontWeight::MEDIUM, idx::TEXT_STRONG, phoenix_i18n::t!("obe.thumb_upload_image")))
+                    .a11y_button(|| phoenix_i18n::t!("obe.thumb_upload_image"))
                     .on_click(cx.listener(|_, _, _, cx| {
                         prompt_thumb_image(true, cx);
                     })),
@@ -847,6 +857,7 @@ fn task<H: crate::Host>(
                     .gap(z(8.))
                     .child(icon("chat/trash", 16., idx::TEXT_FEEDBACK_CRITICAL))
                     .child(text(14., 18., FontWeight::MEDIUM, idx::TEXT_FEEDBACK_CRITICAL, phoenix_i18n::t!("obe.remove")))
+                    .a11y_button(|| phoenix_i18n::t!("obe.remove"))
                     .on_click(cx.listener(|_, _, _, cx| {
                         update(|e| {
                             if let Editor::Task { emoji, icon_path, icon_data, thumb_menu, .. } = e {
@@ -974,6 +985,7 @@ fn resource<H: crate::Host>(
         .border_color(t(idx::BACKGROUND_BASE_LOWEST))
         .bg(t(idx::BACKGROUND_MOD_NORMAL))
         .cursor_pointer()
+        .a11y_button(|| phoenix_i18n::t!("obe.thumb_upload_image"))
         .on_click(cx.listener(|_, _, _, cx| {
             prompt_thumb_image(false, cx);
         }));
@@ -1116,6 +1128,7 @@ fn answer<H: crate::Host>(guild: Id, d: &Data, prompt: &str, index: Option<usize
                 .items_center()
                 .justify_center()
                 .child(if !has_emoji { icon("emoji", 20., idx::INTERACTIVE_TEXT_DEFAULT).into_any_element() } else { ob::emoji_el(&emoji) })
+                .a11y_button(|| phoenix_i18n::t!("a11y.choose_emoji"))
                 .on_click(cx.listener(|a, _, w, cx| {
                     a.open_guide_emoji_picker(true, w, cx);
                 })),
@@ -1139,6 +1152,7 @@ fn answer<H: crate::Host>(guild: Id, d: &Data, prompt: &str, index: Option<usize
                     .items_center()
                     .justify_center()
                     .child(icon("close", 10., idx::INTERACTIVE_TEXT_DEFAULT))
+                    .a11y_button(|| phoenix_i18n::t!("obe.remove"))
                     .on_click(cx.listener(|_, _, _, cx| {
                         update(|e| {
                             if let Editor::Answer { emoji, .. } = e {
@@ -1327,6 +1341,7 @@ fn unlock<H: crate::Host>(d: &Data, review: bool, selected: Vec<String>, cx: &mu
                         .child(text(16., 20., FontWeight::MEDIUM, idx::TEXT_DEFAULT, c.name.clone()).truncate()),
                 )
                 .child(H::checkbox(on))
+                .a11y_toggle(gpui::Role::CheckBox, on, || c.name.clone().into())
                 .on_click(cx.listener(move |_, _, _, cx| {
                     update(|e| {
                         if let Editor::Unlock { selected, .. } = e {
@@ -1360,6 +1375,7 @@ fn unlock<H: crate::Host>(d: &Data, review: bool, selected: Vec<String>, cx: &mu
                 .cursor_pointer()
                 .child(H::checkbox(all))
                 .child(text(14., 18., FontWeight::MEDIUM, idx::TEXT_MUTED, phoenix_i18n::t!("obe.unlock_all")))
+                .a11y_toggle(gpui::Role::CheckBox, all, || phoenix_i18n::t!("obe.unlock_all"))
                 .on_click(cx.listener(move |_, _, _, cx| {
                     let ids = ids.clone();
                     update(|e| {

@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use gpui::{AnyElement, App, FontWeight, HighlightStyle, IntoElement, InteractiveText, ParentElement, Pixels, SharedString, Size, Styled, StyledText, div, prelude::*};
 use phoenix_api::rest::reporting::{ReportElement, ReportMenu, ReportNode, ReportStep, ReportTarget};
 use phoenix_backend::types::actions::ActionRequest;
@@ -147,8 +148,10 @@ pub fn section_title(t: SharedString) -> gpui::Div {
 pub fn list_row(id: impl Into<gpui::ElementId>, first: bool, last: bool, min_h: f32, label: SharedString, icon: &'static str, icon_size: f32) -> gpui::Stateful<gpui::Div> {
     let id: gpui::ElementId = id.into();
     let nid = phoenix_ui_kit::tag::id_for(|| format!("report-row-{}", phoenix_ui_kit::tag::slug(&id.to_string())));
+    let spoken = label.clone();
     div()
         .id(id)
+        .a11y_button(|| spoken)
         .w_full()
         .min_h(z(min_h))
         .flex()
@@ -192,8 +195,10 @@ pub fn checkbox_row(id: usize, label: SharedString, description: Option<String>,
     } else {
         (idx::CHECKBOX_BACKGROUND_DEFAULT, idx::CHECKBOX_BORDER_DEFAULT, idx::CHECKBOX_BACKGROUND_HOVER, idx::CHECKBOX_BORDER_HOVER)
     };
+    let spoken = label.clone();
     div()
         .id(("report-check", id))
+        .a11y_toggle(gpui::Role::CheckBox, on, || spoken)
         .node(if on { "checkbox-on" } else { "checkbox" }, || format!("report-check-{id}"))
         .group("report-check")
         .w_full()

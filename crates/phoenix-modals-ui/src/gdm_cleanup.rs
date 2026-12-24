@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use std::collections::HashSet;
 
 use gpui::{AnyElement, App, Context, FontWeight, IntoElement, ParentElement, SharedString, Styled, div, prelude::*};
@@ -100,7 +101,7 @@ fn row<H: GdmCleanupHost>(app: &H, ch: Id, selected: bool, disabled: bool, n: us
         .when(selected, |d| d.bg(tk(idx::BACKGROUND_MOD_SUBTLE)))
         .hover(|s| s.bg(tk(idx::BACKGROUND_MOD_NORMAL)))
         .when(!disabled, |d| {
-            d.on_click(cx.listener(move |_, _, _, cx| {
+            d.a11y_toggle(gpui::Role::CheckBox, selected, || name.to_string().into()).on_click(cx.listener(move |_, _, _, cx| {
                 H::with_gdm_cleanup(&mut |s| {
                     if !s.selected.remove(&ch) && s.selected.len() < MAX_SELECTED {
                         s.selected.insert(ch);
@@ -175,6 +176,7 @@ pub fn render<H: GdmCleanupHost>(app: &H, s: &Cleanup, cx: &mut Context<H>) -> A
             .font_weight(FontWeight::MEDIUM)
             .text_color(tk(idx::INTERACTIVE_TEXT_DEFAULT))
             .hover(|st| st.text_color(tk(idx::INTERACTIVE_TEXT_HOVER)))
+            .a11y_button(|| phoenix_i18n::t!("a11y.sort"))
             .on_click(cx.listener(|_, ev: &gpui::ClickEvent, _, cx| {
                 let p = ev.position();
                 H::with_gdm_cleanup(&mut |s| s.sort_menu = Some(gpui::point(p.x, p.y + gpui::px(12.))));
@@ -191,6 +193,7 @@ pub fn render<H: GdmCleanupHost>(app: &H, s: &Cleanup, cx: &mut Context<H>) -> A
             .font_weight(FontWeight::MEDIUM)
             .text_color(tk(idx::TEXT_LINK))
             .hover(|st| st.underline())
+            .a11y_button(|| phoenix_i18n::t!("a11y.select_all"))
             .on_click(cx.listener(move |_, _, _, cx| {
                 let mut ids = Some(order_ids.clone());
                 H::with_gdm_cleanup(&mut |s| {

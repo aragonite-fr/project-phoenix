@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use std::rc::Rc;
 
 use gpui::{AnyElement, FontWeight, IntoElement, ParentElement, SharedString, Styled, div, prelude::*};
@@ -230,6 +231,7 @@ pub fn render<H: ModalsHost>(app: &H, s: &State, cx: &mut Cx<H>) -> AnyElement {
         .child(div().w(z(249.)).flex().flex_col().gap(z(8.)).child(text(phoenix_i18n::t!("gs.audit.filter_user"), 16., 20., FontWeight::MEDIUM, idx::TEXT_STRONG)).child(kit::dropdown(
             s,
             "audit_user",
+            phoenix_i18n::t!("gs.audit.filter_user"),
             text(uval, 16., 20., FontWeight::NORMAL, idx::TEXT_STRONG).into_any_element(),
             user_opts,
             ucur,
@@ -243,6 +245,7 @@ pub fn render<H: ModalsHost>(app: &H, s: &State, cx: &mut Cx<H>) -> AnyElement {
         .child(div().w(z(249.)).flex().flex_col().gap(z(8.)).child(text(phoenix_i18n::t!("gs.audit.filter_action"), 16., 20., FontWeight::MEDIUM, idx::TEXT_STRONG)).child(kit::dropdown(
             s,
             "audit_action",
+            phoenix_i18n::t!("gs.audit.filter_action"),
             text(aval, 16., 20., FontWeight::NORMAL, idx::TEXT_STRONG).into_any_element(),
             action_opts,
             acur,
@@ -304,6 +307,7 @@ pub fn render<H: ModalsHost>(app: &H, s: &State, cx: &mut Cx<H>) -> AnyElement {
                                 .child(text(when(kit::n(e, "id")), 14., 18., FontWeight::NORMAL, idx::TEXT_MUTED)),
                         )
                         .when(has_changes, |d| d.child(gpui::svg().path(phoenix_theme::icons::path(if open { "chevron" } else { "chevron-right" })).flex_none().size(z(24.)).text_color(c(tok(idx::INTERACTIVE_TEXT_DEFAULT)))))
+                        .a11y_button(|| sentence(action, &kit::user_name(&user), &target, &channel, count).into())
                         .on_click(cx.listener(move |_, _, _, cx| {
                             let k = key.clone();
                             with_state(|s| {

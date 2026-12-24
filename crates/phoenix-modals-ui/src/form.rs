@@ -11,7 +11,7 @@ use phoenix_ui_kit::controls::{BtnKind, button, checkbox_option, radio_option};
 use phoenix_ui_kit::tag::Tag as _;
 
 use crate::{
-    card::{area_box, card, close_action, input_box},
+    card::{area_box_named, card, close_action, input_box_named},
     fields::{clamp_insert, field_label, truncate_utf16},
 };
 
@@ -147,8 +147,8 @@ pub fn prepare<H: 'static>(f: &mut Form<H>, window: &mut Window, cx: &mut Contex
     }
 }
 
-fn disabled_input_box(i: &Entity<InputState>) -> gpui::Div {
-    input_box(i).opacity(0.5).child(div().absolute().inset_0().cursor(gpui::CursorStyle::OperationNotAllowed).on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())).relative()
+fn disabled_input_box(i: &Entity<InputState>, name: SharedString) -> gpui::Div {
+    input_box_named(i, Some(name)).opacity(0.5).child(div().absolute().inset_0().cursor(gpui::CursorStyle::OperationNotAllowed).on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())).relative()
 }
 
 
@@ -174,9 +174,9 @@ pub fn render<H: FormHost>(f: &Form<H>, cx: &mut Context<H>) -> AnyElement {
     for (n, fl) in f.fields.iter().enumerate() {
         let mut col = div().id(("aform-field", n)).flex().flex_col().child(field_label(fl.label.clone(), fl.required));
         if let Some(a) = &fl.area {
-            col = col.child(area_box(a, fl.rows));
+            col = col.child(area_box_named(a, fl.rows, Some(fl.label.clone())));
         } else if let Some(i) = &fl.input {
-            col = col.child(if fl.disabled { disabled_input_box(i) } else { input_box(i) });
+            col = col.child(if fl.disabled { disabled_input_box(i, fl.label.clone()) } else { input_box_named(i, Some(fl.label.clone())) });
         }
         body = body.child(col);
     }

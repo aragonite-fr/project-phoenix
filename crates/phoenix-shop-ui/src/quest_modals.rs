@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use gpui::{AnyElement, Context, FontWeight, IntoElement, ParentElement, Styled, div, img, prelude::*};
 
 use phoenix_modals_ui::card::card;
@@ -43,6 +44,7 @@ pub fn render_video<H: QuestHost>(q: &Quest, cx: &mut Context<H>) -> AnyElement 
         .flex()
         .items_center()
         .justify_center()
+        .a11y_button(|| phoenix_i18n::t!("a11y.play"))
         .on_click(cx.listener(move |a, _, _, cx| a.quest_video_progress(id, 0., cx)))
         .child(gpui::svg().path(phoenix_theme::icons::path("play")).size(z(32.)).text_color(gpui::white()));
     let video = div()
@@ -67,6 +69,7 @@ pub fn render_video<H: QuestHost>(q: &Quest, cx: &mut Context<H>) -> AnyElement 
             .flex()
             .items_center()
             .justify_center()
+            .a11y_button(|| phoenix_i18n::t!("a11y.quest_options"))
             .on_click(move |ev, win, _| H::open_quest_menu(target.clone(), ev.position(), win))
             .child(gpui::svg().path(phoenix_theme::icons::path("more-horizontal")).size(z(20.)).text_color(tk(idx::INTERACTIVE_TEXT_DEFAULT)))
     };
@@ -85,7 +88,7 @@ pub fn render_video<H: QuestHost>(q: &Quest, cx: &mut Context<H>) -> AnyElement 
             .rounded(z(10.))
             .cursor_pointer()
             .hover(|s| s.bg(tk(idx::BACKGROUND_MOD_SUBTLE)))
-            .when_some(link, |d, url| d.on_click(move |_, _, cx| cx.open_url(&url)))
+            .when_some(link, |d, url| d.a11y_named(gpui::Role::Link, || phoenix_i18n::t!("a11y.advertiser")).on_click(move |_, _, cx| cx.open_url(&url)))
             .child(
                 div()
                     .flex_1()
@@ -157,6 +160,7 @@ pub fn render_video<H: QuestHost>(q: &Quest, cx: &mut Context<H>) -> AnyElement 
         .flex()
         .items_center()
         .justify_center()
+        .a11y_button(|| phoenix_i18n::t!("common.close"))
         .on_click(cx.listener(|_, _, _, cx| {
             H::close_quest_modal();
             cx.notify();
@@ -196,6 +200,7 @@ pub fn render_disclosure<H: QuestHost>(q: &Quest, cx: &mut Context<H>) -> AnyEle
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(tk(idx::TEXT_MUTED))
                 .cursor_pointer()
+                .a11y_named(gpui::Role::Link, || phoenix_i18n::t!("quests.privacy_hint"))
                 .on_click(move |_, _, cx| cx.open_url(&url))
                 .child(phoenix_i18n::t!("quests.privacy_hint")),
         );

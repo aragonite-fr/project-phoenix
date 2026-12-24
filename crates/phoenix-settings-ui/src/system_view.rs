@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use gpui::{AnyElement, Context, Div, FontWeight, IntoElement, ParentElement, SharedString, Styled, div, prelude::*};
 use phoenix_backend::types::synced::SettingsPatch;
 use phoenix_theme::{c, generated::idx, tok, z};
@@ -114,6 +115,7 @@ pub fn connection_tiles<H: SettingsHost>(_: &H, cx: &mut Context<H>) -> AnyEleme
         let logo = if app { 28. } else { 32. };
         div()
             .id(eid(format!("conn-{name}")))
+            .a11y_button(|| phoenix_i18n::t!("a11y.connect", name = name))
             .size(z(44.))
             .rounded(z(8.))
             .bg(c(tok(idx::BACKGROUND_MOD_SUBTLE)))

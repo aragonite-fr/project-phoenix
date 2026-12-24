@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use std::collections::BTreeMap;
 use std::time::Duration;
 
@@ -239,6 +240,7 @@ pub fn render<H: DeviceSuggestHost>(s: &Suggest, cx: &mut Context<H>) -> AnyElem
                 .text_color(c(tok(idx::TEXT_LINK)))
                 .cursor_pointer()
                 .hover(|d| d.underline())
+                .a11y_button(|| t!("voice.device_suggest.ignore", device = s.name))
                 .on_click(cx.listener(move |a, _, _, cx| ignore(a, name.clone(), cx)))
                 .child(t!("voice.device_suggest.ignore", device = s.name)),
         )

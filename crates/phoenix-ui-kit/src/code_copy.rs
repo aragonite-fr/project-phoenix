@@ -1,3 +1,4 @@
+use crate::a11y::A11yExt as _;
 use std::time::Duration;
 
 use gpui::{App, ClipboardItem, IntoElement, ParentElement, RenderOnce, SharedString, Styled, Window, div, prelude::*, svg};
@@ -35,6 +36,7 @@ impl RenderOnce for CodeCopy {
             .group_hover(GROUP, |s| s.visible())
             .cursor_pointer()
             .child(svg().path(phoenix_theme::icons::path(icon)).size(z(16.)).text_color(phoenix_theme::c(phoenix_theme::tok(phoenix_theme::generated::idx::TEXT_CODE))))
+            .a11y_button(|| phoenix_i18n::t!("common.copy"))
             .on_click(move |_, _, cx| {
                 cx.write_to_clipboard(ClipboardItem::new_string(text.to_string()));
                 copied.update(cx, |c, cx| {

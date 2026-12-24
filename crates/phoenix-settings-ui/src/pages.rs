@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use std::marker::PhantomData;
 
 use gpui::{AnyElement, Context, FontWeight, IntoElement, ParentElement, SharedString, Styled, Window, div, prelude::*};
@@ -503,6 +504,7 @@ fn theme_row<H: PagesHost>(app: &H, cx: &mut Context<H>) -> AnyElement {
                 .child(
                     div()
                         .id("theme-sync-os")
+                        .a11y_button(|| phoenix_i18n::t!("a11y.sync_theme"))
                         .size(z(48.))
                         .flex_none()
                         .rounded(z(8.))

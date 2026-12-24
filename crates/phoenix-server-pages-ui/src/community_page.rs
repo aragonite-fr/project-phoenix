@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use gpui::{AnyElement, App, Context, Entity, FontWeight, IntoElement, ParentElement, SharedString, Styled, Window, div, prelude::*, px};
 use gpui_component::input::{Input, InputEvent, InputState};
 
@@ -245,6 +246,7 @@ fn browse_body<H: GuideHost>(app: &H, page: &Page, groups: Vec<(Option<Id>, Vec<
                     .justify_center()
                     .cursor_pointer()
                     .child(gpui::svg().path(phoenix_theme::icons::path("close")).size(z(16.)).text_color(t(idx::INTERACTIVE_ICON_DEFAULT)))
+                    .a11y_button(|| phoenix_i18n::t!("settings.search_clear"))
                     .on_click(cx.listener(move |_, _, window, cx| {
                         i.update(cx, |s, cx| s.set_value("", window, cx));
                         cx.notify();
@@ -289,6 +291,7 @@ fn browse_body<H: GuideHost>(app: &H, page: &Page, groups: Vec<(Option<Id>, Vec<
                         .flex_none()
                         .cursor_pointer()
                         .child(gpui::svg().path(phoenix_theme::icons::path("close")).size(z(24.)).text_color(t(idx::INTERACTIVE_ICON_DEFAULT)))
+                        .a11y_button(|| phoenix_i18n::t!("common.close"))
                         .on_click(cx.listener(|_, _, _, cx| {
                             update_page(cx, |p| p.intro_closed = true);
                             cx.notify();
@@ -468,6 +471,7 @@ pub fn render<H: GuideHost>(app: &H, window: &mut Window, cx: &mut Context<H>) -
     let tab = |id: &'static str, label: SharedString, on: bool, to_browse: bool| {
         div()
             .id(id)
+            .a11y_selected(gpui::Role::Tab, on, || label.clone())
             .cursor_pointer()
             .on_click(cx.listener(move |_, _, _, cx| {
                 update_page(cx, |p| p.browse = to_browse);

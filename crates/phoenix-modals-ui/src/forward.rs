@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use gpui::{AnyElement, Context, Entity, FontWeight, IntoElement, ParentElement, SharedString, Styled, div, prelude::*};
 use gpui_component::input::InputState;
 
@@ -121,6 +122,7 @@ fn share_row<H: ForwardHost>(app: &H, id: Id, label: SharedString, sub: Option<S
     };
     let sub = sub.or_else(|| peer.and_then(|u| app.user(u)).map(|u| u.name.clone()));
     let label_col = if disabled { idx::TEXT_MUTED } else { idx::TEXT_STRONG };
+    let (spoken, spoken_on) = (label.clone(), on);
     div()
         .id(("fwd-row", id.0))
         .flex_none()
@@ -133,7 +135,7 @@ fn share_row<H: ForwardHost>(app: &H, id: Id, label: SharedString, sub: Option<S
         .justify_between()
         .when(disabled, |d| d.cursor(gpui::CursorStyle::OperationNotAllowed))
         .when(!disabled, |d| {
-            d.cursor_pointer().hover(|s| s.bg(c(tok(idx::INTERACTIVE_BACKGROUND_HOVER)))).on_click(cx.listener(move |_, _, _, cx| {
+            d.cursor_pointer().hover(|s| s.bg(c(tok(idx::INTERACTIVE_BACKGROUND_HOVER)))).a11y_toggle(gpui::Role::CheckBox, spoken_on, || spoken.clone()).on_click(cx.listener(move |_, _, _, cx| {
                 H::with_forward(&mut |f| {
                     let max = f.max();
                     toggle_max(&mut f.picked, id, max);

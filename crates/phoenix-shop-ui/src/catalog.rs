@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use std::cell::{Cell, RefCell};
 
 use gpui::{AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder};
@@ -249,6 +250,7 @@ fn filter_bar<H: ShopHost>(f: &Filters, cx: &mut Context<H>) -> gpui::Div {
                     .child(div().absolute().inset_0().rounded_full().bg(gpui::linear_gradient(180., gpui::linear_color_stop(gpui::transparent_black(), 0.), gpui::linear_color_stop(gpui::black().opacity(0.3), 1.))))
                     .when(on, |d| d.child(div().absolute().inset_0().flex().items_center().justify_center().child(gpui::svg().path(phoenix_theme::icons::path("check")).size(z(16.)).text_color(tk(check)))))
                     .tooltip(phoenix_ui_kit::tooltip::tip(phoenix_i18n::t!(key)))
+                    .a11y_toggle(gpui::Role::CheckBox, on, || phoenix_i18n::t!(key))
                     .on_click(cx.listener(move |_, _, _, cx| edit(cx, |f| toggle(&mut f.colors, code)))),
             );
         }
@@ -258,6 +260,7 @@ fn filter_bar<H: ShopHost>(f: &Filters, cx: &mut Context<H>) -> gpui::Div {
     for (i, (code, icon, key)) in THEMES.iter().copied().enumerate() {
         let on = f.themes.contains(&code);
         let fg = if on { tk(idx::WHITE) } else { tk(idx::INTERACTIVE_TEXT_DEFAULT) };
+        let spoken = phoenix_i18n::t!(key);
         themes = themes.child(
             div()
                 .id(("shop-ftheme", i))
@@ -273,6 +276,7 @@ fn filter_bar<H: ShopHost>(f: &Filters, cx: &mut Context<H>) -> gpui::Div {
                 .when(on, |d| d.bg(tk(idx::BRAND_500)))
                 .child(gpui::svg().path(phoenix_theme::icons::path(icon)).size(z(16.)).flex_none().text_color(fg))
                 .child(div().text_size(z(16.)).line_height(z(20.)).font_weight(FontWeight::MEDIUM).text_color(if on { tk(idx::WHITE) } else { tk(idx::TEXT_DEFAULT) }).child(phoenix_i18n::t!(key)))
+                .a11y_toggle(gpui::Role::CheckBox, on, || spoken.clone())
                 .on_click(cx.listener(move |_, _, _, cx| edit(cx, |f| toggle(&mut f.themes, code)))),
         );
     }
@@ -339,6 +343,7 @@ fn sort_select<H: ShopHost>(f: &Filters, cx: &mut Context<H>) -> AnyElement {
         .text_color(tk(idx::TEXT_STRONG))
         .child(div().min_w_0().truncate().child(cur.label()))
         .child(gpui::svg().path(phoenix_theme::icons::path("chevron")).size(z(18.)).flex_none().text_color(tk(idx::ICON_DEFAULT)))
+        .a11y_combo(|| cur.label(), || cur.label())
         .on_click(cx.listener(|_, _, _, cx| {
             SORT_OPEN.with(|s| s.set(!s.get()));
             cx.notify();
@@ -377,6 +382,7 @@ fn sort_select<H: ShopHost>(f: &Filters, cx: &mut Context<H>) -> AnyElement {
                 .when(s == cur, |d| d.bg(tk(idx::BACKGROUND_MOD_NORMAL)))
                 .hover(|d| d.bg(tk(idx::BACKGROUND_MOD_SUBTLE)))
                 .child(s.label())
+                .a11y_selected(gpui::Role::ListBoxOption, s == cur, || s.label())
                 .on_click(cx.listener(move |_, _, _, cx| edit(cx, |f| f.sort = Some(s)))),
         );
     }
@@ -400,6 +406,7 @@ pub fn render<H: ShopHost>(app: &mut H, width: f32, window: &mut Window, default
         None
     };
     let toggle_btn = phoenix_ui_kit::controls::button("shop-fbar", SharedString::default(), phoenix_ui_kit::controls::BtnKind::Secondary)
+        .a11y_button(|| phoenix_i18n::t!(if bar_open { "shop.f_hide" } else { "shop.f_show" }))
         .gap(z(4.))
         .child(if bar_open { phoenix_i18n::t!("shop.f_hide") } else { phoenix_i18n::t!("shop.f_show") })
         .child(gpui::svg().path(phoenix_theme::icons::path("inbox/filter")).size(z(20.)).flex_none().text_color(tk(idx::CONTROL_SECONDARY_TEXT_DEFAULT)))

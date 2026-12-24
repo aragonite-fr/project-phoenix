@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use gpui::{AnyElement, FontWeight, Hsla, IntoElement, ParentElement, SharedString, Styled, div, prelude::*};
 use serde_json::Value;
 
@@ -130,6 +131,7 @@ fn banners<H: ModalsHost>(s: &State, guild: u64, cx: &mut Cx<H>) -> AnyElement {
         .enumerate()
         .map(|(i, (_, a, b))| {
             tile(("ss-banner", i), gradient(*a, *b), current == Some(i))
+                .a11y_toggle(gpui::Role::RadioButton, current == Some(i), || phoenix_i18n::t!("a11y.banner", n = i + 1))
                 .on_click(cx.listener(move |_, _, _, cx| {
                     super::with_state(|s| s.edits.banner_preset = Some(i));
                     cx.notify();
@@ -143,6 +145,7 @@ fn banners<H: ModalsHost>(s: &State, guild: u64, cx: &mut Cx<H>) -> AnyElement {
         .min_w(z(100.))
         .group("ss-banner-up")
         .cursor_pointer()
+        .a11y_button(|| phoenix_i18n::t!("a11y.banner_upload"))
         .on_click(cx.listener(|_, _, _, cx| super::pick_upload("banner", &crate::file_pick::IMAGES, cx)))
         .when(current == Some(BANNERS.len()), |d| d.m(z(-4.)).p(z(3.)).rounded(z(10.)).border_1().border_color(c(tok(idx::CONTROL_BRAND_FOREGROUND_NEW))))
         .flex()
@@ -202,7 +205,7 @@ fn trait_inputs(s: &State) -> AnyElement {
                     None => gpui::svg().path(phoenix_theme::icons::path("emoji")).size(z(20.)).text_color(c(tok(idx::ICON_SUBTLE))).into_any_element(),
                 }),
             )
-            .child(div().flex_1().min_w_0().text_size(z(16.)).children(s.inputs.get(TRAIT_KEYS[i]).map(|i| gpui_component::input::Input::new(i).appearance(false).bordered(false))))
+            .child(div().flex_1().min_w_0().text_size(z(16.)).children(s.inputs.get(TRAIT_KEYS[i]).map(|input| gpui_component::input::Input::new(input).appearance(false).bordered(false).aria_label(phoenix_i18n::t!("a11y.server_trait", n = i + 1)))))
             .child(div().size(z(30.)).flex_none().flex().items_center().justify_center().child(gpui::svg().path(phoenix_theme::icons::path("close-small")).size(z(16.)).text_color(c(tok(idx::ICON_SUBTLE)))))
     };
     div()
@@ -482,7 +485,7 @@ pub fn render<H: ModalsHost>(app: &H, s: &State, cx: &mut Cx<H>) -> AnyElement {
         .flex_col()
         .gap(z(40.))
         .child(page_head(phoenix_i18n::t!("menu.gs.profile"), Some(phoenix_i18n::t!("gs.profile.desc"))))
-        .child(field(phoenix_i18n::t!("gs.profile.name"), None, s.inputs.get("name").map(|i| crate::card::input_box(i).into_any_element()).unwrap_or_else(|| div().h(z(40.)).into_any_element())))
+        .child(field(phoenix_i18n::t!("gs.profile.name"), None, s.inputs.get("name").map(|i| crate::card::input_box_named(i, Some(phoenix_i18n::t!("gs.profile.name"))).into_any_element()).unwrap_or_else(|| div().h(z(40.)).into_any_element())))
         .child(divider())
         .child(field(phoenix_i18n::t!("gs.profile.icon"), Some(phoenix_i18n::t!("gs.profile.icon_desc")), icon_buttons))
         .child(divider())
@@ -493,7 +496,7 @@ pub fn render<H: ModalsHost>(app: &H, s: &State, cx: &mut Cx<H>) -> AnyElement {
         .child(field(
             phoenix_i18n::t!("gs.profile.description"),
             Some(phoenix_i18n::t!("gs.profile.description_desc")),
-            s.areas.get("description").map(|a| crate::card::area_box(a, 3).into_any_element()).unwrap_or_else(|| div().h(z(88.)).into_any_element()),
+            s.areas.get("description").map(|a| crate::card::area_box_named(a, 3, Some(phoenix_i18n::t!("a11y.server_description"))).into_any_element()).unwrap_or_else(|| div().h(z(88.)).into_any_element()),
         ))
         .child(divider())
         .child(games_section(app, s, cx))

@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use std::collections::HashMap;
 
 use gpui::{AnyElement, Context, FontWeight, IntoElement, ParentElement, Rgba, SharedString, Styled, div, prelude::*};
@@ -108,6 +109,7 @@ pub fn render<H: ReactionsHost>(app: &H, r: &Reactions, cx: &mut Context<H>) -> 
                     None => d.cursor_pointer().hover(|s| s.bg(c(tok(idx::INTERACTIVE_BACKGROUND_HOVER)))),
                 })
                 .tooltip(tip(H::reaction_tab_label(x)))
+                .a11y_selected(gpui::Role::Tab, on, || H::reaction_tab_label(x).into())
                 .on_click(cx.listener(move |a, _, _, cx| a.select_reaction_tab(i, cx)))
                 .child(div().flex_none().pt(z(4.)).pb(z(4.)).pl(z(4.)).pr(z(8.)).child(emoji_element(&x.emoji, 24.)))
                 .child(
@@ -153,6 +155,7 @@ pub fn render<H: ReactionsHost>(app: &H, r: &Reactions, cx: &mut Context<H>) -> 
                                 .flex()
                                 .items_center()
                                 .cursor_pointer()
+                                .a11y_button(|| nick.clone().into())
                                 .on_click(cx.listener(move |a, _, _, cx| a.open_reactor_profile(uid, cx)))
                                 .child(div().flex_none().child(avatar(user, 32.)))
                                 .child(
@@ -180,6 +183,7 @@ pub fn render<H: ReactionsHost>(app: &H, r: &Reactions, cx: &mut Context<H>) -> 
                                     .group_hover(grp, |s| s.opacity(1.))
                                     .hover(|s| s.bg(c(tok(idx::INTERACTIVE_BACKGROUND_HOVER))))
                                     .child(gpui::svg().path(icons::path("close-small")).size(z(20.)).text_color(c(tok(idx::INTERACTIVE_TEXT_DEFAULT))))
+                                    .a11y_button(|| phoenix_i18n::t!("common.delete"))
                                     .on_click(cx.listener(move |a, _, _, cx| {
                                         if let Some(e) = emoji.as_ref() {
                                             a.remove_reactor(ch, msg, e, burst, uid, cx);

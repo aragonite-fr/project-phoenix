@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use std::sync::Arc;
 
 use gpui::{AnyElement, Context, Entity, FontWeight, Image, IntoElement, ParentElement, SharedString, Styled, div, img, prelude::*};
@@ -281,6 +282,7 @@ pub fn render_edit_group<H: GdmHost>(g: &EditGroup, cx: &mut Context<H>) -> AnyE
                 .size(z(120.))
                 .cursor_pointer()
                 .group("gdm-icon")
+                .a11y_button(|| phoenix_i18n::t!("a11y.group_icon"))
                 .on_click(cx.listener(|_, _, _, cx| pick_group_icon(cx)))
                 .child(picture)
                 .child(
@@ -315,6 +317,7 @@ pub fn render_edit_group<H: GdmHost>(g: &EditGroup, cx: &mut Context<H>) -> AnyE
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(c(tok(idx::TEXT_FEEDBACK_CRITICAL)))
                     .hover(|s| s.underline())
+                    .a11y_button(|| phoenix_i18n::t!("common.delete"))
                     .on_click(cx.listener(|_, _, _, cx| {
                         slot::with(|g: &mut EditGroup| {
                             g.icon = Some(None);
@@ -408,6 +411,7 @@ pub fn render_invites<H: GdmHost>(s: &Invites, cx: &mut Context<H>) -> AnyElemen
                                         .cursor_pointer()
                                         .bg(c(tok(idx::CONTROL_CRITICAL_SECONDARY_BACKGROUND_DEFAULT)))
                                         .hover(|s| s.bg(c(tok(idx::CONTROL_CRITICAL_SECONDARY_BACKGROUND_HOVER))))
+                                        .a11y_button(|| phoenix_i18n::t!("common.delete"))
                                         .on_click(cx.listener(move |a, _, _, cx| a.revoke_group_invite(code.clone(), cx)))
                                         .child(
                                             gpui::svg()
@@ -455,6 +459,7 @@ fn swatch<H: GdmHost>(id: (&'static str, usize), color: u32, size: (f32, f32), s
                     .text_color(if dark { gpui::black() } else { gpui::white() }),
             )
         })
+        .a11y_toggle(gpui::Role::RadioButton, selected, || format!("#{color:06x}").into())
         .on_click(cx.listener(move |_, _, _, cx| {
             slot::with(|f: &mut Folder| f.color = Some(color));
             cx.notify();
@@ -479,6 +484,7 @@ fn custom_button<H: GdmHost>(current: u32, off_palette: bool, cx: &mut Context<H
         .when(off_palette, |d| d.child(gpui::svg().path(phoenix_theme::icons::path("check")).size(z(26.)).text_color(fg)))
         .child(div().absolute().top(z(4.)).right(z(4.)).child(gpui::svg().path(phoenix_theme::icons::path("pen")).size(z(14.)).text_color(fg)))
         .tooltip(phoenix_ui_kit::tooltip::tip(phoenix_i18n::t!("color.custom")))
+        .a11y_button(|| phoenix_i18n::t!("color.custom"))
         .on_click(cx.listener(move |_, _, window, cx| {
             crate::color_popout::toggle(
                 "folder",
@@ -529,7 +535,7 @@ pub fn render_folder<H: GdmHost>(f: &Folder, cx: &mut Context<H>) -> AnyElement 
         .flex()
         .flex_col()
         .gap(z(16.))
-        .child(div().flex().flex_col().child(field_label(phoenix_i18n::t!("folder.name"), false)).children(f.name.as_ref().map(input_box)))
+        .child(div().flex().flex_col().child(field_label(phoenix_i18n::t!("folder.name"), false)).children(f.name.as_ref().map(|i| crate::card::input_box_named(i, Some(phoenix_i18n::t!("folder.name"))))))
         .child(div().flex().flex_col().pb(z(2.)).child(field_label(phoenix_i18n::t!("folder.color"), false)).child(picker));
     let footer = button("folder-done", phoenix_i18n::t!("common.done"), BtnKind::Primary).flex_1().on_click(cx.listener(|a, _, _, cx| a.save_folder_settings(cx)));
     card(480., phoenix_i18n::t!("menu.folder_settings"), None, body.into_any_element(), Some(footer.into_any_element()), cx)

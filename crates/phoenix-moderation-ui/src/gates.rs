@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use gpui::{App, ClickEvent, FontWeight, IntoElement, ParentElement, SharedString, Styled, Window, div, prelude::*, svg};
 use phoenix_i18n::t;
 use phoenix_theme::{Palette, c, ca, icons, z};
@@ -118,6 +119,7 @@ impl RenderOnce for NsfwGate {
                                     .items_center()
                                     .cursor_pointer()
                                     .hover(|s| s.bg(c(Palette::BG_MOD_HOVER)))
+                                    .a11y_button(|| nope_label.clone())
                                     .on_click(move |e, w, cx| nope(e, w, cx))
                                     .child(nope_label),
                             )
@@ -135,6 +137,7 @@ impl RenderOnce for NsfwGate {
                                     .items_center()
                                     .cursor_pointer()
                                     .hover(|s| s.opacity(0.88))
+                                    .a11y_button(|| go_label.clone())
                                     .on_click(move |e, w, cx| go(e, w, cx))
                                     .child(go_label),
                             ),

@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use std::{
     cell::{Cell, RefCell},
     collections::HashMap,
@@ -93,6 +94,7 @@ pub fn is_open() -> Option<Category> {
 fn nav_item<H: AppHost>(id: usize, label: SharedString, on: bool, cat: Category, cx: &mut Context<H>) -> AnyElement {
     div()
         .id(("widget-add-nav", id))
+        .a11y_selected(gpui::Role::Tab, on, || label.clone())
         .flex()
         .items_center()
         .gap(z(12.))
@@ -142,6 +144,7 @@ fn placeholder_art(kind: &str) -> gpui::Div {
 fn interest_card<H: AppHost>(ix: usize, kind: &'static str, key: &'static str, on_add: OnAdd<H>, cx: &mut Context<H>) -> AnyElement {
     div()
         .id(("widget-add-interest", ix))
+        .a11y_button(|| phoenix_i18n::t!(key))
         .relative()
         .w_full()
         .rounded(z(8.))
@@ -244,6 +247,7 @@ pub fn modal<H: AppHost>(taken: Vec<&'static str>, viewport_h: f32, on_add: OnAd
                 .justify_center()
                 .cursor_pointer()
                 .hover(|s| s.bg(c(tok(idx::CONTROL_ICON_ONLY_BACKGROUND_HOVER))))
+                .a11y_button(|| phoenix_i18n::t!("common.close"))
                 .on_click(move |_, w, cx| close_btn(w, cx))
                 .child(gpui::svg().path(phoenix_theme::icons::path("close")).size(z(20.)).text_color(c(tok(idx::CONTROL_ICON_ONLY_ICON_DEFAULT)))),
         )

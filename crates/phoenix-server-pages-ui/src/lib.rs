@@ -23,6 +23,7 @@ pub mod view_as;
 
 pub use pages::{content, escape, modal, notice, open_sub, prepare};
 
+use phoenix_ui_kit::a11y::A11yExt as _;
 use std::{cell::RefCell, collections::HashMap};
 
 use gpui::{AnyElement, App, Context, Entity, FontWeight, Hsla, IntoElement, ParentElement, SharedString, Styled, div, prelude::*};
@@ -207,7 +208,13 @@ pub fn area_field<H: crate::Host>(guild: Id, key: &str, initial: &str, rows: usi
         .text_size(z(16.))
         .line_height(z(20.));
     match area(guild, key, initial, rows, cx) {
-        Some(e) => shell.child(gpui_component::input::Textarea::new(&e).appearance(false).bordered(false)),
+        Some(e) => {
+            let mut area = gpui_component::input::Textarea::new(&e).appearance(false).bordered(false);
+            if let Some(name) = input_name(key) {
+                area = area.aria_label(name);
+            }
+            shell.child(area)
+        }
         None => shell.child(text(16., 20., FontWeight::NORMAL, idx::TEXT_DEFAULT, initial.to_owned())),
     }
 }
@@ -236,9 +243,27 @@ pub fn forget_input(guild: Id, key: &str) {
     });
 }
 
+fn input_name(key: &str) -> Option<gpui::SharedString> {
+    let numbered = |prefix: &str| key.strip_prefix(prefix).and_then(|n| n.parse::<usize>().ok()).map(|n| n + 1);
+    Some(match key {
+        "vanity" => phoenix_i18n::t!("a11y.vanity_url"),
+        "tpl-name" => phoenix_i18n::t!("a11y.template_name"),
+        "tpl-desc" => phoenix_i18n::t!("a11y.template_description"),
+        "delete-mfa-code" => phoenix_i18n::t!("a11y.mfa_code"),
+        "delete-name" => phoenix_i18n::t!("a11y.server_name"),
+        "pr-desc" | "com2-desc" => phoenix_i18n::t!("a11y.server_description"),
+        "pr-about" => phoenix_i18n::t!("a11y.profile_about"),
+        _ if key.starts_with("am-kw") => phoenix_i18n::t!("a11y.keywords"),
+        _ if key.starts_with("am-allow") => phoenix_i18n::t!("a11y.allowed_words"),
+        _ if key.starts_with("pr-social-") => phoenix_i18n::t!("a11y.social_link", n = numbered("pr-social-")?),
+        _ if key.starts_with("pr-reason-") => phoenix_i18n::t!("a11y.trait_reason", n = numbered("pr-reason-")?),
+        _ => return None,
+    })
+}
+
 pub fn field<H: crate::Host>(guild: Id, key: &str, initial: &str, cx: &mut Context<H>) -> gpui::Div {
     match input(guild, key, initial, cx) {
-        Some(e) => phoenix_modals_ui::card::input_box(&e),
+        Some(e) => phoenix_modals_ui::card::input_box_named(&e, input_name(key)),
         None => div()
             .h(z(40.))
             .px(z(12.))
@@ -430,6 +455,7 @@ pub fn pill(s: impl Into<SharedString>) -> gpui::Div {
 pub fn back<H: crate::Host>(guild: Id, section: &'static str, cx: &mut Context<H>) -> impl IntoElement {
     div()
         .id(SharedString::from(format!("gs-back-{section}")))
+        .a11y_button(|| phoenix_i18n::t!("common.back"))
         .h(z(24.))
         .mb(z(32.))
         .flex()

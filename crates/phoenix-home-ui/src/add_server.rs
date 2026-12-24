@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use std::cell::RefCell;
 
 use gpui::{
@@ -240,6 +241,7 @@ fn back_btn<H: AddServerHost>(id: &'static str, to: Step, cx: &mut Context<H>) -
         .font_weight(FontWeight::MEDIUM)
         .text_color(c(Palette::TEXT_NORMAL))
         .hover(|s| s.text_color(c(Palette::TEXT_HEADER)))
+        .a11y_button(|| phoenix_i18n::t!("common.back"))
         .on_click(cx.listener(move |_, _, _, cx| {
             set_step(to);
             cx.notify();
@@ -280,6 +282,7 @@ fn upload_badge<H: AddServerHost>(cx: &mut Context<H>) -> gpui::Stateful<gpui::D
         .flex()
         .justify_center()
         .cursor_pointer()
+        .a11y_button(|| phoenix_i18n::t!("a11y.server_icon"))
         .on_click(cx.listener(|_, _, _, cx| {
             phoenix_modals_ui::file_pick::pick(&phoenix_modals_ui::file_pick::IMAGES, cx, |_, path, _| set_icon(phoenix_modals_ui::file_pick::data_uri(&path)))
         }));
@@ -347,7 +350,7 @@ pub fn render_step<H: AddServerHost>(app: &H, window: &mut Window, cx: &mut Cont
                 .overflow_y_scroll()
                 .flex()
                 .flex_col()
-                .child(template_row("tpl-own", CREATE).on_click(cx.listener(
+                .child(template_row("tpl-own", CREATE).a11y_button(|| phoenix_i18n::t!(CREATE.label_key)).on_click(cx.listener(
                     |_, _, _, cx| {
                         STATE.with(|s| {
                             let mut st = s.borrow_mut();
@@ -369,7 +372,7 @@ pub fn render_step<H: AddServerHost>(app: &H, window: &mut Window, cx: &mut Cont
                 );
             for t in TEMPLATES {
                 let tid = t.code;
-                list = list.child(template_row(t.id, *t).on_click(cx.listener(
+                list = list.child(template_row(t.id, *t).a11y_button(|| phoenix_i18n::t!(t.label_key)).on_click(cx.listener(
                     move |_, _, _, cx| {
                         STATE.with(|s| {
                             let mut st = s.borrow_mut();
@@ -418,6 +421,7 @@ pub fn render_step<H: AddServerHost>(app: &H, window: &mut Window, cx: &mut Cont
                                 .cursor_pointer()
                                 .hover(|s| s.opacity(0.88))
                                 .node("button", || "add-server-go-join".into())
+                                .a11y_button(|| phoenix_i18n::t!("invite.join"))
                                 .on_click(cx.listener(|a, _, window, cx| {
                                     set_step(Step::Join);
                                     if let Some(inp) = &a.nav().invite_input {
@@ -440,7 +444,7 @@ pub fn render_step<H: AddServerHost>(app: &H, window: &mut Window, cx: &mut Cont
                     .flex()
                     .flex_col()
                     .child(
-                        option_row("intent-friends", "friends", phoenix_i18n::t!("add_server.intent_friends")).on_click(
+                        option_row("intent-friends", "friends", phoenix_i18n::t!("add_server.intent_friends")).a11y_button(|| phoenix_i18n::t!("add_server.intent_friends")).on_click(
                             cx.listener(|_, _, _, cx| {
                                 STATE.with(|s| {
                                     let mut st = s.borrow_mut();
@@ -452,7 +456,7 @@ pub fn render_step<H: AddServerHost>(app: &H, window: &mut Window, cx: &mut Cont
                         ),
                     )
                     .child(
-                        option_row("intent-comm", "globe", phoenix_i18n::t!("add_server.intent_community")).on_click(
+                        option_row("intent-comm", "globe", phoenix_i18n::t!("add_server.intent_community")).a11y_button(|| phoenix_i18n::t!("add_server.intent_community")).on_click(
                             cx.listener(|_, _, _, cx| {
                                 STATE.with(|s| {
                                     let mut st = s.borrow_mut();
@@ -473,6 +477,7 @@ pub fn render_step<H: AddServerHost>(app: &H, window: &mut Window, cx: &mut Cont
                             .text_center()
                             .cursor_pointer()
                             .hover(|s| s.text_color(c(Palette::TEXT_LINK)))
+                            .a11y_button(|| phoenix_i18n::t!("a11y.skip"))
                             .on_click(cx.listener(|_, _, _, cx| {
                                 STATE.with(|s| {
                                     let mut st = s.borrow_mut();
@@ -551,6 +556,7 @@ pub fn render_step<H: AddServerHost>(app: &H, window: &mut Window, cx: &mut Cont
                         .child(back_btn("custom-back", Step::Intent, cx))
                         .child(
                             primary_btn("custom-create", phoenix_i18n::t!("common.create"), empty || busy)
+                                .a11y_button(|| phoenix_i18n::t!("common.create"))
                                 .on_click(cx.listener(|a, _, _, cx| submit_create_guild(a, cx))),
                         ),
                 )
@@ -668,6 +674,7 @@ fn render_join_step<H: AddServerHost>(app: &H, cx: &mut Context<H>) -> gpui::Div
             .gap(z(12.))
             .cursor_pointer()
             .hover(|s| s.bg(c(Palette::BG_MOD_HOVER)))
+            .a11y_button(|| phoenix_i18n::t!("menu.discover_servers"))
             .on_click(cx.listener(|a, _, _, cx| {
                 reset();
                 a.close_overlay(cx);
@@ -723,6 +730,7 @@ fn render_join_step<H: AddServerHost>(app: &H, cx: &mut Context<H>) -> gpui::Div
                     if busy { phoenix_i18n::t!("invite.joining") } else { phoenix_i18n::t!("invite.join") },
                     busy,
                 )
+                .a11y_button(|| phoenix_i18n::t!("invite.join"))
                 .on_click(cx.listener(|a, _, _, cx| invite::join_invite(a, cx))),
             ),
     )

@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use gpui::{AnyElement, Context, FontWeight, IntoElement, ParentElement, SharedString, Styled, div, prelude::*};
 use phoenix_api::rest::guild_server::ServerCall;
 use serde_json::Value;
@@ -129,7 +130,7 @@ pub fn render<H: crate::Host>(app: &H, guild: Id, cx: &mut Context<H>) -> AnyEle
                     .child(div().h(z(157.)).rounded(z(8.)).overflow_hidden().bg(t(idx::BACKGROUND_MOD_STRONG)).children(splash.map(|u| gpui::img(u).size_full().object_fit(gpui::ObjectFit::Cover))))
                     .when(has_splash, |d| {
                         d.child(div().flex().justify_center().child(
-                            div().id("gs2-remove-cover").cursor_pointer().hover(|s| s.underline()).child(text(14., 14., FontWeight::NORMAL, idx::TEXT_LINK, phoenix_i18n::t!("gs2.remove"))).on_click(cx.listener(move |_, _, _, cx| {
+                            div().id("gs2-remove-cover").cursor_pointer().hover(|s| s.underline()).child(text(14., 14., FontWeight::NORMAL, idx::TEXT_LINK, phoenix_i18n::t!("gs2.remove"))).a11y_button(|| phoenix_i18n::t!("gs2.remove")).on_click(cx.listener(move |_, _, _, cx| {
                                 set_splash_draft(guild, String::new());
                                 cx.notify();
                             })),

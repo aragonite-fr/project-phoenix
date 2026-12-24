@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use std::{path::PathBuf, time::Duration};
 
 use gpui::{Context, SharedString};
@@ -153,6 +154,7 @@ pub fn activity<H: ClipsHost>(app: &H, cx: &mut Context<H>) -> impl gpui::IntoEl
                 .flex_none()
                 .cursor_pointer()
                 .p(z(4.))
+                .a11y_button(|| t!("game.clips.stop"))
                 .on_click(cx.listener(|a: &mut H, _, _, cx| stop(a, cx)))
                 .tip(t!("game.clips.stop"))
                 .child(icon(Icon::Close, 16., c(tok(idx::TEXT_MUTED)))),

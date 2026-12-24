@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use std::rc::Rc;
 
 use gpui::{AnyElement, ClipboardItem, FontWeight, IntoElement, ParentElement, SharedString, Styled, div, prelude::*};
@@ -71,7 +72,7 @@ fn channels<H: ModalsHost>(app: &H, guild: Id, kind: ChannelKind) -> Vec<Id> {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn channel_dropdown<H: ModalsHost>(app: &H, s: &State, id: &'static str, kind: ChannelKind, cur: Option<u64>, none: SharedString, set: fn(&mut State, Option<u64>), cx: &mut Cx<H>) -> AnyElement {
+fn channel_dropdown<H: ModalsHost>(app: &H, s: &State, id: &'static str, name: SharedString, kind: ChannelKind, cur: Option<u64>, none: SharedString, set: fn(&mut State, Option<u64>), cx: &mut Cx<H>) -> AnyElement {
     let list = channels(app, s.guild, kind);
     let mut opts: Vec<SharedString> = vec![none.clone()];
     opts.extend(list.iter().map(|c| app.channel(*c).map(|ch| ch.name.clone()).unwrap_or_default()));
@@ -80,6 +81,7 @@ fn channel_dropdown<H: ModalsHost>(app: &H, s: &State, id: &'static str, kind: C
     kit::dropdown(
         s,
         id,
+        name,
         channel_value(app, cur, none),
         opts,
         Some(at),
@@ -119,6 +121,7 @@ fn copy_input<H: ModalsHost>(id: &'static str, value: String, cx: &mut Cx<H>) ->
                 .items_center()
                 .cursor_pointer()
                 .child(text(phoenix_i18n::t!("gs.eng.copy"), 14., 16., FontWeight::MEDIUM, idx::CONTROL_SECONDARY_TEXT_DEFAULT))
+                .a11y_button(|| phoenix_i18n::t!("gs.eng.copy"))
                 .on_click(cx.listener(move |a, _, _, cx| {
                     cx.write_to_clipboard(ClipboardItem::new_string(v.clone()));
                     a.parity_toast(phoenix_i18n::t!("gs.eng.copied"), cx);
@@ -128,6 +131,7 @@ fn copy_input<H: ModalsHost>(id: &'static str, value: String, cx: &mut Cx<H>) ->
 }
 
 fn radio<H: ModalsHost>(id: (&'static str, usize), label: SharedString, on: bool, cx: &mut Cx<H>, pick: impl Fn(&mut State) + 'static) -> AnyElement {
+    let spoken = label.clone();
     div()
         .id(id)
         .relative()
@@ -138,6 +142,7 @@ fn radio<H: ModalsHost>(id: (&'static str, usize), label: SharedString, on: bool
         .cursor_pointer()
         .child(div().absolute().left_0().top_0().child(phoenix_ui_kit::controls::radio_indicator(on)))
         .child(text(label, 16., 20., FontWeight::NORMAL, idx::TEXT_DEFAULT))
+        .a11y_toggle(gpui::Role::RadioButton, on, || spoken.clone())
         .on_click(cx.listener(move |_, _, _, cx| {
             with_state(&pick);
             cx.notify();
@@ -163,7 +168,7 @@ pub fn render<H: ModalsHost>(app: &H, s: &State, cx: &mut Cx<H>) -> AnyElement {
         .flex()
         .gap(z(24.))
         .child(labels(phoenix_i18n::t!("gs.eng.sys_channel"), Some(phoenix_i18n::t!("gs.eng.sys_channel_desc"))).flex_1())
-        .child(div().flex_1().min_w_0().child(channel_dropdown(app, s, "sys", ChannelKind::Text, sys, phoenix_i18n::t!("gs.eng.no_sys"), |s, v| s.edits.system_channel = Some(v), cx)));
+        .child(div().flex_1().min_w_0().child(channel_dropdown(app, s, "sys", phoenix_i18n::t!("gs.eng.sys_channel"), ChannelKind::Text, sys, phoenix_i18n::t!("gs.eng.no_sys"), |s, v| s.edits.system_channel = Some(v), cx)));
     let system = fieldset(
         phoenix_i18n::t!("gs.eng.system"),
         Some(phoenix_i18n::t!("gs.eng.system_desc")),
@@ -209,13 +214,14 @@ pub fn render<H: ModalsHost>(app: &H, s: &State, cx: &mut Cx<H>) -> AnyElement {
         .flex_col()
         .child(
             half(
-                field(phoenix_i18n::t!("gs.eng.afk_channel"), None, channel_dropdown(app, s, "afk", ChannelKind::Voice, afk, phoenix_i18n::t!("gs.eng.no_afk"), |s, v| s.edits.afk_channel = Some(v), cx)),
+                field(phoenix_i18n::t!("gs.eng.afk_channel"), None, channel_dropdown(app, s, "afk", phoenix_i18n::t!("gs.eng.afk_channel"), ChannelKind::Voice, afk, phoenix_i18n::t!("gs.eng.no_afk"), |s, v| s.edits.afk_channel = Some(v), cx)),
                 field(
                     phoenix_i18n::t!("gs.eng.afk_timeout"),
                     None,
                     kit::dropdown(
                         s,
                         "afk_timeout",
+                        phoenix_i18n::t!("gs.eng.afk_timeout"),
                         text(afk_label(timeout), 16., 20., FontWeight::NORMAL, idx::TEXT_STRONG).into_any_element(),
                         AFK_TIMEOUTS.iter().map(|t| afk_label(*t)).collect(),
                         t_at,
@@ -248,7 +254,7 @@ pub fn render<H: ModalsHost>(app: &H, s: &State, cx: &mut Cx<H>) -> AnyElement {
                 .child(field(
                     phoenix_i18n::t!("gs.eng.widget_channel"),
                     Some(phoenix_i18n::t!("gs.eng.widget_channel_desc")),
-                    channel_dropdown(app, s, "widget", ChannelKind::Text, w_ch, phoenix_i18n::t!("gs.eng.widget_none"), |s, v| s.edits.widget_channel = Some(v), cx),
+                    channel_dropdown(app, s, "widget", phoenix_i18n::t!("gs.eng.widget_channel"), ChannelKind::Text, w_ch, phoenix_i18n::t!("gs.eng.widget_none"), |s, v| s.edits.widget_channel = Some(v), cx),
                 ))
                 .child(
                     div()

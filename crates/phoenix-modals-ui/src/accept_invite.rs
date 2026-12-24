@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use gpui::{AnyElement, Context, FontWeight, IntoElement, ParentElement, SharedString, Styled, div, img, prelude::*};
 
 use phoenix_backend::types::home::{InviteKind, InvitePreview};
@@ -150,6 +151,7 @@ pub fn render<H: AcceptInviteHost>(app: &H, s: &State, cx: &mut Context<H>) -> A
                 .text_color(c(tok(idx::TEXT_MUTED)))
                 .hover(|d| d.text_color(c(tok(idx::TEXT_DEFAULT))).underline())
                 .child(t!("invite.accept.no_thanks"))
+                .a11y_button(|| t!("invite.accept.no_thanks"))
                 .on_click(cx.listener(|a, _, _, cx| a.close_modal(cx))),
         );
     root(div().p(z(24.)).flex().flex_col().gap(z(24.)).child(header).child(actions), cx)

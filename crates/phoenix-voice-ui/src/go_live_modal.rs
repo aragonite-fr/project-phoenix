@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use std::cell::Cell;
 use std::rc::Rc;
 
@@ -54,8 +55,10 @@ pub fn height(viewport_h: f32) -> f32 {
 
 fn tab<H: GoLiveHost>(id: &'static str, icon: &'static str, label: SharedString, selected: bool, select: impl Fn(&mut State) + 'static, cx: &mut Context<H>) -> AnyElement {
     let fg = if selected { t(idx::INTERACTIVE_TEXT_ACTIVE) } else { t(idx::TEXT_SUBTLE) };
+    let spoken = label.clone();
     div()
         .id(id)
+        .a11y_selected(gpui::Role::Tab, selected, || spoken)
         .flex_1()
         .flex_basis(px(0.))
         .px(z(16.))
@@ -89,8 +92,10 @@ fn source_card<H: GoLiveHost>(id: &'static str, icon: &'static str, label: Share
     } else {
         (t(idx::BACKGROUND_BASE_LOWER), t(idx::INTERACTIVE_TEXT_DEFAULT))
     };
+    let spoken = label.clone();
     div()
         .id(id)
+        .a11y_selected(gpui::Role::Tab, selected, || spoken)
         .group(id)
         .w(z(227.6))
         .h(z(165.6))
@@ -253,6 +258,7 @@ mod sources {
                         let selected = p.selected == Some(i);
                         div()
                             .id(("share-source", i))
+                            .a11y_selected(gpui::Role::ListBoxOption, selected, || label.clone())
                             .w(z(250.))
                             .p(z(8.))
                             .rounded(z(6.))
@@ -532,6 +538,7 @@ pub fn render<H: GoLiveHost>(app: &H, s: &State, cx: &mut Context<H>) -> AnyElem
                                                 (t(idx::CONTROL_SECONDARY_TEXT_DEFAULT), t(idx::CONTROL_SECONDARY_TEXT_DEFAULT)),
                                                 || svg().path(icons::path("gear")).size(z(20.)).text_color(t(idx::CONTROL_SECONDARY_TEXT_DEFAULT)).into_any_element(),
                                             ))
+                                            .a11y_button(|| phoenix_i18n::t!("golive.options"))
                                             .on_click(cx.listener(|_, _, _, cx| update(cx, |s| s.menu = !s.menu))),
                                     ),
                             ),

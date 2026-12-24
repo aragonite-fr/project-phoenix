@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use std::cell::RefCell;
 
 use gpui::{
@@ -199,6 +200,7 @@ fn render_popout_tile<H: CallPopoutHost>(app: &H, user_id: Id, stream: bool, w: 
 }
 
 fn ctrl_btn(id: &'static str, icon: SharedString, danger: bool, active: bool, tip: SharedString) -> gpui::Stateful<gpui::Div> {
+    let spoken = tip.clone();
     let bg = if danger {
         t(idx::CONTROL_CRITICAL_PRIMARY_BACKGROUND_DEFAULT)
     } else if active {
@@ -216,6 +218,7 @@ fn ctrl_btn(id: &'static str, icon: SharedString, danger: bool, active: bool, ti
     let fg = if active && !danger { t(idx::RED_400) } else { t(idx::WHITE) };
     div()
         .id(id)
+        .a11y_button(|| spoken)
         .w(z(if danger { 56. } else { 40. }))
         .h(z(40.))
         .rounded(z(10.))
@@ -340,6 +343,7 @@ impl<H: CallPopoutHost> gpui::Render for CallPopoutView<H> {
                                     .text_size(z(12.))
                                     .text_color(t(idx::INTERACTIVE_TEXT_DEFAULT))
                                     .child(phoenix_i18n::t!("call.return_main"))
+                                    .a11y_button(|| phoenix_i18n::t!("call.return_main"))
                                     .on_click(cx.listener(|this, _, w, cx| this.return_to_main(w, cx))),
                             )
                             .child(
@@ -353,6 +357,7 @@ impl<H: CallPopoutHost> gpui::Render for CallPopoutView<H> {
                                     .cursor_pointer()
                                     .hover(|s| s.bg(t(idx::CONTROL_CRITICAL_PRIMARY_BACKGROUND_DEFAULT)))
                                     .child(svg().path(phoenix_theme::icons::path("window/close")).size(z(12.)).text_color(white))
+                                    .a11y_button(|| phoenix_i18n::t!("common.close"))
                                     .on_click(cx.listener(|this, _, w, cx| this.return_to_main(w, cx))),
                             ),
                     ),
@@ -433,6 +438,7 @@ impl<H: CallPopoutHost> gpui::Render for CallPopoutView<H> {
                             .cursor_pointer()
                             .tip(if window.is_fullscreen() { phoenix_i18n::t!("call.exit_fullscreen") } else { phoenix_i18n::t!("call.fullscreen") })
                             .child(svg().path(if window.is_fullscreen() { "icons/call/fullscreen-exit.svg" } else { "icons/call/fullscreen.svg" }).size(z(20.)).text_color(white))
+                            .a11y_button(|| phoenix_i18n::t!("call.fullscreen"))
                             .on_click(cx.listener(|_, _, w, _| w.toggle_fullscreen())),
                     ),
             )

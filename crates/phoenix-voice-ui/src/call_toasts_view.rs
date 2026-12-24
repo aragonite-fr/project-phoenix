@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use std::time::{Duration, Instant};
 
 use gpui::{AnyElement, Context, IntoElement, ParentElement, SharedString, Styled, StyledText, Window, div, prelude::*};
@@ -257,6 +258,7 @@ fn toast<H: ToastHost>(app: &H, m: &Message, opacity: f32, cx: &mut Context<H>) 
                 .child(div().flex_none().ml(z(8.)).size(z(32.)).rounded_full().shadow(shadow).child(phoenix_ui_kit::avatar::avatar(app.toast_user(m.author), 32. * phoenix_theme::zoom()))),
         )
         .occlude()
+        .a11y_button(|| phoenix_i18n::t!("a11y.open_message"))
         .on_click(cx.listener(move |a, _, _, cx| {
             crate::call::set_chat_open(channel, true);
             a.toast_jump(channel, id, cx);

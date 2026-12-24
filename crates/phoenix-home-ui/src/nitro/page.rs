@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use gpui::{AnyElement, Context, FontWeight, ParentElement, SharedString, Styled, Window, div, img, prelude::*};
 
 use phoenix_ui_kit::tooltip::Tipped as _;
@@ -134,6 +135,7 @@ fn card<H: HomeHost>(ix: usize, p: &Perk, pill: Option<SharedString>, caption: O
                         .line_height(z(20.))
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(c(tok(idx::CONTROL_OVERLAY_PRIMARY_TEXT_DEFAULT)))
+                        .a11y_button(|| phoenix_i18n::t!("nitro.take_me_there"))
                         .on_click(cx.listener(move |a, _, _, cx| run(a, cta, cx)))
                         .child(phoenix_i18n::t!("nitro.take_me_there")),
                 )
@@ -186,11 +188,13 @@ fn compare_plans<H: HomeHost>(cx: &mut Context<H>) -> gpui::Div {
                 .when_some(action, |d, action| {
                     d.cursor_pointer()
                         .hover(|s| s.bg(c(tok(idx::BACKGROUND_MOD_SUBTLE))))
+                        .a11y_button(|| phoenix_i18n::t!(key))
                         .on_click(cx.listener(move |app, _, _, cx| run(app, action, cx)))
                 })
         }))
         .child(div().id("nitro-official-benefits").mt(z(10.)).px(z(12.)).py(z(6.)).text_color(c(tok(idx::TEXT_LINK)))
             .cursor_pointer().child(phoenix_i18n::t!("nitro.compare_details"))
+            .a11y_named(gpui::Role::Link, || phoenix_i18n::t!("a11y.learn_more"))
             .on_click(|_, _, cx| cx.open_url("https://support.discord.com/hc/en-us/articles/115000435108")))
 }
 
@@ -243,6 +247,7 @@ pub fn render<H: HomeHost>(app: &mut H, _window: &mut Window, cx: &mut Context<H
                         .px(z(0.))
                         .justify_center()
                         .node("button", || "nitro-wishlist".into())
+                        .a11y_button(|| phoenix_i18n::t!("a11y.wishlist"))
                         .on_click(cx.listener(move |a, _, _, cx| {
                             a.toggle_nitro_wish(cx)
                         }))
@@ -255,7 +260,7 @@ pub fn render<H: HomeHost>(app: &mut H, _window: &mut Window, cx: &mut Context<H
                         btn.tip_side(phoenix_i18n::t!("wishlist.add_tip"), phoenix_ui_kit::tooltip::Side::Bottom)
                     }
                 })
-                .child(overlay_btn("nitro-gift").child(icon(Icon::Gift, 16., gpui::white())).child(phoenix_i18n::t!("nitro.gift")).on_click(cx.listener(|a, _, _, cx| a.open_gift_nitro(None, cx)))),
+                .child(overlay_btn("nitro-gift").child(icon(Icon::Gift, 16., gpui::white())).child(phoenix_i18n::t!("nitro.gift")).a11y_button(|| phoenix_i18n::t!("nitro.gift")).on_click(cx.listener(|a, _, _, cx| a.open_gift_nitro(None, cx)))),
         );
     let hello = div()
         .flex()

@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use std::cell::RefCell;
 
 use gpui::{AnyElement, Context, Entity, FontWeight, ParentElement, SharedString, Styled, Window, div, img, prelude::*, px, svg};
@@ -288,6 +289,7 @@ fn icon_picker<H: TemplateHost>(icon: Option<String>, cx: &mut Context<H>) -> An
                         .justify_center()
                         .child(svg().path(phoenix_theme::icons::path("plus")).size(z(14.)).text_color(gpui::white())),
                 )
+                .a11y_button(|| phoenix_i18n::t!("a11y.server_icon"))
                 .on_click(cx.listener(|_, _, _, cx| {
                     phoenix_modals_ui::file_pick::pick(&phoenix_backend::file_types::IMAGES, cx, |_, path, _| {
                         let uri = phoenix_modals_ui::file_pick::data_uri(&path);
@@ -354,8 +356,10 @@ fn role_list(t: &Template) -> AnyElement {
 
 fn button(id: &'static str, label: SharedString, primary: bool, disabled: bool) -> gpui::Stateful<gpui::Div> {
     let bg = if primary { c(Palette::BLURPLE) } else { c(tok(idx::BACKGROUND_MOD_NORMAL)) };
+    let spoken = label.clone();
     div()
         .id(id)
+        .a11y_button(|| spoken)
         .h(z(38.))
         .px(z(16.))
         .rounded(z(8.))
@@ -422,6 +426,7 @@ pub fn render<H: TemplateHost>(app: &H, window: &mut Window, cx: &mut Context<H>
         .overflow_hidden()
         .flex()
         .flex_col()
+        .a11y_named(gpui::Role::Dialog, || phoenix_i18n::t!("guild_template.roles"))
         .on_click(|_, _, cx| cx.stop_propagation())
         .child(
             div()

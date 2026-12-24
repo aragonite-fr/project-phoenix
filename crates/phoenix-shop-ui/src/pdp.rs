@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use gpui::{AnyElement, Context, FontWeight, IntoElement, ObjectFit, ParentElement, SharedString, Styled, div, img, prelude::*};
 use phoenix_api::rest::collectibles::LookSku;
 use phoenix_backend::backend::Backend as _;
@@ -147,6 +148,7 @@ pub fn render<H: ShopHost>(app: &H, l: &LookSku, cx: &mut Context<H>) -> AnyElem
                 )
                 .child(
                     phoenix_ui_kit::controls::button("pdp-gift", SharedString::default(), phoenix_ui_kit::controls::BtnKind::Primary)
+                        .a11y_button(|| phoenix_i18n::t!("nitro.gift"))
                         .flex_none()
                         .w(z(40.))
                         .px(z(0.))
@@ -166,7 +168,7 @@ pub fn render<H: ShopHost>(app: &H, l: &LookSku, cx: &mut Context<H>) -> AnyElem
         .child(div().flex_1().min_h(z(207.)).overflow_hidden().flex().items_center().justify_center().child(left_preview(app, l)))
         .child(info)
         .child(pricing);
-    let close = overlay_icon_button("pdp-close", "close").on_click(cx.listener(|a, _, _, cx| a.close_modal(cx)));
+    let close = overlay_icon_button("pdp-close", "close").a11y_button(|| phoenix_i18n::t!("common.close")).on_click(cx.listener(|a, _, _, cx| a.close_modal(cx)));
     let big = match kind(l.kind) {
         Some(Kind::Decoration) => avatar_with_deco(app, l, 200.),
         _ => left_preview(app, l),

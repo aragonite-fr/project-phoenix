@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use gpui::{AnyElement, Context, FontWeight, IntoElement, ParentElement, SharedString, Styled, div, prelude::*};
 use phoenix_host::AppHost;
 use phoenix_i18n::t;
@@ -190,8 +191,10 @@ pub fn lobby_subtitle(names: &[String]) -> SharedString {
 }
 
 fn solo_button(id: &'static str, icon: &str, label: SharedString) -> gpui::Stateful<gpui::Div> {
+    let spoken = label.clone();
     div()
         .id(id)
+        .a11y_button(|| spoken)
         .flex_none()
         .rounded(z(8.))
         .border_1()

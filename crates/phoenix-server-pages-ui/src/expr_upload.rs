@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use std::{
     cell::{Cell, RefCell},
     path::Path,
@@ -531,6 +532,7 @@ fn emoji_input<H: crate::Host>(required: bool, tag: Option<&Tag>, cx: &mut Conte
                             .invisible()
                             .group_hover("eu-emoji", |s| s.visible())
                             .child(icon("close-small", 16., idx::INTERACTIVE_TEXT_DEFAULT))
+                            .a11y_button(|| phoenix_i18n::t!("common.delete"))
                             .on_click(cx.listener(|_, _, _, cx| {
                                 with(|u| u.tag = None);
                                 cx.stop_propagation();
@@ -538,6 +540,7 @@ fn emoji_input<H: crate::Host>(required: bool, tag: Option<&Tag>, cx: &mut Conte
                             })),
                     )
                 })
+                .a11y_button(|| phoenix_i18n::t!("eu.related_emoji"))
                 .on_click(cx.listener(|a, _, w, cx| {
                     a.open_expr_emoji_picker(w, cx);
                 })),
@@ -890,6 +893,7 @@ fn trimmer<H: crate::Host>(u: &Upload, cx: &mut Context<H>) -> AnyElement {
         .items_center()
         .justify_center()
         .child(icon(if playing { "stop" } else { "play" }, 16., idx::INTERACTIVE_TEXT_DEFAULT))
+        .a11y_button(|| phoenix_i18n::t!("a11y.play"))
         .on_click(cx.listener(|_, _, _, cx| {
             toggle_play::<H>();
             cx.notify();

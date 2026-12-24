@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use std::collections::HashMap;
 
 use gpui::{AnyElement, Entity, FontWeight, HighlightStyle, IntoElement, MouseButton, ParentElement, SharedString, StyledText, Styled, Window, div, prelude::*};
@@ -1109,8 +1110,10 @@ fn card<H: ModalsHost>(guild: &Value, kind: JoinType, active: bool, enabled: boo
     };
     let fg = if active { idx::INTERACTIVE_TEXT_ACTIVE } else { idx::INTERACTIVE_TEXT_DEFAULT };
     let tip = (!enabled).then(|| ineligible_text(kind, guild));
+    let spoken = title.clone();
     div()
         .id(("gs-access-type", kind as usize))
+        .a11y_selected(gpui::Role::Tab, active, || spoken)
         .flex_1()
         .min_w_0()
         .flex()
@@ -1149,13 +1152,14 @@ fn card<H: ModalsHost>(guild: &Value, kind: JoinType, active: bool, enabled: boo
 }
 
 fn switch_row<H: ModalsHost>(id: &'static str, label: SharedString, desc: impl IntoElement, on: bool, enabled: bool, cx: &mut Cx<H>, flip: impl Fn(&mut State) + 'static) -> AnyElement {
+    let spoken = label.clone();
     div()
         .id(id)
         .flex()
         .gap(z(24.))
         .group(phoenix_ui_kit::controls::SWITCH_ROW)
         .when(!enabled, |d| d.opacity(0.5).cursor_not_allowed())
-        .when(enabled, |d| d.cursor_pointer().on_click(edit(cx, flip)))
+        .when(enabled, |d| d.cursor_pointer().a11y_toggle(gpui::Role::Switch, on, || spoken.clone()).on_click(edit(cx, flip)))
         .child(
             div()
                 .flex_1()
@@ -1186,6 +1190,7 @@ fn preview_link<H: ModalsHost>(cx: &mut Cx<H>) -> AnyElement {
         .items_center()
         .gap(z(4.))
         .cursor_pointer()
+        .a11y_button(|| phoenix_i18n::t!("gs.access.preview"))
         .on_click(edit(cx, |s| s.access.preview = true))
         .text_color(c(tok(idx::TEXT_BRAND)))
         .hover(|d| d.underline())
@@ -1195,8 +1200,10 @@ fn preview_link<H: ModalsHost>(cx: &mut Cx<H>) -> AnyElement {
 }
 
 fn add_button(id: &'static str, label: SharedString, tooltip: Option<SharedString>) -> gpui::Stateful<gpui::Div> {
+    let spoken = label.clone();
     div()
         .id(id)
+        .a11y_button(|| spoken)
         .flex()
         .items_center()
         .justify_center()
@@ -1221,6 +1228,7 @@ fn pills<H: ModalsHost>(id: &'static str, items: Vec<(SharedString, bool, Option
         .gap(z(8.))
         .children(items.into_iter().enumerate().map(|(i, (label, disabled, tip))| {
             let on = on.clone();
+            let spoken = label.clone();
             div()
                 .id((id, i))
                 .flex_none()
@@ -1230,7 +1238,7 @@ fn pills<H: ModalsHost>(id: &'static str, items: Vec<(SharedString, bool, Option
                 .border_1()
                 .border_color(c(tok(idx::BORDER_SUBTLE)))
                 .bg(c(tok(if lowest { idx::BACKGROUND_BASE_LOWEST } else { idx::BACKGROUND_BASE_LOWER })))
-                .when(!disabled, |d| d.cursor_pointer().hover(|d| d.bg(c(tok(idx::INTERACTIVE_BACKGROUND_HOVER)))).on_click(edit(cx, move |s| on(s, i))))
+                .when(!disabled, |d| d.cursor_pointer().hover(|d| d.bg(c(tok(idx::INTERACTIVE_BACKGROUND_HOVER)))).a11y_button(|| spoken.clone()).on_click(edit(cx, move |s| on(s, i))))
                 .when(disabled, |d| d.opacity(0.8).cursor_not_allowed())
                 .when_some(tip, |d, t| d.tooltip(phoenix_ui_kit::tooltip::tip(t)))
                 .child(text(label, 14., 18., FontWeight::MEDIUM, idx::INTERACTIVE_TEXT_DEFAULT))
@@ -1337,7 +1345,7 @@ fn rules_editor<H: ModalsHost>(s: &State, disabled: bool, modal: bool, cx: &mut 
                             .tooltip(phoenix_ui_kit::tooltip::tip(phoenix_i18n::t!("gs.access.clear")))
                             .child(gpui::svg().path(phoenix_theme::icons::path("settings/circle-x")).size(z(16.)).text_color(c(tok(idx::INTERACTIVE_TEXT_DEFAULT))))
                             .when(!disabled, |d| {
-                                d.on_click(edit(cx, move |s| {
+                                d.a11y_button(|| phoenix_i18n::t!("gs.access.clear")).on_click(edit(cx, move |s| {
                                     if let Some((rules, next)) = rules_mut(s, modal) {
                                         remove_rule_from(rules, next, i);
                                     }
@@ -1476,9 +1484,9 @@ fn field_row<H: ModalsHost>(s: &State, i: usize, f: &Value, count: usize, cx: &m
                 .gap(z(8.))
                 .invisible()
                 .group_hover(group.clone(), |d| d.visible())
-                .child(action(("gs-access-field-edit", i), "pen", phoenix_i18n::t!("gs.access.edit")).on_click(edit(cx, move |s| open_question(s, kind, Some(i), base.clone()))))
+                .child(action(("gs-access-field-edit", i), "pen", phoenix_i18n::t!("gs.access.edit")).a11y_button(|| phoenix_i18n::t!("gs.access.edit")).on_click(edit(cx, move |s| open_question(s, kind, Some(i), base.clone()))))
                 .when(can_remove, |d| {
-                    d.child(action(("gs-access-field-rm", i), "chat/trash", phoenix_i18n::t!("gs.access.remove")).on_click(edit(cx, move |s| {
+                    d.child(action(("gs-access-field-rm", i), "chat/trash", phoenix_i18n::t!("gs.access.remove")).a11y_button(|| phoenix_i18n::t!("gs.access.remove")).on_click(edit(cx, move |s| {
                         if let Some(dr) = s.access.draft.as_mut() {
                             dr.remove_field(i);
                         }
@@ -1530,6 +1538,7 @@ fn add_question_menu<H: ModalsHost>(allow_terms: bool, cx: &mut Cx<H>) -> AnyEle
                         .hover(|d| d.bg(c(tok(idx::BACKGROUND_MOD_SUBTLE))))
                         .child(div().w(z(18.)).flex().justify_center().child(icon))
                         .child(text(kind.label(), 14., 18., FontWeight::MEDIUM, idx::INTERACTIVE_TEXT_DEFAULT))
+                        .a11y_button(|| kind.label())
                         .on_click(edit(cx, move |s| open_question(s, kind, None, Value::Null)))
                 })),
         )
@@ -1693,6 +1702,7 @@ fn primary_select<H: ModalsHost>(s: &State, primary: &[Category], current: u64, 
             .flex_none()
             .cursor_pointer()
             .child(gpui::svg().path(phoenix_theme::icons::path("close-small")).size(z(16.)).text_color(c(tok(idx::ICON_STRONG))))
+            .a11y_button(|| phoenix_i18n::t!("gs.access.clear"))
             .on_click(cx.listener(|_, _, _, cx| {
                 cx.stop_propagation();
                 with_state(|s| {
@@ -1704,7 +1714,8 @@ fn primary_select<H: ModalsHost>(s: &State, primary: &[Category], current: u64, 
                 cx.notify();
             }))
     });
-    let field = clear_box(id, value.into_any_element(), open, clear).when(disabled, |d| d.opacity(0.5).cursor_not_allowed()).when(!disabled, |d| {
+    let chosen: SharedString = cur.map_or_else(|| phoenix_i18n::t!("gs.access.d_category_ph"), |i| primary[i].name.clone().into());
+    let field = clear_box(id, value.into_any_element(), open, clear).a11y_combo(|| phoenix_i18n::t!("gs.access.d_category"), || chosen).when(disabled, |d| d.opacity(0.5).cursor_not_allowed()).when(!disabled, |d| {
         d.on_click(cx.listener(move |_, _, _, cx| {
             with_state(|s| s.open_select = if s.open_select == Some(id) { None } else { Some(id) });
             cx.notify();
@@ -1777,6 +1788,7 @@ fn select_list<H: ModalsHost>(id: &'static str, field: gpui::Stateful<gpui::Div>
                     .gap(z(8.))
                     .cursor_pointer()
                     .hover(|s| s.bg(c(tok(idx::BACKGROUND_MOD_NORMAL))))
+                    .a11y_toggle(gpui::Role::CheckBox, on_now, || name.clone().into())
                     .on_click(cx.listener(move |a, _, _, cx| {
                         f(a, cat, cx);
                         cx.notify();
@@ -1797,7 +1809,8 @@ fn subcategory_select<H: ModalsHost>(s: &State, all: &[Category], current: &[u64
     let open = s.open_select == Some(id);
     let names: Vec<String> = current.iter().filter_map(|c| all.iter().find(|x| x.id == *c).map(|x| x.name.clone())).collect();
     let value = if names.is_empty() { text(phoenix_i18n::t!("gs.access.d_category_ph"), 16., 20., FontWeight::MEDIUM, idx::INPUT_PLACEHOLDER_TEXT_DEFAULT) } else { text(names.join(", "), 16., 20., FontWeight::MEDIUM, idx::TEXT_DEFAULT) };
-    let field = clear_box(id, value.into_any_element(), open, None).when(disabled, |d| d.opacity(0.5).cursor_not_allowed()).when(!disabled, |d| {
+    let chosen: SharedString = if names.is_empty() { phoenix_i18n::t!("gs.access.d_category_ph") } else { names.join(", ").into() };
+    let field = clear_box(id, value.into_any_element(), open, None).a11y_combo(|| phoenix_i18n::t!("gs.access.d_subcategories"), || chosen).when(disabled, |d| d.opacity(0.5).cursor_not_allowed()).when(!disabled, |d| {
         d.on_click(cx.listener(move |_, _, _, cx| {
             with_state(|s| s.open_select = if s.open_select == Some(id) { None } else { Some(id) });
             cx.notify();
@@ -1888,6 +1901,7 @@ fn discovery_form<H: ModalsHost>(app: &H, s: &State, view: View, cx: &mut Cx<H>)
             .cursor_pointer()
             .child(text(t.clone(), 14., 18., FontWeight::MEDIUM, idx::TEXT_DEFAULT))
             .child(gpui::svg().path(phoenix_theme::icons::path("close-small")).size(z(12.)).text_color(c(tok(idx::INTERACTIVE_TEXT_DEFAULT))))
+            .a11y_button(|| phoenix_i18n::t!("a11y.remove_item", name = t.clone()))
             .on_click(edit(cx, move |s| {
                 let meta = keywords(s.get("disc_meta").unwrap_or(&Value::Null));
                 if let Some(d) = s.access.draft.as_mut() {
@@ -1960,6 +1974,7 @@ fn discovery_form<H: ModalsHost>(app: &H, s: &State, view: View, cx: &mut Cx<H>)
             div().flex_1().child(kit::dropdown(
                 s,
                 "gs-access-locale",
+                phoenix_i18n::t!("gs.access.d_locale"),
                 value,
                 opts,
                 cur,
@@ -2183,6 +2198,7 @@ fn check_texts<H: ModalsHost>(app: &H, item: &CheckItem, req: &Value, s: &State,
                             .cursor_pointer()
                             .hover(|s| s.underline())
                             .child(text(phoenix_i18n::t!("gs.access.ck_health_details"), 14., 18., FontWeight::NORMAL, idx::TEXT_LINK))
+                            .a11y_button(|| phoenix_i18n::t!("gs.access.ck_health_details"))
                             .on_click(edit(cx, |s| s.access.details = true)),
                     )
                 })
@@ -2358,6 +2374,7 @@ fn preview_field<H: ModalsHost>(app: &H, s: &State, i: usize, f: &Value, cx: &mu
                 .items_center()
                 .gap(z(8.))
                 .cursor_pointer()
+                .a11y_toggle(gpui::Role::CheckBox, s.access.agree, || phoenix_i18n::t!("a11y.accept_rules"))
                 .on_click(edit(cx, |s| s.access.agree = !s.access.agree))
                 .child(
                     div()
@@ -2626,6 +2643,7 @@ fn health_details_modal<H: ModalsHost>(s: &State, cx: &mut Cx<H>) -> Option<AnyE
                 .cursor_pointer()
                 .opacity(0.5)
                 .hover(|d| d.opacity(1.))
+                .a11y_button(|| phoenix_i18n::t!("common.close"))
                 .on_click(move |_, w, cx| close2(w, cx))
                 .child(gpui::svg().path(phoenix_theme::icons::path("close")).size(z(24.)).text_color(c(tok(idx::ICON_STRONG)))),
         );
@@ -2808,6 +2826,7 @@ fn preview_modal<H: ModalsHost>(app: &H, s: &State, cx: &mut Cx<H>) -> AnyElemen
                 .items_center()
                 .justify_center()
                 .cursor_pointer()
+                .a11y_button(|| phoenix_i18n::t!("common.close"))
                 .on_click(move |_, w, cx| close2(w, cx))
                 .child(gpui::svg().path(phoenix_theme::icons::path("close")).size(z(24.)).text_color(c(tok(idx::INTERACTIVE_TEXT_DEFAULT)))),
         );
@@ -2848,6 +2867,7 @@ fn choice_rows<H: ModalsHost>(s: &State, q: &Question, cx: &mut Cx<H>) -> gpui::
                         .cursor_pointer()
                         .tooltip(phoenix_ui_kit::tooltip::tip(phoenix_i18n::t!("gs.access.clear")))
                         .child(gpui::svg().path(phoenix_theme::icons::path("settings/circle-x")).size(z(16.)).text_color(c(tok(idx::INTERACTIVE_TEXT_DEFAULT))))
+                        .a11y_button(|| phoenix_i18n::t!("gs.access.clear"))
                         .on_click(edit(cx, move |s| {
                             if let Some(q) = s.access.question.as_mut() {
                                 q.error = None;
@@ -2870,6 +2890,7 @@ fn choice_rows<H: ModalsHost>(s: &State, q: &Question, cx: &mut Cx<H>) -> gpui::
                     .cursor_pointer()
                     .child(gpui::svg().path(phoenix_theme::icons::path("plus-circle")).size(z(17.)).text_color(c(tok(idx::BLUE_345))))
                     .child(text(phoenix_i18n::t!("gs.access.add_option"), 16., 20., FontWeight::NORMAL, idx::TEXT_LINK))
+                    .a11y_button(|| phoenix_i18n::t!("gs.access.add_option"))
                     .on_click(edit(cx, |s| {
                         if let Some(q) = s.access.question.as_mut() {
                             q.error = None;

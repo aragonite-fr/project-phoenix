@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use gpui::{AnyElement, Context, Div, ElementId, InteractiveElement, IntoElement, ParentElement, SharedString, StatefulInteractiveElement, Styled, div, prelude::FluentBuilder};
 use phoenix_theme::{c, generated::idx, tok, z};
 use phoenix_ui_kit::controls;
@@ -34,6 +35,7 @@ pub fn dropdown_with<H: SettingsHost>(
     cx: &mut Context<H>,
 ) -> AnyElement {
     let open = app.settings().is_some_and(|s| s.open_select == Some(id));
+    let current: SharedString = opts.get(cur).cloned().unwrap_or_else(|| phoenix_i18n::t!("a11y.choose_option"));
     let field = field
         .w_full()
         .when(open, |d| {
@@ -41,6 +43,7 @@ pub fn dropdown_with<H: SettingsHost>(
                 div().absolute().top(z(-1.)).bottom(z(-1.)).left(z(-1.)).right(z(-1.)).rounded(z(8.)).border_2().border_color(c(tok(idx::INPUT_BORDER_ACTIVE))),
             )
         })
+        .a11y_combo(|| current.clone(), || current.clone())
         .on_click(cx.listener(move |a, _, _, cx| {
             if let Some(s) = a.settings_mut() {
                 s.open_select = if s.open_select == Some(id) { None } else { Some(id) };
@@ -68,6 +71,7 @@ pub fn dropdown_with<H: SettingsHost>(
                 let f = on_pick.clone();
                 div()
                     .id(eid(format!("sel-{id}-{i}")))
+                    .a11y_selected(gpui::Role::ListBoxOption, i == cur, || o.clone())
                     .h(z(40.))
                     .pl(z(8.))
                     .pr(z(4.))

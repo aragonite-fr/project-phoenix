@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -356,6 +357,7 @@ fn header<H: ShopHost>(front: &Storefront, page: usize, window_w: f32, shops: &[
             })
             .detach();
         }))
+        .a11y_button(|| front.name.clone())
         .on_click(cx.listener(|_, _, _, cx| {
             bump();
             set_menu(!MENU.with(Cell::get));
@@ -369,6 +371,7 @@ fn header<H: ShopHost>(front: &Storefront, page: usize, window_w: f32, shops: &[
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(tk(idx::TEXT_DEFAULT))
                 .child(page_title(&p.title))
+                .a11y_button(|| p.title.clone())
                 .on_click(cx.listener(move |_, _, _, cx| {
                     select_page(i);
                     phoenix_ui_kit::scrollbar::handle("game-shop-scroll").set_offset(gpui::point(gpui::px(0.), gpui::px(0.)));
@@ -424,6 +427,7 @@ fn header<H: ShopHost>(front: &Storefront, page: usize, window_w: f32, shops: &[
                 .flex_none()
                 .cursor_pointer()
                 .child(glyph("shop", 24., tk(idx::TEXT_DEFAULT)))
+                .a11y_button(|| phoenix_i18n::t!("a11y.shop_home"))
                 .on_click(cx.listener(|_, _, _, cx| {
                     close_game_shop();
                     cx.notify();
@@ -440,7 +444,7 @@ fn header<H: ShopHost>(front: &Storefront, page: usize, window_w: f32, shops: &[
                 .flex_none()
                 .items_center()
                 .gap(z(8.))
-                .child(icon_button("game-shop-wishlist", "heart").on_click(cx.listener(|a, _, _, cx| {
+                .child(icon_button("game-shop-wishlist", "heart").a11y_button(|| phoenix_i18n::t!("a11y.wishlist")).on_click(cx.listener(|a, _, _, cx| {
                     let me = a.me().id;
                     a.open_profile_modal_at(me, PROFILE_WISHLIST_TAB, cx);
                 })))
@@ -457,7 +461,7 @@ fn header<H: ShopHost>(front: &Storefront, page: usize, window_w: f32, shops: &[
                         .child(glyph("orbs", 20., tk(idx::INTERACTIVE_TEXT_DEFAULT)))
                         .children(orbs.map(|b| div().text_size(z(16.)).line_height(z(20.)).font_weight(FontWeight::SEMIBOLD).text_color(tk(idx::TEXT_STRONG)).child(b.to_string()))),
                 )
-                .child(icon_button("game-shop-info", "info").on_click(|_, _, cx| {
+                .child(icon_button("game-shop-info", "info").a11y_button(|| phoenix_i18n::t!("a11y.help")).on_click(|_, _, cx| {
                     cx.open_url(&format!("https://support.discord.com/hc/{}/articles/{HELP_ARTICLE}", phoenix_i18n::locale().to_lowercase()))
                 })),
         )
@@ -629,6 +633,7 @@ fn card(front: &Storefront, sku: u64, variant: Variant, w: f32, n: usize) -> Opt
                     )
                     .child(
                         phoenix_ui_kit::controls::button(SharedString::from(format!("game-shop-gift-{n}-{sku}")), SharedString::default(), phoenix_ui_kit::controls::BtnKind::Primary)
+                            .a11y_button(|| phoenix_i18n::t!("nitro.gift"))
                             .min_w(z(0.))
                             .px(z(0.))
                             .w(z(btn_h))

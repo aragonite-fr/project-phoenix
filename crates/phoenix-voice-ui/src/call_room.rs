@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use std::cell::Cell;
 use std::rc::Rc;
 
@@ -339,6 +340,7 @@ pub fn popped_out<H: 'static>(close: fn(&mut App), cx: &mut Context<H>) -> gpui:
                 .text_color(col(idx::CONTROL_SECONDARY_TEXT_DEFAULT))
                 .cursor_pointer()
                 .child(t!("call.return_main"))
+                .a11y_button(|| t!("call.return_main"))
                 .on_click(cx.listener(move |_, _, _, cx| {
                     cx.defer(close);
                     cx.notify();
@@ -502,7 +504,7 @@ pub fn lobby<H: 'static>(l: Lobby, on_join: fn(&mut H, Id, &mut Context<H>), cx:
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(gpui::rgba(0x060607ff))
                 .when(!can_connect, |d| d.opacity(0.5))
-                .when(can_connect, |d| d.cursor_pointer().hover(|s| s.bg(gpui::rgba(0xe3e5e8ff))).on_click(cx.listener(move |a, _, _, cx| on_join(a, ch_id, cx))))
+                .when(can_connect, |d| d.cursor_pointer().hover(|s| s.bg(gpui::rgba(0xe3e5e8ff))).a11y_button(|| if can_connect { t!("call.lobby_join") } else { t!("call.lobby_locked") }).on_click(cx.listener(move |a, _, _, cx| on_join(a, ch_id, cx))))
                 .child(if can_connect { t!("call.lobby_join") } else { t!("call.lobby_locked") }),
         );
 

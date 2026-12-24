@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use std::rc::Rc;
 
 use gpui::{AnyElement, Context, FontWeight, IntoElement, ParentElement, SharedString, Styled, div, prelude::*};
@@ -160,6 +161,7 @@ fn raid<H: crate::Host>(app: &H, guild: Id, cx: &mut Context<H>) -> AnyElement {
         .border_color(t(idx::BORDER_SUBTLE))
         .rounded(z(8.))
         .cursor_pointer()
+        .a11y_button(|| phoenix_i18n::t!("gs2.raid_alerts"))
         .on_click(cx.listener(move |_, _, _, cx| {
             super::set_flag(guild, "raid-alerts-open", !toggled);
             cx.notify();
@@ -172,7 +174,7 @@ fn raid<H: crate::Host>(app: &H, guild: Id, cx: &mut Context<H>) -> AnyElement {
                 .justify_between()
                 .gap(z(16.))
                 .child(item_text(phoenix_i18n::t!("gs2.activity_alerts"), Some(phoenix_i18n::t!("gs2.activity_alerts_desc"))).child(pill(super::channel_label(app, chan))))
-                .child(div().w(z(72.)).flex().justify_end().child(switch("gs2-alerts-switch", alerts).on_click(cx.listener(move |a, _, _, cx| {
+                .child(div().w(z(72.)).flex().justify_end().child(switch("gs2-alerts-switch", alerts).a11y_toggle(gpui::Role::Switch, alerts, || phoenix_i18n::t!("gs2.activity_alerts")).on_click(cx.listener(move |a, _, _, cx| {
                     cx.stop_propagation();
                     let mut feats = features_of(&g);
                     if alerts {
@@ -214,6 +216,7 @@ fn dm_spam<H: crate::Host>(app: &H, guild: Id, cx: &mut Context<H>) -> AnyElemen
     let mut p = subpage(guild, "gs2.dm_title", cx).child(
         item("gs2-verif")
             .cursor_pointer()
+            .a11y_button(|| phoenix_i18n::t!("gs2.dm_title"))
             .on_click(cx.listener(move |_, _, _, cx| {
                 super::open_modal(guild, "verification");
                 cx.notify();
@@ -251,7 +254,7 @@ fn permissions<H: crate::Host>(app: &H, guild: Id, cx: &mut Context<H>) -> AnyEl
             .w(z(72.))
             .flex()
             .justify_end()
-            .child(switch("gs2-mfa-sw", mfa).on_click(cx.listener(move |a, _, _, cx| {
+            .child(switch("gs2-mfa-sw", mfa).a11y_toggle(gpui::Role::Switch, mfa, || phoenix_i18n::t!("a11y.require_mfa")).on_click(cx.listener(move |a, _, _, cx| {
                 write(a, ServerCall::SetMfaLevel { guild: sf(guild), level: u8::from(!mfa) }, None, cx);
             })))
             .into_any_element()
@@ -261,7 +264,7 @@ fn permissions<H: crate::Host>(app: &H, guild: Id, cx: &mut Context<H>) -> AnyEl
         .child(item("gs2-mfa").child(item_text(phoenix_i18n::t!("gs2.mfa"), Some(phoenix_i18n::t!("gs2.mfa_desc")))).child(mfa_switch))
         .child(
             item("gs2-prune").child(item_text(phoenix_i18n::t!("gs2.prune_admin"), Some(phoenix_i18n::t!("gs2.prune_admin_desc")))).child(
-                div().w(z(72.)).flex().justify_end().child(switch("gs2-prune-sw", prune).on_click(cx.listener(move |a, _, _, cx| {
+                div().w(z(72.)).flex().justify_end().child(switch("gs2-prune-sw", prune).a11y_toggle(gpui::Role::Switch, prune, || phoenix_i18n::t!("gs2.prune_admin")).on_click(cx.listener(move |a, _, _, cx| {
                     let mut feats = features(&g2);
                     if prune {
                         feats.retain(|x| x != "PRUNE_REQUIRES_ADMIN");
@@ -312,6 +315,7 @@ pub fn verification_modal<H: crate::Host>(app: &H, guild: Id, cx: &mut Context<H
                 .flex()
                 .gap(z(12.))
                 .cursor_pointer()
+                .a11y_toggle(gpui::Role::RadioButton, picked == lvl, || phoenix_i18n::t!(*h))
                 .on_click(cx.listener(move |_, _, _, cx| {
                     super::with(|s| {
                         s.text.insert((guild, "verification".into()), lvl.to_string());
@@ -373,6 +377,7 @@ pub fn content_filter<H: crate::Host>(guild: Id, g: &Value, cx: &mut Context<H>)
         .child(
             row(("gs2-ecf-head", 0), cur.0, phoenix_i18n::t!(cur.1), false, false)
                 .cursor_pointer()
+                .a11y_button(|| phoenix_i18n::t!("gs2.edit"))
                 .on_click(cx.listener(move |_, _, _, cx| {
                     super::set_flag(guild, "ecf-open", !open);
                     cx.notify();
@@ -385,7 +390,7 @@ pub fn content_filter<H: crate::Host>(guild: Id, g: &Value, cx: &mut Context<H>)
             let disabled = community && v != 2;
             let d = if disabled { phoenix_i18n::t!("gs2.ecf_community_only") } else { phoenix_i18n::t!(desc) };
             group = group.child(row(("gs2-ecf", i), h, d, u64::from(v) == level, disabled).when(!disabled, |r| {
-                r.cursor_pointer().on_click(cx.listener(move |a, _, _, cx| {
+                r.cursor_pointer().a11y_toggle(gpui::Role::RadioButton, u64::from(v) == level, || phoenix_i18n::t!(h)).on_click(cx.listener(move |a, _, _, cx| {
                     write(a, ServerCall::EditSafety { guild: sf(guild), edit: SafetyEdit { explicit_content_filter: Some(v), ..Default::default() } }, None, cx);
                 }))
             }));

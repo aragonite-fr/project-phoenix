@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use gpui::{AnyElement, Context, FontWeight, IntoElement, ParentElement, SharedString, Styled, div, img, prelude::*};
 use phoenix_theme::{generated::idx, z};
 use serde_json::Value;
@@ -151,6 +152,7 @@ fn breadcrumb<H: ShopHost>(name: SharedString, cx: &mut Context<H>) -> impl Into
                 .cursor_pointer()
                 .text_color(tk(idx::TEXT_MUTED))
                 .hover(|s| s.text_color(tk(idx::INTERACTIVE_TEXT_HOVER)))
+                .a11y_button(|| phoenix_i18n::t!("shop.shop_all"))
                 .on_click(cx.listener(|_, _, _, cx| {
                     crate::page::select_tab(1);
                     cx.notify();
@@ -208,6 +210,7 @@ fn related_row<H: ShopHost>(cats: &[Category], inner: f32, cx: &mut Context<H>) 
                 .overflow_hidden()
                 .cursor_pointer()
                 .bg(tk(idx::BACKGROUND_BASE_LOW))
+                .a11y_button(|| c.name.clone())
                 .on_click(cx.listener(move |_, _, _, cx| {
                     crate::page::open_collection(sku);
                     cx.notify();

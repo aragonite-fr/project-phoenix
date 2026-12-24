@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use gpui::{AnyElement, Context, Div, ElementId, FontWeight, IntoElement, ParentElement, SharedString, Styled, div, prelude::*, relative};
 
 use phoenix_backend::backend::Backend as _;
@@ -215,6 +216,7 @@ fn guild_cards<H: AppHost>(app: &H) -> Div {
                 )
                 .child(
                     controls::button_sm(eid(format!("boost-{}", g.id.0)), SharedString::default(), BtnKind::Secondary)
+                        .a11y_button(|| tr("sp.bo.boost_btn"))
                         .gap(z(4.))
                         .child(icon("chat/boost", 16., idx::CONTROL_SECONDARY_TEXT_DEFAULT))
                         .child(tr("sp.bo.boost_btn")),
@@ -297,6 +299,7 @@ fn faq() -> Div {
         };
         let mut row = div()
             .id(eid(format!("boost-faq-{i}")))
+            .a11y_button(|| phoenix_i18n::t!("a11y.faq", n = i + 1))
             .flex()
             .flex_col()
             .gap(z(4.))

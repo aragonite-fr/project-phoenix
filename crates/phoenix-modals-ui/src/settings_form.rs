@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use std::rc::Rc;
 
 use gpui::{AnyElement, App, Context, ElementId, FontWeight, IntoElement, MouseButton, ParentElement, SharedString, Styled, Window, deferred, div, prelude::*, relative};
@@ -44,8 +45,10 @@ pub fn inline_field(title: SharedString, desc: Option<AnyElement>, control: impl
 }
 
 pub fn switch_field<T: 'static>(id: &'static str, title: SharedString, desc: Option<AnyElement>, on: bool, toggle: Rc<dyn Fn(&mut App)>, cx: &mut Context<T>) -> AnyElement {
+    let spoken = title.clone();
     div()
         .id(id)
+        .a11y_toggle(gpui::Role::Switch, on, || spoken)
         .cursor_pointer()
         .group(phoenix_ui_kit::controls::SWITCH_ROW)
         .on_click(cx.listener(move |_, _, _, cx| {
@@ -95,7 +98,7 @@ pub fn select_box(id: impl Into<ElementId>, value: impl Into<SharedString>, open
 
 pub fn dropdown<T: 'static>(id: &'static str, options: Vec<SharedString>, selected: usize, open: bool, toggle: Rc<dyn Fn(&mut App)>, pick: OnPick, cx: &mut Context<T>) -> AnyElement {
     let cur = options.get(selected).cloned().unwrap_or_default();
-    let mut wrap = div().relative().w_full().child(select_box(SharedString::from(format!("{id}-box")), cur, open).on_click(cx.listener(move |_, _, _, cx| {
+    let mut wrap = div().relative().w_full().child(select_box(SharedString::from(format!("{id}-box")), cur.clone(), open).a11y_combo(|| if cur.is_empty() { phoenix_i18n::t!("a11y.choose_option") } else { cur.clone() }, || cur.clone()).on_click(cx.listener(move |_, _, _, cx| {
         toggle(cx);
         cx.notify();
     })));
@@ -119,6 +122,7 @@ pub fn dropdown<T: 'static>(id: &'static str, options: Vec<SharedString>, select
             list = list.child(
                 div()
                     .id((id, k))
+                    .a11y_selected(gpui::Role::ListBoxOption, on, || l.clone())
                     .flex_none()
                     .h(z(40.))
                     .px(z(8.))
@@ -149,6 +153,7 @@ pub fn radio_group(id: &'static str, options: Vec<(SharedString, Option<SharedSt
         g = g.child(
             div()
                 .id((id, k))
+                .a11y_toggle(gpui::Role::RadioButton, k == selected, || title.clone())
                 .relative()
                 .pl(z(32.))
                 .rounded(z(8.))
@@ -249,6 +254,18 @@ pub fn value_slider(id: &'static str, min: u32, max: u32, value: u32, marks: Vec
 
 pub use phoenix_ui_kit::modal::info_notice;
 
+fn format_name(mark: &str) -> SharedString {
+    match mark {
+        "**" => phoenix_i18n::t!("a11y.format_bold"),
+        "*" => phoenix_i18n::t!("a11y.format_italic"),
+        "__" => phoenix_i18n::t!("a11y.format_underline"),
+        "~~" => phoenix_i18n::t!("a11y.format_strike"),
+        "> " => phoenix_i18n::t!("a11y.format_quote"),
+        "`" => phoenix_i18n::t!("a11y.format_code"),
+        _ => phoenix_i18n::t!("tts.spoiler"),
+    }
+}
+
 pub fn format_toolbar(id: &'static str, extra: bool, on_wrap: OnWrap, trailing: Option<AnyElement>) -> AnyElement {
     let mut tools: Vec<(&'static str, &'static str)> = vec![("settings/bold", "**"), ("settings/italic", "*"), ("settings/underline", "__"), ("settings/strike", "~~")];
     if extra {
@@ -261,6 +278,7 @@ pub fn format_toolbar(id: &'static str, extra: bool, on_wrap: OnWrap, trailing: 
         row = row.child(
             div()
                 .id((id, n))
+                .a11y_button(|| format_name(mark))
                 .size(z(32.))
                 .flex()
                 .items_center()
@@ -276,6 +294,7 @@ pub fn format_toolbar(id: &'static str, extra: bool, on_wrap: OnWrap, trailing: 
     row = row.child(div().my(z(6.)).mx(z(6.)).w(z(1.)).h(z(20.)).bg(c(tok(idx::BORDER_SUBTLE)))).child(
         div()
             .id((id, 99usize))
+            .a11y_button(|| format_name("||"))
             .size(z(32.))
             .flex()
             .items_center()
@@ -323,7 +342,10 @@ pub fn critical_secondary(id: impl Into<gpui::ElementId>, label: impl Into<Share
         .font_weight(FontWeight::MEDIUM)
         .text_color(c(tok(idx::CONTROL_CRITICAL_SECONDARY_TEXT_DEFAULT)))
         .whitespace_nowrap()
-        .child(label.into())
+        .map(|d| {
+            let label: SharedString = label.into();
+            d.a11y_button(|| label.clone()).child(label)
+        })
 }
 
 #[cfg(test)]

@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use gpui::{AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled, div, svg};
@@ -126,6 +127,7 @@ pub fn notice(_app: &mut PhoenixApp, cx: &mut Context<PhoenixApp>) -> Option<Any
         .flex()
         .items_center()
         .cursor_pointer()
+        .a11y_button(|| crate::t!("common.close"))
         .on_click(cx.listener(|a, _, _, cx| reset(a, cx)))
         .child(svg().path(crate::icons::path("close-small")).size(z(18.)).text_color(text));
     Some(

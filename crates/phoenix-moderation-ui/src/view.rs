@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use std::cell::RefCell;
 
 use gpui::{AnyElement, ClipboardItem, Context, Div, FontWeight, Hsla, IntoElement, ParentElement, Pixels, Point, SharedString, Stateful, Styled, Window, div, prelude::*};
@@ -230,6 +231,7 @@ fn key_combo<H: ModViewHost>(id: &'static str, cx: &mut Context<H>, back: bool) 
                 .text_color(tk(idx::TEXT_DEFAULT))
                 .child(t!("modview.esc").to_uppercase()),
         )
+        .a11y_button(|| if back { t!("modview.back") } else { t!("common.close") })
         .on_click(cx.listener(move |_, _, _, cx| {
             cx.stop_propagation();
             if back {
@@ -265,6 +267,7 @@ fn back_title<H: ModViewHost>(cx: &mut Context<H>) -> Div {
             .cursor_pointer()
             .child(icon("settings/arrow-left", 20., tk(idx::TEXT_STRONG)))
             .child(text(t!("modview.back"), 16., 20., FontWeight::SEMIBOLD, idx::TEXT_STRONG))
+            .a11y_button(|| t!("modview.back"))
             .on_click(cx.listener(|_, _, _, cx| {
                 navigate(Panel::Info);
                 cx.notify();
@@ -287,6 +290,15 @@ struct Row {
 
 fn row<H: ModViewHost>(r: Row, last: bool, cx: &mut Context<H>) -> AnyElement {
     let (nav, tab, group) = (r.nav, r.tab, SharedString::from(r.id));
+    let spoken = match nav {
+        Some(Panel::AuditLog) => t!("modview.audit_log"),
+        Some(Panel::Permissions) => t!("modview.mod_permissions"),
+        _ => match tab {
+            Some(Tab::Links) => t!("a11y.history_links"),
+            Some(Tab::Media) => t!("a11y.history_media"),
+            _ => t!("a11y.history_messages"),
+        },
+    };
     let wide = r.name.is_none();
     div()
         .id(r.id)
@@ -305,6 +317,7 @@ fn row<H: ModViewHost>(r: Row, last: bool, cx: &mut Context<H>) -> AnyElement {
                 .group(group.clone())
                 .hover(|s| s.bg(tk(idx::INTERACTIVE_BACKGROUND_ACTIVE)))
                 .child(icon("mod/chevron-large-right", 16., tk(idx::TEXT_MUTED)).group_hover(group, |s| s.text_color(tk(idx::INTERACTIVE_TEXT_HOVER))))
+                .a11y_button(|| spoken.clone())
                 .on_click(cx.listener(move |_, _, _, cx| {
                     if let Some(t) = tab {
                         with(|m| {
@@ -428,7 +441,7 @@ fn header_card<H: ModViewHost>(app: &H, x: &Ctx, cx: &mut Context<H>) -> Div {
                                             .hover(|s| s.bg(tk(idx::BACKGROUND_MOD_MUTED)))
                                             .tooltip(tip(tag_tip))
                                             .when_some(gid, |el, gid| {
-                                                el.on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation()).on_click(cx.listener(move |a, ev: &gpui::ClickEvent, w, cx| {
+                                                el.on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation()).a11y_button(|| t.0.clone()).on_click(cx.listener(move |a, ev: &gpui::ClickEvent, w, cx| {
                                                     cx.stop_propagation();
                                                     a.mod_view_open_tag(gid, tag_s.clone(), badge_s.clone(), ev.position(), w, cx);
                                                 }))
@@ -445,6 +458,7 @@ fn header_card<H: ModViewHost>(app: &H, x: &Ctx, cx: &mut Context<H>) -> Div {
                 .p(z(4.))
                 .cursor_pointer()
                 .child(icon("close-small", 24., tk(idx::TEXT_DEFAULT)))
+                .a11y_button(|| t!("common.close"))
                 .on_click(cx.listener(|_, _, _, cx| {
                     close();
                     cx.notify();
@@ -637,6 +651,7 @@ fn mod_permissions<H: ModViewHost>(x: &Ctx, cx: &mut Context<H>) -> Option<AnyEl
                 .cursor_pointer()
                 .child(body_sm(t!("modview.all_count", n = all), FontWeight::MEDIUM, idx::INTERACTIVE_TEXT_DEFAULT))
                 .child(icon("chevron-right", 16., tk(idx::INTERACTIVE_TEXT_DEFAULT)))
+                .a11y_button(|| t!("modview.all_count", n = all))
                 .on_click(cx.listener(|_, _, _, cx| {
                     navigate(Panel::Permissions);
                     cx.notify();
@@ -666,6 +681,7 @@ fn roles_section<H: ModViewHost>(app: &H, x: &Ctx, cx: &mut Context<H>) -> Optio
                 .cursor_pointer()
                 .tooltip(tip(t!("modview.add_role")))
                 .child(icon("plus-circle", 20., tk(idx::INTERACTIVE_TEXT_DEFAULT)))
+                .a11y_button(|| t!("modview.add_role"))
                 .on_click(cx.listener(move |_, ev: &gpui::ClickEvent, w, cx| {
                     H::mod_view_role_menu(u, g, ev.position(), w);
                     cx.notify();
@@ -803,6 +819,7 @@ fn info_panel<H: ModViewHost>(app: &H, m: &ModView, x: &Ctx, cx: &mut Context<H>
                 d.cursor_pointer()
                     .hover(|s| s.text_color(tk(idx::INTERACTIVE_TEXT_HOVER)))
                     .child(icon("refresh", 12., tk(idx::INTERACTIVE_TEXT_DEFAULT)))
+                    .a11y_button(|| t!("modview.refresh"))
                     .on_click(cx.listener(|a: &mut H, _, _, cx| a.mod_view_refresh(cx)))
             }
         });

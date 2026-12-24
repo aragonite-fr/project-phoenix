@@ -1,3 +1,4 @@
+use phoenix_ui_kit::a11y::A11yExt as _;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
@@ -339,6 +340,7 @@ fn tip_line<H: BootHost>(segs: &[Seg], color: gpui::Hsla) -> Div {
 
 fn link(label: SharedString, icon: Option<&'static str>, url: &'static str) -> gpui::Stateful<gpui::Div> {
     let color = c(tok(idx::TEXT_LINK));
+    let spoken = label.clone();
     div()
         .id(url)
         .flex()
@@ -351,6 +353,7 @@ fn link(label: SharedString, icon: Option<&'static str>, url: &'static str) -> g
         .hover(|d| d.opacity(0.8))
         .when_some(icon, |d, i| d.child(gpui::svg().path(phoenix_theme::icons::path(i)).w(px(16.)).h(px(16.)).mr(px(4.)).text_color(color)))
         .child(label)
+        .a11y_named(gpui::Role::Link, || spoken.clone())
         .on_click(move |_, _, cx| cx.open_url(url))
 }
 
