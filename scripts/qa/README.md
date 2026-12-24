@@ -24,4 +24,6 @@ With `scripts/qa/a11y.sh --chat`, the runner opens the showcase and general text
 
 With `scripts/qa/a11y.sh --pickers`, the runner opens the emoji, sticker and GIF pickers, the skin tones, the app launcher, emoji and command autocomplete, the search popout, results, sort menu, filters and date calendar, the quick switcher, the attach menu, the schedule window, the announcement composer (`PHX_MOCK_ANNOUNCE`), the soundboard in a mock voice channel and the emoji and sticker popouts. It expects named elements on each screen and fails on any button, link, check box, radio button, combo box, menu item or clickable node without a name. The soundboard preview and favorite buttons only exist while a sound is hovered and are not checked.
 
+With `scripts/qa/a11y.sh --usage`, the runner listens to the AT-SPI `announcement`, `focused` and `text inserted` events, writes a message in the general channel, reaches it with Shift+Tab and deletes it with Backspace then Enter, twice. It fails unless each deletion sends a `message deleted` announcement and removes the message. The focus and text events are only reported.
+
 Limit, for every mode: an element that has no AccessKit role is not in the tree, so none of these checks can detect it, even when it has a click handler. Look for new `on_click` and `on_mouse_down` handlers in the code.

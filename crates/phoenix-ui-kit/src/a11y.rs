@@ -51,6 +51,10 @@ pub fn expander<E: StatefulInteractiveElement>(el: E, expanded: bool, label: imp
     if on() { el.role(Role::Button).aria_label(label()).aria_expanded(expanded) } else { el }
 }
 
+pub fn static_text<E: StatefulInteractiveElement>(el: E, text: impl FnOnce() -> SharedString) -> E {
+    if on() { el.role(Role::Label).aria_value(text()) } else { el }
+}
+
 pub fn pressed<E: StatefulInteractiveElement>(el: E) -> E {
     if on() { el.on_click(|_, _, _| {}) } else { el }
 }
@@ -445,10 +449,14 @@ pub fn announced() -> (Option<SharedString>, Option<SharedString>) {
     })
 }
 
+fn announcement(seq: u64, text: SharedString) -> gpui::Stateful<gpui::Div> {
+    div().id(("announcement", seq as usize)).role(Role::Label).aria_value(text)
+}
+
 fn region(id: &'static str, entry: Option<(u64, SharedString)>, how: accesskit::Live) -> AnyElement {
     let el = div().id(id).absolute().size(px(0.)).overflow_hidden().role(Role::Log);
     let el = match entry {
-        Some((seq, t)) => el.child(div().id(("announcement", seq as usize)).role(Role::Label).aria_label(t)),
+        Some((seq, t)) => el.child(announcement(seq, t)),
         None => el,
     };
     live(el, how).into_any_element()
@@ -708,6 +716,14 @@ mod tests {
         assert_eq!(node.role(), Role::Log);
         assert_eq!(node.live(), Some(accesskit::Live::Polite));
         assert_eq!(node.label(), Some("message deleted"));
+    }
+
+    #[test]
+    fn announcements_are_named_for_at_spi() {
+        let node = node_of(announcement(1, "message deleted".into()));
+        assert_eq!(node.role(), Role::Label);
+        assert_eq!(node.value(), Some("message deleted"));
+        assert_eq!(node.label().unwrap_or_default(), "");
     }
 
     #[test]

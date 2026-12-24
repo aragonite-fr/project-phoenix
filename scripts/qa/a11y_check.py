@@ -720,6 +720,102 @@ def social_check(desktop, app):
     return all(results)
 
 
+USAGE_EVENTS = ("object:announcement", "object:state-changed:focused", "object:text-changed:insert")
+DELETED = "message deleted"
+
+
+def pump(seconds, done=lambda: False):
+    context = GLib.MainContext.default()
+    deadline = time.monotonic() + seconds
+    while True:
+        while context.pending():
+            context.iteration(False)
+        if done() or time.monotonic() > deadline:
+            return done()
+        time.sleep(0.05)
+
+
+def article_with(desktop, pid, text):
+    try:
+        return any(node.get_role() == Atspi.Role.ARTICLE and text in (node.get_name() or "") for node in walk(desktop, pid))
+    except GLib.Error:
+        return None
+
+
+def wait_article(desktop, pid, text, present):
+    deadline = time.monotonic() + 15
+    while time.monotonic() < deadline:
+        pump(0.2)
+        if article_with(desktop, pid, text) is present:
+            return True
+    return False
+
+
+def delete_own_message(desktop, app, window, events, number):
+    label = f"deletion {number}"
+    text = f"usage probe {number} {time.monotonic_ns()}"
+    events.clear()
+    xdo("type", "--delay", 40, text)
+    pump(0.5)
+    typed = any(kind.startswith("object:text-changed:insert") for kind, *_ in events)
+    xdo("key", "--window", window, "Return")
+    if not verdict(f"{label} | message sent", wait_article(desktop, app.pid, text, True)):
+        return False
+    events.clear()
+    xdo("key", "--window", window, "shift+Tab")
+    pump(1)
+    focused = any(kind.startswith("object:state-changed:focused") and detail == 1 for kind, detail, *_ in events)
+    xdo("key", "--window", window, "BackSpace")
+    pump(1)
+    events.clear()
+    xdo("key", "--window", window, "Return")
+
+    def announced():
+        return any(kind.startswith("object:announcement") and data == DELETED for kind, _, data in events)
+
+    heard = pump(10, announced)
+    gone = wait_article(desktop, app.pid, text, False)
+    pump(1)
+    for kind, detail, data in events:
+        if kind.startswith("object:announcement"):
+            print(f"{label} | announcement | {data!r}", flush=True)
+    print(f"{label} | text insert while typing | {typed}", flush=True)
+    print(f"{label} | focus moved on Shift+Tab | {focused}", flush=True)
+    xdo("key", "--window", window, "Escape")
+    pump(0.5)
+    return all([
+        verdict(f"{label} | announced '{DELETED}'", heard),
+        verdict(f"{label} | message is gone", gone),
+    ])
+
+
+def usage_check(desktop, app):
+    window = ready(desktop, app)
+    events = []
+
+    def heard(event):
+        data = event.any_data
+        events.append((event.type, event.detail1, data if isinstance(data, str) else None))
+
+    listener = Atspi.EventListener.new(heard)
+    for kind in USAGE_EVENTS:
+        listener.register(kind)
+    channel = CHAT_PAGES[1][0]
+    deadline = time.monotonic() + 20
+    entry = None
+    while entry is None and time.monotonic() < deadline:
+        entry = channel_entry(desktop, app.pid, channel)
+        pump(0.2)
+    if entry is None:
+        return verdict(f"{channel} | channel found", False)
+    click(window, entry)
+    pump(2)
+    results = [delete_own_message(desktop, app, window, events, number) for number in (1, 2)]
+    if app.poll() is not None:
+        raise RuntimeError(f"demo exited with status {app.returncode}")
+    return all(results)
+
+
 def secrets_hidden(text, where):
     for line in sorted({line for line in text.splitlines() if "zorglub" in line}):
         print(f"{where} | leaked | {line}", flush=True)
@@ -768,6 +864,7 @@ def main():
     stage.add_argument("--social", action="store_true")
     stage.add_argument("--pickers", action="store_true")
     stage.add_argument("--modals", action="store_true")
+    stage.add_argument("--usage", action="store_true")
     args = parser.parse_args()
     bus = os.environ.get("PHX_QA_PRIVATE_BUS")
     if not bus or bus != os.environ.get("DBUS_SESSION_BUS_ADDRESS") or os.environ.get("PHOENIX_MOCK") != "1":
@@ -787,6 +884,8 @@ def main():
             return picker_check(desktop, app)
         if args.modals:
             return modal_check(desktop, app)
+        if args.usage:
+            return usage_check(desktop, app)
         return check(desktop, app, args.partial, args.menu)
     finally:
         app.terminate()
