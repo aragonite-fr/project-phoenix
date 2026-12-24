@@ -174,16 +174,22 @@ def elements(desktop, pid):
 
 
 def exposed(desktop, pid):
-    texts = []
-    for node in walk(desktop, pid):
-        texts += [node.get_name() or "", node.get_description() or ""]
-        texts += (node.get_attributes() or {}).values()
-        if Atspi.Role.PASSWORD_TEXT == node.get_role() or node.get_role() == Atspi.Role.ENTRY:
-            try:
-                texts.append(Atspi.Text.get_text(node, 0, Atspi.Text.get_character_count(node)))
-            except GLib.Error:
-                pass
-    return "\n".join(texts)
+    for attempt in range(3):
+        try:
+            texts = []
+            for node in walk(desktop, pid):
+                texts += [node.get_name() or "", node.get_description() or ""]
+                texts += (node.get_attributes() or {}).values()
+                if Atspi.Role.PASSWORD_TEXT == node.get_role() or node.get_role() == Atspi.Role.ENTRY:
+                    try:
+                        texts.append(Atspi.Text.get_text(node, 0, Atspi.Text.get_character_count(node)))
+                    except GLib.Error:
+                        pass
+            return "\n".join(texts)
+        except GLib.Error:
+            if attempt == 2:
+                raise
+            time.sleep(0.5)
 
 
 def wait_for(desktop, pid, keys, timeout=20):
