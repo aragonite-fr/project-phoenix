@@ -55,6 +55,12 @@ fn row<H: 'static>(i: usize, r: Row, selected: bool, accept: Accept<H>, cx: &mut
                 .hover(|s| s.bg(tk(idx::INTERACTIVE_BACKGROUND_HOVER)))
                 .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .on_click(cx.listener(move |a, _, w, cx| accept(a, i, w, cx)))
+                .map(|d| {
+                    phoenix_ui_kit::a11y::option(d, selected, || match &similar {
+                        Some(q) => format!("{main}, {}", phoenix_i18n::t!("ac.similar", q = q.clone())).into(),
+                        None => main.clone(),
+                    })
+                })
                 .text_size(z(14.))
                 .line_height(z(16.))
                 .font_weight(FontWeight::MEDIUM)
@@ -116,6 +122,7 @@ pub fn popup<H: 'static>(title: SharedString, query: &str, items: Vec<Row>, sele
                 .child(
                     div()
                         .id("ac-scroller")
+                        .map(|d| phoenix_ui_kit::a11y::named(d, gpui::Role::ListBox, || title.clone()))
                         .max_h(z(max_h.max(0.)))
                         .overflow_y_scroll()
                         .track_scroll(&handle)

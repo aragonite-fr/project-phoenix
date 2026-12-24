@@ -250,6 +250,7 @@ pub fn time_list<H: 'static>(
 ) -> AnyElement {
     let mut col = div()
         .id("sched-list")
+        .map(|d| phoenix_ui_kit::a11y::named(d, gpui::Role::ListBox, || phoenix_i18n::t!("sched.time")))
         .track_scroll(scroll)
         .absolute()
         .top(z(8.))
@@ -281,6 +282,7 @@ pub fn time_list<H: 'static>(
                 } else {
                     idx::TEXT_DEFAULT
                 })))
+                .map(|d| phoenix_ui_kit::a11y::option(d, sel, || text.clone()))
                 .when(sel, |d| d.bg(c(tok(idx::BACKGROUND_MOD_NORMAL))))
                 .hover(|s| s.bg(c(tok(idx::BACKGROUND_MOD_SUBTLE))))
                 .on_click(cx.listener(move |_, _, _, cx| {
@@ -320,6 +322,11 @@ fn nav_button<H: 'static>(
     };
     div()
         .id(id)
+        .map(|d| {
+            phoenix_ui_kit::a11y::named(d, gpui::Role::Button, || {
+                if next { phoenix_i18n::t!("a11y.next_month") } else { phoenix_i18n::t!("a11y.prev_month") }
+            })
+        })
         .absolute()
         .top(z(20.))
         .when(next, |d| d.right(z(20.)))
@@ -415,6 +422,8 @@ pub fn calendar_view<H: 'static>(
                                 pick(CalPick::Day(day));
                                 cx.notify();
                             }))
+                            .map(|d| phoenix_ui_kit::a11y::named(d, gpui::Role::Button, || phoenix_i18n::medium_date(day).into()))
+                            .when(phoenix_ui_kit::a11y::on(), |d| d.aria_selected(sel))
                     })
                     .child(SharedString::from(d.day().to_string()))
                     .when(sel, |d| {

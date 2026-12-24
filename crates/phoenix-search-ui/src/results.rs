@@ -167,6 +167,17 @@ fn result_card<H: AppHost>(app: &H, ix: usize, m: &Message, query: &str, cx: &mu
     let badges = app.author_badges(guild, m.author, author);
     let deco = app.avatar_deco(author, 40. * phoenix_theme::zoom());
     let time = app.format_timestamp_full(m.timestamp);
+    let spoken: Option<SharedString> = phoenix_ui_kit::a11y::on().then(|| {
+        let content = phoenix_ui_kit::a11y::spoken_source(&content, &phoenix_ui_kit::a11y::spoiler_label());
+        phoenix_ui_kit::a11y::message(&phoenix_ui_kit::a11y::MessageParts {
+            author: &shown,
+            replied_author: None,
+            content: &content,
+            edited: false,
+            accessories: &[],
+            time: &time,
+        })
+    });
     div()
         .id(("search-hit", ix))
         .mb(z(8.))
@@ -189,6 +200,10 @@ fn result_card<H: AppHost>(app: &H, ix: usize, m: &Message, query: &str, cx: &mu
                 cx.stop_propagation();
                 a.open_search_result_menu(&hit, ev.position, w, cx);
             })
+        })
+        .map(|d| match spoken {
+            Some(s) => phoenix_ui_kit::a11y::named(d, gpui::Role::ListItem, || s),
+            None => d,
         })
         .children(reply)
         .child(
@@ -218,6 +233,7 @@ fn result_card<H: AppHost>(app: &H, ix: usize, m: &Message, query: &str, cx: &mu
                         false,
                     )
                     .id(("search-author", ix))
+                    .map(|d| phoenix_ui_kit::a11y::named(d, gpui::Role::Link, || shown.clone()))
                     .cursor_pointer()
                     .hover(|s| s.underline())
                     .on_click(open_author)
@@ -257,6 +273,7 @@ fn result_card<H: AppHost>(app: &H, ix: usize, m: &Message, query: &str, cx: &mu
                         cx.stop_propagation();
                         a.jump_to_message(channel, id, cx)
                     }))
+                    .map(|d| phoenix_ui_kit::a11y::named(d, gpui::Role::Button, || phoenix_i18n::t!("pins.jump")))
                     .child(phoenix_i18n::t!("pins.jump")),
             ),
         )
@@ -293,6 +310,7 @@ fn reply_line<H: AppHost>(app: &H, m: &Message, cx: &mut Context<H>) -> gpui::Di
                         false,
                     )
                     .id(("search-reply-author", m.id.0))
+                    .map(|d| phoenix_ui_kit::a11y::named(d, gpui::Role::Link, || name.clone()))
                     .cursor_pointer()
                     .hover(|s| s.underline())
                     .on_click(open_author)
@@ -352,6 +370,7 @@ pub fn live_bar<H: AppHost>(input: &Entity<InputState>, active: bool, cx: &mut C
         .child(
             div()
                 .id("search-bar-close")
+                .map(|d| phoenix_ui_kit::a11y::named(d, gpui::Role::Button, || phoenix_i18n::t!("common.close")))
                 .node("button", || "search-bar-close".into())
                 .size(z(24.))
                 .p(z(4.))
@@ -407,7 +426,7 @@ pub fn results_panel<H: AppHost>(
                 .child(sm_secondary("search-results-filters", "inbox/filter", phoenix_i18n::t!("search.filters")).on_click(cx.listener(|a, _, w, cx| {
                     a.open_search_filters(w, cx);
                 })))
-                .child(sm_secondary("search-results-sort", "sort", phoenix_i18n::t!("search.sort")).on_mouse_down(
+                .child(phoenix_ui_kit::a11y::pressed(sm_secondary("search-results-sort", "sort", phoenix_i18n::t!("search.sort"))).on_mouse_down(
                     gpui::MouseButton::Left,
                     cx.listener(|_, _, _, cx| {
                         cx.stop_propagation();
@@ -419,7 +438,8 @@ pub fn results_panel<H: AppHost>(
                     }),
                 ))
                 .when(dm_scope, |d| {
-                    d.child(icon_secondary("search-results-dm-settings", "gear").on_mouse_down(
+                    let gear = phoenix_ui_kit::a11y::named(icon_secondary("search-results-dm-settings", "gear"), gpui::Role::Button, || phoenix_i18n::t!("a11y.search_dm_settings"));
+                    d.child(phoenix_ui_kit::a11y::pressed(gear).on_mouse_down(
                         gpui::MouseButton::Left,
                         cx.listener(|_, _, _, cx| {
                             cx.stop_propagation();

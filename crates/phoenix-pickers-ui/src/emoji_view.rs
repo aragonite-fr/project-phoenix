@@ -66,7 +66,8 @@ pub fn render_body<H: PickerHost>(cx: &mut Context<H>) -> AnyElement {
                             .size(px(24.))
                             .text_color(tk(idx::INTERACTIVE_TEXT_DEFAULT)),
                     )
-                    .tip(phoenix_i18n::t!("picker.see_nitro_emoji")),
+                    .tip(phoenix_i18n::t!("picker.see_nitro_emoji"))
+                    .map(|d| phoenix_ui_kit::a11y::named(d, gpui::Role::Button, || phoenix_i18n::t!("picker.see_nitro_emoji"))),
             ),
         );
     }
@@ -109,7 +110,9 @@ pub fn render_body<H: PickerHost>(cx: &mut Context<H>) -> AnyElement {
                         with_host::<H>(cx, w, |_, _, cx| cx.notify());
                     })
                     .child(content)
-                    .when(locked, |d| d.child(rail_lock())),
+                    .when(locked, |d| d.child(rail_lock()))
+                    .map(|d| phoenix_ui_kit::a11y::named(d, gpui::Role::Button, || phoenix_ui_kit::a11y::locked(s.title.clone(), locked)))
+                    .when(phoenix_ui_kit::a11y::on(), |d| d.aria_selected(is_active)),
             );
         }
     }
@@ -126,6 +129,7 @@ pub fn render_body<H: PickerHost>(cx: &mut Context<H>) -> AnyElement {
                 with_host::<H>(cx, w, |_, _, cx| cx.notify());
             }
         })
+        .map(|d| phoenix_ui_kit::a11y::named(d, gpui::Role::Button, || phoenix_i18n::t!("a11y.emoji_categories")))
         .child(icon(Icon::Emoji, 24., tk(idx::INTERACTIVE_TEXT_DEFAULT)));
     let sidebar = rail_shell(list_el, shortcut);
 

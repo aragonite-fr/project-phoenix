@@ -73,6 +73,7 @@ fn cell<H: PickerHost>(s: &StickerData, section: SharedString, inspected: bool, 
                 .when(locked, |d| d.opacity(if phoenix_theme::is_light() { 0.4 } else { 0.3 }))
                 .child(sticker_graphic(s, CELL - 2.)),
         )
+        .map(|d| phoenix_ui_kit::a11y::named(d, gpui::Role::Button, || phoenix_ui_kit::a11y::locked(s.name.clone(), locked)))
         .into_any_element()
 }
 
@@ -146,7 +147,7 @@ pub fn render_body<H: PickerHost>(app: &H, cx: &mut Context<H>) -> AnyElement {
             })
         };
         body = body.child(section_header(lead, title.clone()).ml(px(-8.)));
-        let mut sec = div().flex().flex_col().pb(px(12.));
+        let mut sec = div().id(("sticker-section-body", si)).flex().flex_col().pb(px(12.));
         for chunk in st.chunks(COLS) {
             let row = div()
                 .flex()
@@ -170,7 +171,8 @@ pub fn render_body<H: PickerHost>(app: &H, cx: &mut Context<H>) -> AnyElement {
                     sh.scroll_to_item(si * 2);
                     with_host::<H>(cx, w, |_, _, cx| cx.notify());
                 })
-                .child(content),
+                .child(content)
+                .map(|d| phoenix_ui_kit::a11y::named(d, gpui::Role::Button, || title.clone())),
         );
     }
     let shortcut = icon(Icon::Sticker, 24., tk(idx::INTERACTIVE_TEXT_DEFAULT));

@@ -295,6 +295,7 @@ fn hero_slot<H: AnnounceHost>(app: &H, channel: Id, cx: &mut Context<H>) -> AnyE
                     div().absolute().top(z(8.)).right(z(8.)).child(
                         div()
                             .id("announce-hero-remove")
+                            .map(|d| phoenix_ui_kit::a11y::named(d, gpui::Role::Button, || phoenix_i18n::t!("announce.hero_remove")))
                             .size(z(24.))
                             .rounded(z(4.))
                             .flex()
@@ -321,6 +322,7 @@ fn hero_slot<H: AnnounceHost>(app: &H, channel: Id, cx: &mut Context<H>) -> AnyE
     }
     div()
         .id("announce-hero-add")
+        .map(|d| phoenix_ui_kit::a11y::named(d, gpui::Role::Button, || phoenix_i18n::t!("announce.hero_upload")))
         .group("announce-hero-add")
         .flex_none()
         .size(z(HERO))
@@ -359,6 +361,7 @@ fn send_button<H: AnnounceHost>(
     let label = phoenix_i18n::t!("announce.send");
     let button = div()
         .id("announce-send")
+        .map(|d| phoenix_ui_kit::a11y::named(d, gpui::Role::Button, || label.clone()))
         .group("announce-send")
         .h(z(32.))
         .px(z(8.))
@@ -574,6 +577,7 @@ pub fn render<H: AnnounceHost>(
     );
     let attach = div()
         .id("announce-attach")
+        .map(|d| phoenix_ui_kit::a11y::named(d, gpui::Role::Button, || phoenix_i18n::t!("attach.upload")))
         .p(z(6.))
         .rounded(z(8.))
         .flex()

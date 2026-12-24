@@ -237,6 +237,10 @@ fn answers_body<H: SearchHost>(app: &H, key: FilterKey, list: &[Answer], selecte
             option_row(("search-answer", i))
                 .when(i == selected, |d| d.bg(tk(idx::INTERACTIVE_BACKGROUND_HOVER)))
                 .on_click(cx.listener(move |a, _, w, cx| pick_answer(a, &value, w, cx)))
+                .map(|d| phoenix_ui_kit::a11y::option(d, i == selected, || match &a.sub {
+                    Some(sub) if *sub != a.label => format!("{}, {sub}", a.label).into(),
+                    _ => a.label.clone(),
+                }))
                 .children(answer_lead(app, &a.lead).map(|l| div().flex_none().mr(z(8.)).child(l)))
                 .child(answer_label(a)),
         );
@@ -483,7 +487,24 @@ fn row_el<H: SearchHost>(app: &H, row: &Row, ix: usize, selected: bool, query: &
         ],
         Row::History(q) => vec![row_lead("search").into_any_element(), history_pills(app, q).into_any_element()],
     };
-    base.children(children).into_any_element()
+    base.map(|d| phoenix_ui_kit::a11y::option(d, selected, || row_label(row, query))).children(children).into_any_element()
+}
+
+fn row_label(row: &Row, query: &str) -> SharedString {
+    let join = |parts: &[&str]| SharedString::from(parts.join(" "));
+    match row {
+        Row::Answer(v) => v.clone().into(),
+        Row::SearchFor => join(&[&phoenix_i18n::t!("search.search_for"), query]),
+        Row::Filter(k) => {
+            let (label, value) = FILTERS.iter().find(|(f, ..)| f == k).map_or(("", ""), |(_, _, l, v)| (*l, *v));
+            join(&[&phoenix_i18n::t!(label), &sq::token(*k), &phoenix_i18n::t!(value)])
+        }
+        Row::MoreFilters(true) => join(&[&phoenix_i18n::t!("search.f_more"), &phoenix_i18n::t!("search.v_more")]),
+        Row::MoreFilters(false) => phoenix_i18n::t!("search.f_add"),
+        Row::Cross(k, a) => join(&[&sq::token(*k), &a.label]),
+        Row::FindIn(_, tag) => phoenix_i18n::t!("search.find_in", name = tag.clone()),
+        Row::History(q) => q.clone().into(),
+    }
 }
 
 pub fn options_popout<H: SearchHost>(app: &H, input: Entity<InputState>, error: Option<SharedString>, loading: bool, cx: &mut Context<H>) -> AnyElement {
@@ -524,6 +545,7 @@ pub fn options_popout<H: SearchHost>(app: &H, input: Entity<InputState>, error: 
                             header = header.child(
                                 div()
                                     .id("search-clear-history")
+                                    .map(|d| phoenix_ui_kit::a11y::named(d, gpui::Role::Button, || phoenix_i18n::t!("search.clear_history")))
                                     .cursor_pointer()
                                     .child(named("chat/trash", 18., tk(idx::TEXT_SUBTLE)))
                                     .on_click(cx.listener(|_, _, _, cx| {
@@ -565,6 +587,7 @@ fn popout_frame<H: SearchHost>(input: Entity<InputState>, body: gpui::Div, pad: 
             div()
                 .id("search-popout")
                 .debug_selector(|| "search-options-popout".into()).tag(|| "search-options-popout".into())
+                .map(|d| phoenix_ui_kit::a11y::named(d, gpui::Role::Dialog, || phoenix_i18n::t!("search.placeholder")))
                 .on_mouse_down_out(cx.listener(|a, ev: &gpui::MouseDownEvent, w, cx| {
                     let bar = gpui::Bounds::new(
                         gpui::point(w.viewport_size().width - z(8. + 244.), z(layout::TITLE_BAR_H + 8.)),

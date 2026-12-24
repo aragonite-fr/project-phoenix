@@ -161,6 +161,8 @@ pub fn render_picker<H: PickerHost>(app: &H, window: &mut Window, cx: &mut Conte
             .flex()
             .gap(px(8.))
             .node("tablist", || "picker-tabs".into())
+            .id("picker-tabs")
+            .map(|d| phoenix_ui_kit::a11y::role(d, gpui::Role::TabList))
             .child(tab_button(phoenix_i18n::t!("picker.gifs"), Tab::Gif, tab, cx))
             .child(tab_button(phoenix_i18n::t!("picker.stickers"), Tab::Sticker, tab, cx))
             .child(tab_button(phoenix_i18n::t!("picker.emoji"), Tab::Emoji, tab, cx))
@@ -232,6 +234,13 @@ pub fn render_picker<H: PickerHost>(app: &H, window: &mut Window, cx: &mut Conte
                     .flex_col()
                     .gap(px(12.))
                     .node("dialog", || "expression-picker".into())
+                    .map(|d| {
+                        phoenix_ui_kit::a11y::named(d, gpui::Role::Dialog, || match tab {
+                            Tab::Gif => phoenix_i18n::t!("picker.gifs"),
+                            Tab::Sticker => phoenix_i18n::t!("picker.stickers"),
+                            Tab::Emoji => phoenix_i18n::t!("picker.emoji"),
+                        })
+                    })
                     .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
                     .children(nav)
                     .child(
@@ -267,6 +276,7 @@ fn add_emoji_button() -> impl IntoElement {
         .font_weight(FontWeight::MEDIUM)
         .text_color(tk(idx::TEXT_STRONG))
         .child(phoenix_i18n::t!("picker.add_emoji"))
+        .map(|d| phoenix_ui_kit::a11y::named(d, gpui::Role::Button, || phoenix_i18n::t!("picker.add_emoji")))
 }
 
 fn tab_button<H: PickerHost>(label: SharedString, tab: Tab, current: Tab, cx: &mut Context<H>) -> impl IntoElement {
@@ -292,6 +302,8 @@ fn tab_button<H: PickerHost>(label: SharedString, tab: Tab, current: Tab, cx: &m
         })
         .node(if active { "tab-selected" } else { "tab" }, move || format!("picker-tab-{}", match tab { Tab::Gif => "gif", Tab::Sticker => "sticker", Tab::Emoji => "emoji" }))
         .on_click(cx.listener(move |a, _, w, cx| switch_tab(a, tab, w, cx)))
+        .map(|d| phoenix_ui_kit::a11y::named(d, gpui::Role::Tab, || label.clone()))
+        .when(phoenix_ui_kit::a11y::on(), |d| d.aria_selected(active))
         .child(label)
 }
 

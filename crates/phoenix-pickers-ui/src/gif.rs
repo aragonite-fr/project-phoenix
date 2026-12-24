@@ -143,9 +143,11 @@ pub fn render_body(props: GifBody, cx: &App) -> AnyElement {
         let mut tiles: Vec<AnyElement> = vec![
             tile(("gif-favorites", 0), phoenix_i18n::t!("picker.favorites"), favorite_tile_preview(&favs, picker), col_w, true, None)
                 .on_click(move |_, w, cx| fe(GifEvent::Favorites, w, cx))
+                .map(|d| phoenix_ui_kit::a11y::named(d, gpui::Role::Button, || phoenix_i18n::t!("picker.favorites")))
                 .into_any_element(),
             tile(("gif-trending", 0), phoenix_i18n::t!("picker.trending"), home.trending_preview.clone(), col_w, false, Some("picker/trending"))
                 .on_click(move |_, w, cx| te(GifEvent::Trending, w, cx))
+                .map(|d| phoenix_ui_kit::a11y::named(d, gpui::Role::Button, || phoenix_i18n::t!("picker.trending")))
                 .into_any_element(),
         ];
         for (i, cat) in home.categories.iter().enumerate() {
@@ -154,6 +156,7 @@ pub fn render_body(props: GifBody, cx: &App) -> AnyElement {
             tiles.push(
                 tile(("gif-cat", i), cat.name.clone(), Some(cat.preview.clone()), col_w, false, None)
                     .on_click(move |_, w, cx| e(GifEvent::Category(name.clone()), w, cx))
+                    .map(|d| phoenix_ui_kit::a11y::named(d, gpui::Role::Button, || cat.name.clone()))
                     .into_any_element(),
             );
         }
@@ -194,6 +197,7 @@ pub fn render_body(props: GifBody, cx: &App) -> AnyElement {
                         im.id(phoenix_media::anim_id(&gif.preview)).size_full().rounded(px(5.)).object_fit(ObjectFit::Cover)
                     })
                     .child(favorite(i, gif, fav_group, cx))
+                    .map(|d| phoenix_ui_kit::a11y::named(d, gpui::Role::Button, || gif_label(i, &gif.url)))
                     .into_any_element(),
             );
         }
@@ -226,6 +230,11 @@ pub fn is_picked_gif(content: &str) -> bool {
     let host = rest.split(['/', '?']).next().unwrap_or_default().to_ascii_lowercase();
     let host = host.strip_prefix("www.").unwrap_or(&host);
     !c.contains(char::is_whitespace) && (GIF_HOSTS.contains(&host) || c.ends_with(".gif"))
+}
+
+fn gif_label(i: usize, url: &str) -> SharedString {
+    let slug = url.split(['?', '#']).next().unwrap_or_default().trim_end_matches('/').rsplit('/').next().unwrap_or_default();
+    phoenix_i18n::t!("a11y.gif_n", n = i + 1, name = slug.replace('-', " "))
 }
 
 fn hc_outline<E: Styled>(d: E) -> E {

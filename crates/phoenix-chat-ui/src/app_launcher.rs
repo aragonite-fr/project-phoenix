@@ -146,6 +146,10 @@ fn pick<H: LauncherHost>(a: &LauncherApp, cx: &mut Context<H>) -> impl Fn(&gpui:
     })
 }
 
+fn app_label(a: &LauncherApp) -> SharedString {
+    if a.description.is_empty() { a.name.clone() } else { format!("{}, {}", a.name, a.description).into() }
+}
+
 fn card<H: LauncherHost>(a: &LauncherApp, cx: &mut Context<H>) -> AnyElement {
     let banner = div().w_full().h(px(126.)).flex_none().bg(tk(idx::BACKGROUND_SURFACE_HIGHEST)).when_some(a.cover.clone(), |d, u| d.child(img(u).size_full().object_fit(gpui::ObjectFit::Cover)));
     div()
@@ -162,6 +166,7 @@ fn card<H: LauncherHost>(a: &LauncherApp, cx: &mut Context<H>) -> AnyElement {
         .flex_col()
         .child(banner)
         .child(div().p(px(8.)).flex().items_center().gap(px(12.)).child(app_icon(a, 38.)).child(details(a)))
+        .map(|d| phoenix_ui_kit::a11y::named(d, gpui::Role::Button, || app_label(a)))
         .on_click(pick(a, cx))
         .into_any_element()
 }
@@ -189,12 +194,13 @@ fn rows<H: LauncherHost>(apps: &[LauncherApp], cx: &mut Context<H>) -> AnyElemen
                 .cursor_pointer()
                 .child(app_icon(a, 40.))
                 .child(details(a))
+                .map(|d| phoenix_ui_kit::a11y::named(d, gpui::Role::Button, || app_label(a)))
                 .on_click(pick(a, cx))
         }))
         .into_any_element()
 }
 
-fn section<H: LauncherHost>(col: &Collection, cx: &mut Context<H>) -> AnyElement {
+fn section<H: LauncherHost>(ix: usize, col: &Collection, cx: &mut Context<H>) -> AnyElement {
     let expanded = EXPANDED.with(|e| e.borrow().contains(&col.title));
     let more = (!col.cards && col.apps.len() > ROWS && !expanded).then(|| {
         let title = col.title.clone();
@@ -203,6 +209,7 @@ fn section<H: LauncherHost>(col: &Collection, cx: &mut Context<H>) -> AnyElement
             .cursor_pointer()
             .text_color(tk(idx::TEXT_BRAND))
             .child(phoenix_i18n::t!("launcher.view_more"))
+            .map(|d| phoenix_ui_kit::a11y::named(d, gpui::Role::Button, || format!("{}, {}", phoenix_i18n::t!("launcher.view_more"), col.title).into()))
             .on_click(cx.listener(move |_, _, _, cx| {
                 EXPANDED.with(|e| e.borrow_mut().push(title.clone()));
                 cx.notify();
@@ -215,7 +222,7 @@ fn section<H: LauncherHost>(col: &Collection, cx: &mut Context<H>) -> AnyElement
         let shown = if expanded { col.apps.len() } else { col.apps.len().min(ROWS) };
         rows(&col.apps[..shown], cx)
     };
-    div().flex().flex_col().gap(px(8.)).child(header(col.title.clone(), more)).child(body).into_any_element()
+    div().id(("launcher-section", ix)).flex().flex_col().gap(px(8.)).child(header(col.title.clone(), more)).child(body).into_any_element()
 }
 
 fn recents_section<H: LauncherHost>(apps: &[LauncherApp], cx: &mut Context<H>) -> AnyElement {
@@ -233,6 +240,7 @@ fn recents_section<H: LauncherHost>(apps: &[LauncherApp], cx: &mut Context<H>) -
                 .active(|s| s.bg(tk(idx::INTERACTIVE_BACKGROUND_ACTIVE)))
                 .cursor_pointer()
                 .child(app_icon(a, 48.))
+                .map(|d| phoenix_ui_kit::a11y::named(d, gpui::Role::Button, || a.name.clone()))
                 .on_click(pick(a, cx))
         }))
         .into_any_element();
@@ -254,6 +262,7 @@ fn command_rows<H: LauncherHost>(cmds: &[SlashCommand], cx: &mut Context<H>) -> 
                 cover: None,
             };
             let cmd_name = cmd.name.clone();
+            let spoken: Option<SharedString> = phoenix_ui_kit::a11y::on().then(|| format!("/{}, {}, {}", cmd.name, cmd.app_name, cmd.description).into());
             div()
                 .id(SharedString::from(format!("launcher-cmd-{i}-{}", cmd.name)))
                 .h(px(64.))
@@ -309,6 +318,10 @@ fn command_rows<H: LauncherHost>(cmds: &[SlashCommand], cx: &mut Context<H>) -> 
                                 .child(cmd.description.clone()),
                         ),
                 )
+                .map(|d| match spoken {
+                    Some(s) => phoenix_ui_kit::a11y::named(d, gpui::Role::Button, || s),
+                    None => d,
+                })
                 .on_click(cx.listener(move |app, _, window, cx| {
                     let v = format!("/{cmd_name} ");
                     app.composer().clone().update(cx, |s, cx| {
@@ -349,7 +362,7 @@ pub fn render<H: LauncherHost>(app: &H, window: &mut Window, cx: &mut Context<H>
                     vec![rows(&hits, cx)]
                 }
             }
-            Some(col) => vec![section(&col, cx)],
+            Some(col) => vec![section(0, &col, cx)],
         };
         return Some(shell(left, top, h, &input, content, cx));
     }
@@ -388,7 +401,7 @@ pub fn render<H: LauncherHost>(app: &H, window: &mut Window, cx: &mut Context<H>
             if !recent_apps.is_empty() {
                 sections.push(recents_section(&recent_apps, cx));
             }
-            sections.extend(cols.iter().map(|c| section(c, cx)));
+            sections.extend(cols.iter().enumerate().map(|(i, c)| section(i, c, cx)));
             sections
         }
     });
@@ -410,6 +423,7 @@ fn shell<H: LauncherHost>(left: f32, top: f32, h: f32, input: &Entity<InputState
         .child(
             div()
                 .id("launcher")
+                .map(|d| phoenix_ui_kit::a11y::named(d, gpui::Role::Dialog, || phoenix_i18n::t!("launcher.apps")))
                 .absolute()
                 .left(px(left))
                 .top(px(top))

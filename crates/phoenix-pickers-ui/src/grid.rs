@@ -604,6 +604,7 @@ pub fn render_row(ix: usize, ev: &CellEvents, cx: &mut App) -> AnyElement {
                     })
                     .child(div().when(locked, |d| d.opacity(0.3)).child(item_element_hover(&item, tone, EMOJI_PX)))
                     .when(locked, |d| d.child(lock_badge()))
+                    .map(|d| phoenix_ui_kit::a11y::named(d, gpui::Role::Button, || phoenix_ui_kit::a11y::locked(item.name().replace('_', " ").into(), locked)))
             };
             let unseen = op.grid.newly_unseen.clone();
             let hl = unseen.start.max(start)..unseen.end.min(end);
@@ -722,6 +723,7 @@ pub fn burst_toggle<H: 'static>(premium: bool, on: bool, room_above: bool, reduc
                 .text_color(fg)
                 .with_transformation(gpui::Transformation::rotate(gpui::radians(angle))),
         );
+    let button = if phoenix_ui_kit::a11y::on() { phoenix_ui_kit::a11y::switch(button, phoenix_i18n::t!("picker.burst_enable"), on) } else { button };
     div().relative().flex_none().child(button).when(edu, |d| d.child(education_tip(room_above))).into_any_element()
 }
 
@@ -744,6 +746,7 @@ pub fn tone_button<H: 'static>(cx: &mut Context<H>) -> AnyElement {
                 }
                 cx.notify();
             }))
+            .map(|d| phoenix_ui_kit::a11y::expander(d, open, || phoenix_i18n::t!("a11y.skin_tone")))
             .child(emoji_element(&emoji::with_tone(emoji::TONE_PREVIEW, tone), 24.)),
     );
     if open {
@@ -778,6 +781,11 @@ pub fn tone_button<H: 'static>(cx: &mut Context<H>) -> AnyElement {
                         }
                         cx.notify();
                     }))
+                    .map(|d| {
+                        phoenix_ui_kit::a11y::option(d, t == tone, || {
+                            if t == 0 { phoenix_i18n::t!("a11y.skin_tone_default") } else { phoenix_i18n::t!("a11y.skin_tone_n", n = t) }
+                        })
+                    })
                     .child(emoji_element(&emoji::with_tone(emoji::TONE_PREVIEW, t), 24.)),
             );
         }

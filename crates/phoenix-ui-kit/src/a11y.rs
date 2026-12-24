@@ -43,6 +43,22 @@ pub fn check<E: StatefulInteractiveElement>(el: E, role: Role, label: SharedStri
     if self::on() { el.role(role).aria_label(label).aria_toggled(if on { gpui::Toggled::True } else { gpui::Toggled::False }) } else { el }
 }
 
+pub fn option<E: StatefulInteractiveElement>(el: E, selected: bool, label: impl FnOnce() -> SharedString) -> E {
+    if on() { el.role(Role::ListBoxOption).aria_label(label()).aria_selected(selected) } else { el }
+}
+
+pub fn expander<E: StatefulInteractiveElement>(el: E, expanded: bool, label: impl FnOnce() -> SharedString) -> E {
+    if on() { el.role(Role::Button).aria_label(label()).aria_expanded(expanded) } else { el }
+}
+
+pub fn pressed<E: StatefulInteractiveElement>(el: E) -> E {
+    if on() { el.on_click(|_, _, _| {}) } else { el }
+}
+
+pub fn locked(name: SharedString, locked: bool) -> SharedString {
+    if locked { phoenix_i18n::t!("a11y.item_locked", name = name) } else { name }
+}
+
 pub struct Live<E> {
     inner: E,
     live: accesskit::Live,
@@ -651,6 +667,15 @@ mod tests {
         let mut node = accesskit::Node::new(element.a11y_role().unwrap_or(Role::Unknown));
         element.write_a11y_info(&mut node);
         node
+    }
+
+    #[test]
+    fn picker_names_are_not_built_while_accessibility_is_off() {
+        assert!(!on());
+        let _ = named(div().id("a"), Role::Button, || unreachable!());
+        let _ = option(div().id("b"), true, || unreachable!());
+        let _ = expander(div().id("c"), true, || unreachable!());
+        assert_eq!(node_of(pressed(div().id("d"))).role(), Role::Unknown);
     }
 
     #[test]

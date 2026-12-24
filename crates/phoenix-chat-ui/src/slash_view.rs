@@ -47,6 +47,7 @@ fn scrolled(list: gpui::Stateful<gpui::Div>) -> gpui::Div {
 pub fn command_list<H: 'static>(q: &str, items: &[SlashCommand], sel: usize, ev: Events<H>, cx: &mut Context<H>) -> AnyElement {
     let mut list = div()
         .id("slash-list")
+        .map(|d| phoenix_ui_kit::a11y::named(d, gpui::Role::ListBox, || phoenix_i18n::t!("launcher.commands")))
         .flex_1()
         .min_w_0()
         .h_full()
@@ -155,6 +156,7 @@ pub fn options_bar<H: 'static>(cmd: &SlashCommand, args: &str, auto_choices: Opt
                 .child(div().px(z(8.)).py(z(1.)).rounded_l(z(4.)).bg(tk(idx::BACKGROUND_SURFACE_HIGH)).text_color(c(tok(idx::TEXT_DEFAULT))).child(SharedString::from(n.to_owned())))
                 .child(div().px(z(8.)).py(z(1.)).text_color(c(tok(idx::TEXT_MUTED))).child(type_hint(kind)))
                 .when(req && !filled, |d| d.child(div().pr(z(6.)).text_color(c(Palette::RED)).child("*")))
+                .map(|d| phoenix_ui_kit::a11y::named(d, gpui::Role::Button, || if req && !filled { format!("{n}, {d_}, *", d_ = slash::description(o)).into() } else { format!("{n}, {}", slash::description(o)).into() }))
                 .on_click(cx.listener(move |a, _, w, cx| (ev.fill_option)(a, &cn, &on, None, w, cx))),
         );
     }
@@ -202,6 +204,7 @@ pub fn options_bar<H: 'static>(cmd: &SlashCommand, args: &str, auto_choices: Opt
                         .hover(|s| s.bg(tk(idx::INTERACTIVE_BACKGROUND_HOVER)))
                         .text_size(fz(14.))
                         .text_color(c(tok(idx::TEXT_DEFAULT)))
+                        .map(|d| phoenix_ui_kit::a11y::option(d, false, || label.clone().into()))
                         .child(SharedString::from(label))
                         .on_click(cx.listener(move |a, _, w, cx| (ev.fill_option)(a, &cn, &on, Some(&v2), w, cx))),
                 );

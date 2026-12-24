@@ -334,9 +334,12 @@ def survey(desktop, pid, names, unnamed):
 
 
 def channel_entry(desktop, pid, suffix):
-    for node in walk(desktop, pid):
-        if (node.get_name() or "").endswith(suffix) and clickable(node):
-            return node
+    try:
+        for node in walk(desktop, pid):
+            if (node.get_name() or "").endswith(suffix) and clickable(node):
+                return node
+    except GLib.Error:
+        pass
     return None
 
 
@@ -475,7 +478,96 @@ def social_page(desktop, app, window, label, path, expected):
     return all(results)
 
 
-def social_check(desktop, app):
+PICKER_PAGES = (
+    ("emoji picker", (("click", "button: Emoji"),), ("page tab: Emoji", "button: Skin tone", "button: grinning", "button: Unicode emoji categories", "button: Add Emoji")),
+    ("skin tones", (("click", "button: Skin tone"),), ("list item: Default skin tone", "list item: Skin tone 5")),
+    ("sticker picker", (("click", "page tab: Stickers"),), ("page tab: Stickers", "dialog: Stickers", "button: Spark")),
+    ("gif picker", (("click", "page tab: GIFs"),), ("button: Favorites", "button: Trending GIFs")),
+    ("gif results", (("click", "button: Trending GIFs"),), ("button: GIF 1: ", "button: Add to Favorites")),
+    ("app launcher", (("key", "Escape"), ("click", "button: Apps")), ("dialog: Apps",)),
+    ("emoji autocomplete", (("key", "Escape"), ("type", ":smi")), ("list box: ", "list item: ")),
+    ("slash commands", (("key", "ctrl+a"), ("key", "BackSpace"), ("type", "/")), ("list box: Commands", "list item: /")),
+    ("search options", (("key", "ctrl+a"), ("key", "BackSpace"), ("key", "Escape"), ("key", "ctrl+f")), ("dialog: Search", "list item: From a specific user", "list item: More filters")),
+    ("search answers", (("type", "from:"),), ("list item: Nelly",)),
+    ("search results", (("key", "ctrl+a"), ("type", "a"), ("key", "Return")), ("button: Filters", "button: Sort", "list item: ")),
+    ("search sort", (("click", "button: Sort"),), ("radio button: ",)),
+    ("search filters", (("key", "Escape"), ("click", "button: Filters")), ("combo box: From", "combo box: Pinned", "button: Add Date", "button: Apply Filters", "button: Close")),
+    ("search filter list", (("click", "combo box: From"),), ("list box: From", "list item: ")),
+    ("search filter date", (("click", "button: Close"), ("click", "button: Filters"), ("click", "button: Add Date"), ("scroll", 4), ("click", "button: Date: "), ("hover", "button: Cancel"), ("hover", "button: Apply Filters")), ("button: Previous month", "combo box: Date filter type")),
+    ("quick switcher", (("key", "Escape"), ("key", "Escape"), ("key", "Escape"), ("key", "ctrl+k")), ("dialog: Where would you like to go?", "list box: Where would you like to go?", "list item: ")),
+    ("attach menu", (("key", "Escape"), ("click", "button: Upload a File")), ("menu item: Schedule Message",)),
+    ("schedule modal", (("click", "menu item: Schedule"), ("click", "menu item: Custom")), ("dialog", "combo box: Date", "combo box: Time", "button: Set Schedule")),
+    ("schedule time list", (("click", "combo box: Time"),), ("list box: Time", "list item: ")),
+    ("announcement composer", (("key", "Escape"), ("key", "Escape"), ("click", "link: unread, announcements")), ("button: Send", "button: Upload Header Image", "button: Upload a File")),
+    ("soundboard", (("hover", "link: general (text"), ("scroll", 20), ("click", "button: Lounge (voice"), ("click", "button: Open Soundboard")), ("dialog: Open Soundboard", "button: Soundboard Volume", "button: Discord Sounds")),
+    ("emoji popout", (("key", "Escape"), ("click", "link: 2 mentions, showcase"), ("click", "button: a Kanna2")), ("dialog: Emoji",)),
+    ("sticker popout", (("key", "Escape"), ("hover", "button: blue square"), ("scroll", 80), ("wheel_to", "button: Wumpus wave"), ("click", "button: Wumpus wave")), ("dialog: Stickers",)),
+)
+
+
+def act(desktop, app, window, action, value):
+    if action == "key":
+        xdo("key", "--window", window, value)
+    elif action == "hover":
+        node = find(desktop, app.pid, value)
+        if node is None:
+            return False
+        box = rect(node)
+        xdo("mousemove", "--window", window, box.x + box.width // 2, box.y + box.height // 2)
+    elif action == "wheel_to":
+        for _ in range(80):
+            direction = 4
+            node = find(desktop, app.pid, value, 0.2)
+            try:
+                listed = snapshot(desktop, app.pid).get("Message input")
+                if node is not None and listed is not None:
+                    if 120 < rect(node).y < rect(listed).y - 150:
+                        break
+                    direction = 5 if rect(node).y > 120 else 4
+            except GLib.Error:
+                pass
+            xdo("click", "--repeat", 2 if node is None else 1, "--delay", 40, direction)
+            time.sleep(0.2)
+    elif action == "scroll":
+        xdo("click", "--repeat", value, "--delay", 40, 5)
+    elif action == "type":
+        xdo("type", "--delay", 60, value)
+    else:
+        node = find(desktop, app.pid, value)
+        if node is None:
+            return False
+        click(window, node)
+    time.sleep(0.6)
+    return True
+
+
+def picker_page(desktop, app, window, label, steps, expected):
+    for action, value in steps:
+        if not act(desktop, app, window, action, value):
+            print("\n".join(sorted(elements(desktop, app.pid))), flush=True)
+            return verdict(f"{label} | {value} found", False)
+    time.sleep(1.5)
+    if app.poll() is not None:
+        raise RuntimeError(f"demo exited with status {app.returncode}")
+    names, unnamed = set(), set()
+    survey(desktop, app.pid, names, unnamed)
+    found = wait_for(desktop, app.pid, (), 0)
+    results = [verdict(f"{label} | {prefix}", any(key.startswith(prefix) for key in found)) for prefix in expected]
+    for item in sorted(unnamed):
+        print(f"{label} | unnamed | {item}", flush=True)
+    results.append(verdict(f"{label} | every control is named", not unnamed))
+    if not all(results):
+        print("\n".join(sorted(found)), flush=True)
+    return all(results)
+
+
+def picker_check(desktop, app):
+    window = ready(desktop, app)
+    time.sleep(2)
+    return all([picker_page(desktop, app, window, *page) for page in PICKER_PAGES])
+
+
+def ready(desktop, app):
     deadline = time.monotonic() + 40
     window = None
     while time.monotonic() < deadline:
@@ -491,6 +583,11 @@ def social_check(desktop, app):
         time.sleep(0.2)
     if not window:
         raise RuntimeError("no focused demo window")
+    return window
+
+
+def social_check(desktop, app):
+    window = ready(desktop, app)
     results = []
     for label, path, expected, leave in SOCIAL_PAGES:
         results.append(social_page(desktop, app, window, label, path, expected))
@@ -546,6 +643,7 @@ def main():
     stage.add_argument("--login", action="store_true")
     stage.add_argument("--chat", action="store_true")
     stage.add_argument("--social", action="store_true")
+    stage.add_argument("--pickers", action="store_true")
     args = parser.parse_args()
     bus = os.environ.get("PHX_QA_PRIVATE_BUS")
     if not bus or bus != os.environ.get("DBUS_SESSION_BUS_ADDRESS") or os.environ.get("PHOENIX_MOCK") != "1":
@@ -561,6 +659,8 @@ def main():
             return chat_check(desktop, app)
         if args.social:
             return social_check(desktop, app)
+        if args.pickers:
+            return picker_check(desktop, app)
         return check(desktop, app, args.partial, args.menu)
     finally:
         app.terminate()

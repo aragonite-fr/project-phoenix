@@ -369,7 +369,7 @@ fn pack_body<H: PopoutHost>(
         phoenix_i18n::t!("sticker.popout.pack_gone")
     };
     let e = entity.clone();
-    container()
+    container("picker.stickers")
         .child(
             div()
                 .p(z(16.))
@@ -430,6 +430,7 @@ fn more_stickers<H: PopoutHost>(entity: &Entity<H>, o: &Open, g: &SourceGuild) -
         .child(
             div()
                 .id("sticker-pop-more")
+                .map(|d| phoenix_ui_kit::a11y::expander(d, expanded, || phoenix_i18n::t!("sticker.popout.more")))
                 .mt(z(8.))
                 .flex()
                 .items_center()
@@ -476,6 +477,7 @@ fn more_stickers<H: PopoutHost>(entity: &Entity<H>, o: &Open, g: &SourceGuild) -
                         let dim = hovered.is_some_and(|h| h != sid);
                         div()
                             .id(ElementId::Name(format!("sticker-pop-other-{sid}").into()))
+                            .map(|d| phoenix_ui_kit::a11y::named(d, gpui::Role::Image, || x.name.clone()))
                             .mx(z(2.))
                             .my(z(4.))
                             .size(z(32.))
@@ -522,7 +524,7 @@ fn guild_body<H: PopoutHost>(
         link,
         cta_button(entity, kind, source.map(|g| g.id)),
     );
-    let mut card = container().child(top);
+    let mut card = container("picker.stickers").child(top);
     if let Some(g) = source {
         let title = if joined {
             phoenix_i18n::t!("sticker.popout.from")
@@ -547,8 +549,8 @@ fn body<H: PopoutHost>(entity: &Entity<H>, o: &Open) -> AnyElement {
         | Kind::Guild {
             guild_loaded: false,
             ..
-        } => container().child(skeleton()).into_any_element(),
-        Kind::Unknown => container()
+        } => container("picker.stickers").child(skeleton()).into_any_element(),
+        Kind::Unknown => container("picker.stickers")
             .child(asset_section(
                 graphic(&o.sticker, 48.),
                 o.sticker.name.clone(),
@@ -594,6 +596,7 @@ pub fn wrap<H: PopoutHost>(
         .id(ElementId::Name(format!("msg-sticker-{key}").into()))
         .relative()
         .cursor_pointer()
+        .map(|d| phoenix_ui_kit::a11y::named(d, gpui::Role::Button, || tip_name.clone()))
         .on_click(move |_, _, cx| {
             cx.stop_propagation();
             let (k, n) = (key.clone(), name.clone());

@@ -65,6 +65,7 @@ pub fn bar<H: ScheduledHost>(app: &H, cx: &mut Context<H>) -> Option<AnyElement>
     Some(
         div()
             .id("sched-bar")
+            .map(|d| phoenix_ui_kit::a11y::named(d, gpui::Role::Button, || bar_text(at)))
             .h(z(34.))
             .rounded_t(z(8.))
             .flex()
@@ -87,6 +88,7 @@ pub fn bar<H: ScheduledHost>(app: &H, cx: &mut Context<H>) -> Option<AnyElement>
             .child(
                 div()
                     .id("sched-clear")
+                    .map(|d| phoenix_ui_kit::a11y::named(d, gpui::Role::Button, || phoenix_i18n::t!("sched.clear")))
                     .mr(z(4.))
                     .px(z(12.))
                     .h(z(32.))
@@ -116,10 +118,17 @@ fn field<H: ScheduledHost>(
     which: u8,
     cx: &mut Context<H>,
 ) -> gpui::Stateful<gpui::Div> {
+    let spoken = phoenix_ui_kit::a11y::on().then(|| value.clone());
     let base = if which == 0 {
         date_field(id, value)
     } else {
         phoenix_ui_kit::controls::select_field(id, value)
+    };
+    let base = match spoken {
+        Some(value) => phoenix_ui_kit::a11y::named(base, gpui::Role::ComboBox, || phoenix_i18n::t(if which == 0 { "sched.date" } else { "sched.time" }, &[]))
+            .aria_value(value)
+            .aria_expanded(open),
+        None => base,
     };
     base.tag(move || id.into())
         .when(open, |d| d.border_color(c(tok(idx::INPUT_BORDER_ACTIVE))))

@@ -207,6 +207,8 @@ pub fn experiments() -> Vec<(u32, i64)> {
     list.extend(account_assignments(load()));
     let mana = std::env::var(MANA_ENV).ok().and_then(|v| v.trim().parse::<i64>().ok());
     dump_assignment(&mut list, MANA_MENU, mana);
+    let announce = std::env::var("PHX_MOCK_ANNOUNCE").ok().and_then(|v| v.trim().parse::<i64>().ok());
+    dump_assignment(&mut list, phoenix_api::rest::experiments::ANNOUNCEMENT_COMPOSER, announce);
     list
 }
 

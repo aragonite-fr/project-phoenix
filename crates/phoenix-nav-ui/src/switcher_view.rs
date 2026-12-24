@@ -103,6 +103,15 @@ pub fn render<H: SwitcherHost>(app: &H, input: &Entity<InputState>, results: &[R
             }
         };
         let selected = i == selected;
+        let spoken: Option<SharedString> = phoenix_ui_kit::a11y::on().then(|| {
+            let mut parts: Vec<String> = Vec::new();
+            if unread {
+                parts.push(t!("a11y.unread").to_string());
+            }
+            parts.push(name.to_string());
+            parts.extend([&user, &note, &misc].into_iter().flatten().map(ToString::to_string));
+            parts.join(", ").into()
+        });
         rows = rows.child(
             div()
                 .id(("sw", i))
@@ -123,6 +132,10 @@ pub fn render<H: SwitcherHost>(app: &H, input: &Entity<InputState>, results: &[R
                     }
                 }))
                 .on_click(cx.listener(move |a, _, w, cx| a.activate_switcher(t, w, cx)))
+                .map(|d| match spoken {
+                    Some(s) => phoenix_ui_kit::a11y::option(d, selected, || s),
+                    None => d,
+                })
                 .child(div().flex_none().mr(px(5.)).child(lead))
                 .child(
                     div()
@@ -163,6 +176,7 @@ pub fn render<H: SwitcherHost>(app: &H, input: &Entity<InputState>, results: &[R
                 })),
         );
     }
+    let rows = phoenix_ui_kit::a11y::named(rows, gpui::Role::ListBox, || t!("switcher.placeholder"));
     let sym = |s: &'static str| {
         div()
             .mx(px(1.))
@@ -206,6 +220,7 @@ pub fn render<H: SwitcherHost>(app: &H, input: &Entity<InputState>, results: &[R
         .child(
             div()
                 .id("switcher")
+                .map(|d| phoenix_ui_kit::a11y::named(d, gpui::Role::Dialog, || t!("switcher.placeholder")))
                 .w(px(W))
                 .pt(px(12.))
                 .px(px(20.))

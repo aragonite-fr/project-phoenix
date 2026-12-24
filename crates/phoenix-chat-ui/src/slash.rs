@@ -78,6 +78,7 @@ pub fn command_row(i: usize, sel: usize, cmd: &SlashCommand) -> gpui::Stateful<g
     let usage: String = cmd.options().iter().filter(|o| slash::required(o)).map(|o| format!(" {}", slash::name(o))).collect();
     div()
         .id(("slash-cmd", i))
+        .map(|d| phoenix_ui_kit::a11y::option(d, i == sel, || format!("/{}{usage}, {}, {}", cmd.name, cmd.description, cmd.app_name).into()))
         .h(z(56.))
         .flex_none()
         .px(z(8.))

@@ -125,6 +125,7 @@ pub fn sm_secondary(id: &'static str, glyph: &str, label: SharedString) -> gpui:
         .text_color(tk(idx::TEXT_STRONG))
         .node("button", || id.into())
         .child(named(glyph, 16., tk(idx::TEXT_STRONG)))
+        .map(|d| phoenix_ui_kit::a11y::named(d, gpui::Role::Button, || label.clone()))
         .child(label)
 }
 
@@ -204,6 +205,7 @@ pub fn pager_with<H: AppHost>(cur: u32, pages: u32, go: GoPage<H>, cx: &mut Cont
             .when(!enabled, |d| d.opacity(0.5))
             .when(enabled, |d| d.cursor_pointer().hover(|s| s.bg(tk(idx::BACKGROUND_MOD_SUBTLE))))
             .when(!next, |d| d.child(caret(false)))
+            .map(|d| phoenix_ui_kit::a11y::named(d, gpui::Role::Button, || label.clone()))
             .child(label)
             .when(next, |d| d.child(caret(true)))
     };
@@ -245,6 +247,8 @@ pub fn pager_with<H: AppHost>(cur: u32, pages: u32, go: GoPage<H>, cx: &mut Cont
                         let go = go.clone();
                         d.text_color(tk(idx::TEXT_STRONG)).cursor_pointer().hover(|s| s.bg(tk(idx::BACKGROUND_MOD_SUBTLE))).on_click(cx.listener(move |a, _, _, cx| go(a, p, cx)))
                     })
+                    .map(|d| phoenix_ui_kit::a11y::named(d, gpui::Role::Button, || phoenix_i18n::t!("a11y.page_n", n = p)))
+                    .when(phoenix_ui_kit::a11y::on(), |d| d.aria_selected(on))
                     .child(p.to_string())
             }
         });
@@ -288,6 +292,7 @@ pub fn dm_popover<H: AppHost>(all: bool, on_pick: OnDmScope<H>, cx: &mut Context
             .cursor_pointer()
             .hover(|s| s.bg(tk(idx::BACKGROUND_MOD_SUBTLE)))
             .on_click(cx.listener(move |a, _, w, cx| on_pick(a, value, w, cx)))
+            .map(|d| if phoenix_ui_kit::a11y::on() { phoenix_ui_kit::a11y::check(d, gpui::Role::RadioButton, phoenix_i18n::t!(key), on) } else { d })
             .child(div().text_size(z(14.)).line_height(z(18.)).font_weight(FontWeight::MEDIUM).text_color(tk(idx::TEXT_STRONG)).child(phoenix_i18n::t!(key)))
             .child(phoenix_ui_kit::controls::radio_indicator(on))
     };
@@ -355,6 +360,7 @@ pub fn sort_popover<H: AppHost>(cur: SortOrder, on_pick: OnSort<H>, cx: &mut Con
                     cx.listener(move |a, _, w, cx| on_pick(a, o, w, cx))
                 })
                 .child(div().text_size(z(14.)).line_height(z(18.)).font_weight(FontWeight::MEDIUM).text_color(tk(idx::TEXT_STRONG)).child(phoenix_i18n::t!(key)))
+                .map(|d| if phoenix_ui_kit::a11y::on() { phoenix_ui_kit::a11y::check(d, gpui::Role::RadioButton, phoenix_i18n::t!(key), o == cur) } else { d })
                 .child(phoenix_ui_kit::controls::radio_indicator(o == cur))
         }))
 }

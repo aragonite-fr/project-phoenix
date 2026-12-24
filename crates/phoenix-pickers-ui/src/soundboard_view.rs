@@ -282,6 +282,7 @@ fn header_row<H: PickersHost>(app: &H, si: usize, s: &Section, collapsed: bool) 
                         .child(section_title(app, &s.kind)),
                 )
                 .child(named(if collapsed { "chevron-right" } else { "chevron" }, 16., fg))
+                .map(|d| phoenix_ui_kit::a11y::expander(d, !collapsed, || section_title(app, &s.kind)))
                 .on_click(move |_, w, cx| {
                     let key = key.clone();
                     with_host::<H>(cx, w, move |app, _, cx| {
@@ -339,6 +340,7 @@ pub fn sound_button<H: PickersHost>(app: &H, s: &SoundboardSound, locked: bool, 
             .cursor_pointer()
             .text_color(tk(idx::INTERACTIVE_TEXT_DEFAULT))
             .hover(|d| d.text_color(tk(idx::INTERACTIVE_TEXT_HOVER)))
+            .map(|d| phoenix_ui_kit::a11y::named(d, gpui::Role::Button, || tip.clone()))
             .tip(tip)
             .child(named(icon, 16., tk(idx::INTERACTIVE_TEXT_DEFAULT)))
     };
@@ -356,6 +358,11 @@ pub fn sound_button<H: PickersHost>(app: &H, s: &SoundboardSound, locked: bool, 
         .on_click(move |_, w, cx| {
             cx.stop_propagation();
             with_host::<H>(cx, w, move |app, _, cx| toggle_favorite(app, sid, cx));
+        })
+        .map(|d| {
+            phoenix_ui_kit::a11y::named(d, gpui::Role::Button, || {
+                if fav { t!("soundboard.unfavorite", name = label) } else { t!("soundboard.favorite", name = label) }
+            })
         })
         .tip(if fav {
             t!("soundboard.unfavorite", name = label)
@@ -417,6 +424,7 @@ pub fn sound_button<H: PickersHost>(app: &H, s: &SoundboardSound, locked: bool, 
         .when(!playing, |d| d.hover(|d| d.border_color(tk(idx::BORDER_SUBTLE))))
         .when(can, |d| d.cursor_pointer())
         .flex()
+        .map(|d| phoenix_ui_kit::a11y::named(d, gpui::Role::Button, || phoenix_ui_kit::a11y::locked(label.clone(), locked)))
         .child(info)
         .when(locked, |d| {
             d.child(overlay_bg())
@@ -506,6 +514,7 @@ fn rail<H: PickersHost>(app: &H, st: &SoundboardState) -> AnyElement {
             crate::grid::rail_item(("sb-rail", si), guild, is_active, 8.)
                 .tip(section_title(app, &s.kind))
                 .child(content)
+                .map(|d| phoenix_ui_kit::a11y::named(d, gpui::Role::Button, || section_title(app, &s.kind)))
                 .on_click(move |_, w, cx| {
                     ls.scroll_to(ListOffset { item_ix: first, offset_in_item: px(0.) });
                     with_host::<H>(cx, w, |_, _, cx| cx.notify());
@@ -575,6 +584,7 @@ pub fn render<H: PickersHost>(app: &H, window: &mut Window, cx: &mut Context<H>)
                 .cursor_pointer()
                 .text_color(tk(idx::INTERACTIVE_TEXT_DEFAULT))
                 .tip(t!("soundboard.volume"))
+                .map(|d| phoenix_ui_kit::a11y::pressed(phoenix_ui_kit::a11y::named(d, gpui::Role::Button, || t!("soundboard.volume"))))
                 .on_mouse_down(gpui::MouseButton::Left, move |ev, w, cx| {
                     cx.stop_propagation();
                     H::sb_volume_menu(volume_guild, ev.position, w);
@@ -583,6 +593,7 @@ pub fn render<H: PickersHost>(app: &H, window: &mut Window, cx: &mut Context<H>)
         );
     let panel = div()
         .id("soundboard-picker")
+        .map(|d| phoenix_ui_kit::a11y::named(d, gpui::Role::Dialog, || t!("voice.soundboard")))
         .absolute()
         .left(px(left))
         .top(px(top))
@@ -636,6 +647,7 @@ pub fn call_button<H: PickersHost>(app: &H, cx: &mut Context<H>) -> AnyElement {
             gpui::svg().path("icons/voice/soundboard.svg").size(z(20.)).flex_none().text_color(tk(idx::WHITE)).into_any_element()
         }))
         .child(anchor_probe())
+        .map(|d| phoenix_ui_kit::a11y::named(d, gpui::Role::Button, || t!("voice.soundboard")))
         .on_click(cx.listener(move |app, _, window, cx| {
             if !off {
                 hover_icon::clicked(hk);
@@ -681,6 +693,7 @@ pub fn panel_button<H: PickersHost>(app: &H, cx: &mut Context<H>) -> AnyElement 
                 }),
         )
         .child(panel_anchor_probe())
+        .map(|d| phoenix_ui_kit::a11y::named(d, gpui::Role::Button, || t!("voice.soundboard")))
         .on_click(cx.listener(move |app, _, window, cx| {
             if !off {
                 hover_icon::clicked(hk);
