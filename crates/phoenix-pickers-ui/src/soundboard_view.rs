@@ -575,7 +575,7 @@ pub fn render<H: PickersHost>(app: &H, window: &mut Window, cx: &mut Context<H>)
             gpui::BoxShadow { color: gpui::hsla(0., 0., 0., 0.04), offset: gpui::point(px(0.), px(1.5)), blur_radius: px(0.), spread_radius: px(0.), inset: false },
             gpui::BoxShadow { color: gpui::hsla(0., 0., 0., 0.04), offset: gpui::point(px(0.), px(2.)), blur_radius: px(0.), spread_radius: px(0.), inset: false },
         ])
-        .child(search_box(&input))
+        .child(search_box(&input, t!("soundboard.search")))
         .child(
             div()
                 .id("sb-volume")

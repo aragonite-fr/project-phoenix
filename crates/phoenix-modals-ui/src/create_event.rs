@@ -578,7 +578,7 @@ fn channel_field(label: SharedString, current: Option<(&'static str, SharedStrin
         None => (None, SharedString::default()),
     };
     let spoken = name.clone();
-    select_field("event-channel", SharedString::default()).a11y_combo(|| label, || spoken).child(
+    select_field("event-channel", label.clone(), SharedString::default()).a11y_combo(|| phoenix_ui_kit::a11y::titled(&label, &spoken), || spoken.clone()).child(
         div()
             .absolute()
             .top_0()
@@ -958,8 +958,8 @@ fn date_time<H: EventHost>(s: &State, now: i64, end: bool, cx: &mut Context<H>) 
         .relative()
         .flex()
         .flex_col()
-        .child(field_label(time_label, true))
-        .child(select_field(if end { "event-end-time" } else { "event-start-time" }, time_value).when(s.open == Some(time_open), |d| d.border_color(c(tok(idx::INPUT_BORDER_ACTIVE)))).on_click(cx.listener(toggle(time_open))))
+        .child(field_label(time_label.clone(), true))
+        .child(select_field(if end { "event-end-time" } else { "event-start-time" }, time_label.clone(), time_value).when(s.open == Some(time_open), |d| d.border_color(c(tok(idx::INPUT_BORDER_ACTIVE)))).on_click(cx.listener(toggle(time_open))))
         .when(s.open == Some(time_open), |d| {
             d.child(dropdown(
                 opts,
@@ -1000,7 +1000,7 @@ fn info_step<H: EventHost>(s: &State, cx: &mut Context<H>) -> AnyElement {
                 .flex()
                 .flex_col()
                 .child(field_label(phoenix_i18n::t!("event.frequency"), true))
-                .child(select_field("event-recur", recur_label).when(recur_open, |d| d.border_color(c(tok(idx::INPUT_BORDER_ACTIVE)))).on_click(cx.listener(toggle(Open::Recur))))
+                .child(select_field("event-recur", phoenix_i18n::t!("event.frequency"), recur_label).when(recur_open, |d| d.border_color(c(tok(idx::INPUT_BORDER_ACTIVE)))).on_click(cx.listener(toggle(Open::Recur))))
                 .when(recur_open, |d| {
                     d.child(dropdown(
                         recur_opts,

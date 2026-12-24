@@ -176,7 +176,7 @@ pub fn render_picker<H: PickerHost>(app: &H, window: &mut Window, cx: &mut Conte
         .flex()
         .items_center()
         .gap(px(12.))
-        .child(search_box(&input));
+        .child(search_box(&input, placeholder(tab, matches!(target, EmojiTarget::Reaction { .. }), burst)));
     if tab == Tab::Emoji {
         if matches!(target, EmojiTarget::Reaction { .. }) {
             header = header.child(crate::emoji_view::burst_toggle(app, burst, top > 120., window, cx));

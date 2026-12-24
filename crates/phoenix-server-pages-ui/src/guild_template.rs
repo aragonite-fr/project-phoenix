@@ -405,7 +405,7 @@ pub fn render<H: TemplateHost>(app: &H, window: &mut Window, cx: &mut Context<H>
                             .flex()
                             .items_center()
                             .text_size(z(16.))
-                            .child(Input::new(&input).appearance(false).bordered(false)),
+                            .child(Input::new(&input).aria_label(phoenix_i18n::t!("guild_template.name_label")).appearance(false).bordered(false)),
                     )
                     .children(error.clone().map(|e| text(12., 16., FontWeight::NORMAL, c(Palette::RED), e)))
                     .child(text(12., 16., FontWeight::NORMAL, c(tok(idx::TEXT_MUTED)), phoenix_i18n::t!("guild_template.terms"))),
@@ -426,7 +426,7 @@ pub fn render<H: TemplateHost>(app: &H, window: &mut Window, cx: &mut Context<H>
         .overflow_hidden()
         .flex()
         .flex_col()
-        .a11y_named(gpui::Role::Dialog, || phoenix_i18n::t!("guild_template.roles"))
+        .a11y_named(gpui::Role::Dialog, || phoenix_i18n::t!("guild_template.header"))
         .on_click(|_, _, cx| cx.stop_propagation())
         .child(
             div()

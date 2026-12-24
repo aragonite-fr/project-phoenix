@@ -2402,7 +2402,7 @@ fn preview_field<H: ModalsHost>(app: &H, s: &State, i: usize, f: &Value, cx: &mu
                     .bg(c(tok(idx::INPUT_BACKGROUND_DEFAULT)))
                     .text_size(z(16.))
                     .line_height(z(20.))
-                    .child(Textarea::new(e).appearance(false).bordered(false))
+                    .child(Textarea::new(e).aria_label(label.clone()).appearance(false).bordered(false))
                     .child(div().absolute().right(z(10.)).bottom(z(6.)).child(text(left.to_string(), 12., 16., FontWeight::NORMAL, idx::TEXT_MUTED)))
                     .into_any_element()
             }
@@ -2425,7 +2425,7 @@ fn preview_field<H: ModalsHost>(app: &H, s: &State, i: usize, f: &Value, cx: &mu
             .into_any_element()
         }
         _ => match s.access.inputs.get(&format!("pv:text:{i}")) {
-            Some(e) => crate::card::input_box(e).into_any_element(),
+            Some(e) => crate::card::input_box_named(e, Some(label.clone())).into_any_element(),
             None => fake_input(phoenix_i18n::t!("gs.access.pv_answer_ph"), 40., None),
         },
     };
@@ -2840,7 +2840,7 @@ fn choice_rows<H: ModalsHost>(s: &State, q: &Question, cx: &mut Cx<H>) -> gpui::
         let k = format!("q:choice:{}", ch.id);
         let group: SharedString = format!("gs-access-choice-{}", ch.id).into();
         let input = match s.access.inputs.get(&k) {
-            Some(inp) => crate::card::input_box(inp).pr(z(32.)).into_any_element(),
+            Some(inp) => crate::card::input_box_named(inp, Some(phoenix_i18n::t!("gs.access.option", n = i + 1))).pr(z(32.)).into_any_element(),
             None => div().h(z(40.)).into_any_element(),
         };
         let row = div()

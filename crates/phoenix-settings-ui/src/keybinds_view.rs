@@ -136,6 +136,7 @@ pub fn kb_entry<H: KeybindsHost>(app: &H, k: &Keybind, cx: &mut Context<H>) -> D
     let action = dropdown_with(
         app,
         static_id(format!("kb-act-{id}")),
+        phoenix_i18n::t!("kb.action"),
         kb_field(static_id(format!("kb-act-field-{id}")), k.action.label(), true),
         ACTIONS.iter().map(|a| a.label()).collect(),
         cur,

@@ -11,7 +11,7 @@ use phoenix_theme::{c, generated::idx, tok, z};
 use phoenix_ui_kit::controls::{BtnKind, button};
 
 use crate::{
-    card::{card, close_action, input_box},
+    card::{card, close_action, input_box_named},
     fields::field_label,
     host::ModalsHost,
     slot,
@@ -328,7 +328,7 @@ pub fn render_edit_group<H: GdmHost>(g: &EditGroup, cx: &mut Context<H>) -> AnyE
                     .child(phoenix_i18n::t!("gdm.remove_icon")),
             )
         });
-    let body = div().flex().flex_col().gap(z(24.)).child(icon).children(g.name.as_ref().map(input_box));
+    let body = div().flex().flex_col().gap(z(24.)).child(icon).children(g.name.as_ref().map(|i| input_box_named(i, Some(phoenix_i18n::t!("a11y.name")))));
     let name = g.name.as_ref().map(|i| i.read(cx).value().to_string()).unwrap_or_default();
     let changed = group_patch(&g.initial, &name, &g.icon).is_some();
     let footer = footer_two(phoenix_i18n::t!("common.cancel"), phoenix_i18n::t!("common.save"), changed, |a, cx| a.save_edit_group(cx), cx);

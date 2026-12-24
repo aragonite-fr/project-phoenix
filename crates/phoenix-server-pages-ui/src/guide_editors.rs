@@ -317,8 +317,10 @@ fn area<H: crate::Host>(guild: Id, key: &str, initial: &str, h: f32, placeholder
 
 type Pick = Rc<dyn Fn(String)>;
 
+#[allow(clippy::too_many_arguments)]
 fn select<H: crate::Host>(
     key: &'static str,
+    title: SharedString,
     options: Vec<(String, SharedString, Option<&'static str>)>,
     selected: &[String],
     multi: bool,
@@ -333,7 +335,7 @@ fn select<H: crate::Host>(
     let boxed = phoenix_modals_ui::settings_form::select_box(SharedString::from(format!("obe-sel-{key}")), "", open)
         .relative()
         .child(div().absolute().left(z(12.)).right(z(36.)).top_0().bottom_0().flex().items_center().child(text(16., 20., FontWeight::NORMAL, col, value).truncate()))
-        .a11y_combo(|| value_name.clone(), || value_name.clone())
+        .a11y_combo(|| phoenix_ui_kit::a11y::titled(&title, &value_name), || value_name.clone())
         .on_click(cx.listener(move |_, _, _, cx| {
             toggle_select(key);
             cx.notify();
@@ -591,7 +593,7 @@ fn welcome<H: crate::Host>(app: &H, guild: Id, d: &Data, author: Option<String>,
             group()
                 .child(heading(phoenix_i18n::t!("obe.author"), true))
                 .child(text(14., 18., FontWeight::NORMAL, idx::TEXT_DEFAULT, phoenix_i18n::t!("obe.author_desc")))
-                .child(select("author", author_options(app, d), &picked, false, phoenix_i18n::t!("obe.select"), pick, cx)),
+                .child(select("author", phoenix_i18n::t!("obe.author"), author_options(app, d), &picked, false, phoenix_i18n::t!("obe.select"), pick, cx)),
         )
         .child(sep())
         .child(
@@ -892,7 +894,7 @@ fn task<H: crate::Host>(
         .child(
             group()
                 .child(heading(phoenix_i18n::t!("obe.task_where"), true))
-                .child(select("task-channel", options, &picked, false, phoenix_i18n::t!("obe.select"), pick, cx))
+                .child(select("task-channel", phoenix_i18n::t!("obe.task_where"), options, &picked, false, phoenix_i18n::t!("obe.select"), pick, cx))
                 .child(hint(phoenix_i18n::t!("obe.task_where_hint"))),
         )
         .child(sep())
@@ -1016,7 +1018,7 @@ fn resource<H: crate::Host>(
         .child(
             group()
                 .child(heading(phoenix_i18n::t!("obe.res_channel"), true))
-                .child(select("res-channel", options, &picked, false, phoenix_i18n::t!("obe.select"), pick, cx))
+                .child(select("res-channel", phoenix_i18n::t!("obe.res_channel"), options, &picked, false, phoenix_i18n::t!("obe.select"), pick, cx))
                 .child(hint(phoenix_i18n::t!("obe.res_channel_hint"))),
         )
         .child(sep())
@@ -1179,9 +1181,9 @@ fn answer<H: crate::Host>(guild: Id, d: &Data, prompt: &str, index: Option<usize
         .child(
             group()
                 .child(heading(phoenix_i18n::t!("obe.answer_assign"), false))
-                .child(select("ans-channels", channel_opts, &channels, true, phoenix_i18n::t!("obe.answer_channels"), pick_ch, cx))
+                .child(select("ans-channels", phoenix_i18n::t!("obe.answer_channels"), channel_opts, &channels, true, phoenix_i18n::t!("obe.answer_channels"), pick_ch, cx))
                 .child(hint(phoenix_i18n::t!("obe.answer_channels_hint")))
-                .child(select("ans-roles", role_opts, &roles, true, phoenix_i18n::t!("obe.answer_roles"), pick_role, cx))
+                .child(select("ans-roles", phoenix_i18n::t!("obe.answer_roles"), role_opts, &roles, true, phoenix_i18n::t!("obe.answer_roles"), pick_role, cx))
                 .child(hint(phoenix_i18n::t!("obe.answer_roles_hint")))
                 .when_some(dangerous, |dv, perms| {
                     dv.child(

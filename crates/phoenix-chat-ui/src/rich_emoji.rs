@@ -298,7 +298,7 @@ pub fn rich_with_emoji_scaled<H: RichEmojiHost>(entity: &Entity<H>, msg: Id, bi:
     let neutral: Vec<std::ops::Range<usize>> = t.emoji.iter().map(|(r, _)| r.clone()).collect();
     let base = || div().flex_wrap().items_center();
     let probes = selection::probe_all(msg.0, sel_bi, probes.into_inner());
-    row.into_row(&t.text, &neutral, div().flex().flex_wrap().items_center().text_size(z(16. * k)).line_height(z(22. * k)), &base).child(probes).into_any_element()
+    row.into_row(&t.text, &neutral, div().flex().flex_wrap().items_center().text_size(z(16. * k)).line_height(z(22. * k)), &base).child(probes).children(crate::rich_body::link_nodes(entity, msg, bi, t)).into_any_element()
 }
 
 pub fn mention_box(child: AnyElement, bg: Option<gpui::Hsla>, first: bool, last: bool, k: f32) -> Div {

@@ -643,14 +643,14 @@ fn thread_overview<H: ModalsHost>(s: &State, t: &ThreadFields, cx: &mut Context<
         div()
             .mt(z(24.))
             .child(label(phoenix_i18n::t!("admin.slowmode")))
-            .child(dropdown("ts-slow", SLOWMODE.iter().map(|x| slowmode_label(*x)).collect(), slow_sel, s.open_select == Some(1), toggle(1), slow_pick, cx))
+            .child(dropdown("ts-slow", phoenix_i18n::t!("admin.slowmode"), SLOWMODE.iter().map(|x| slowmode_label(*x)).collect(), slow_sel, s.open_select == Some(1), toggle(1), slow_pick, cx))
             .child(description(phoenix_i18n::t!("thread.slowmode_desc")).pt(z(8.))),
     )
     .child(
         div()
             .mt(z(24.))
             .child(label(phoenix_i18n::t!("thread.hide_after")))
-            .child(dropdown("ts-auto", AUTO_ARCHIVE.iter().map(|(_, k)| phoenix_i18n::t!(k)).collect(), auto_sel, s.open_select == Some(2), toggle(2), auto_pick, cx))
+            .child(dropdown("ts-auto", phoenix_i18n::t!("thread.hide_after"), AUTO_ARCHIVE.iter().map(|(_, k)| phoenix_i18n::t!(k)).collect(), auto_sel, s.open_select == Some(2), toggle(2), auto_pick, cx))
             .child(description(phoenix_i18n::t!("thread.hide_after_desc")).pt(z(8.))),
     )
     .child(

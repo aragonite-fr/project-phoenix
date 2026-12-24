@@ -60,9 +60,10 @@ pub fn max_bitrate<H: ModalsHost>(app: &H, s: &State) -> u32 {
     tier.max(feat)
 }
 
-fn slow_select<H: ModalsHost>(id: &'static str, which: u8, value: u32, open: bool, e: &gpui::Entity<H>, set: fn(&mut State, u32), cx: &mut Context<H>) -> AnyElement {
+#[allow(clippy::too_many_arguments)]
+fn slow_select<H: ModalsHost>(id: &'static str, title: SharedString, which: u8, value: u32, open: bool, e: &gpui::Entity<H>, set: fn(&mut State, u32), cx: &mut Context<H>) -> AnyElement {
     let sel = SLOWMODE.iter().position(|x| *x == value).unwrap_or(0);
-    dropdown(id, SLOWMODE.iter().map(|x| slowmode_label(*x)).collect(), sel, open, toggle(which), picker(e, move |s, k| set(s, SLOWMODE[k.min(SLOWMODE.len() - 1)])), cx)
+    dropdown(id, title, SLOWMODE.iter().map(|x| slowmode_label(*x)).collect(), sel, open, toggle(which), picker(e, move |s, k| set(s, SLOWMODE[k.min(SLOWMODE.len() - 1)])), cx)
 }
 
 fn topic_block<H: ModalsHost>(s: &State, forum: bool, cx: &mut Context<H>) -> Option<AnyElement> {
@@ -203,11 +204,11 @@ pub fn render<H: ModalsHost>(app: &H, s: &State, cx: &mut Context<H>) -> AnyElem
                 .flex_col()
                 .gap(z(16.))
                 .child(text(phoenix_i18n::t!("admin.slowmode"), 20., 24., idx::TEXT_STRONG).font_weight(FontWeight::MEDIUM))
-                .child(field(phoenix_i18n::t!("cs.posts"), None, slow_select("cs-slow", 1, v.slow, s.open_select == Some(1), &e, |s, x| s.v.slow = x, cx), Some(phoenix_i18n::t!("cs.slow_posts_help"))))
+                .child(field(phoenix_i18n::t!("cs.posts"), None, slow_select("cs-slow", phoenix_i18n::t!("admin.slowmode"), 1, v.slow, s.open_select == Some(1), &e, |s, x| s.v.slow = x, cx), Some(phoenix_i18n::t!("cs.slow_posts_help"))))
                 .child(field(
                     phoenix_i18n::t!("cs.messages"),
                     None,
-                    slow_select("cs-tslow", 2, v.thread_slow, s.open_select == Some(2), &e, |s, x| s.v.thread_slow = x, cx),
+                    slow_select("cs-tslow", phoenix_i18n::t!("cs.messages"), 2, v.thread_slow, s.open_select == Some(2), &e, |s, x| s.v.thread_slow = x, cx),
                     Some(phoenix_i18n::t!("cs.slow_messages_help")),
                 )),
         );
@@ -220,7 +221,7 @@ pub fn render<H: ModalsHost>(app: &H, s: &State, cx: &mut Context<H>) -> AnyElem
                 .child(div().w(z(312.)).mr(z(16.)).child(field(
                     phoenix_i18n::t!("cs.default_layout"),
                     Some(phoenix_i18n::t!("cs.default_layout_desc")),
-                    dropdown("cs-layout", layouts, lsel, s.open_select == Some(3), toggle(3), picker(&e, |s, k| s.v.layout = if k == 1 { 2 } else { 1 }), cx),
+                    dropdown("cs-layout", phoenix_i18n::t!("cs.default_layout"), layouts, lsel, s.open_select == Some(3), toggle(3), picker(&e, |s, k| s.v.layout = if k == 1 { 2 } else { 1 }), cx),
                     None,
                 )))
                 .child(layout_preview(lsel == 1)),
@@ -229,7 +230,7 @@ pub fn render<H: ModalsHost>(app: &H, s: &State, cx: &mut Context<H>) -> AnyElem
         d = d.child(field(
             phoenix_i18n::t!("cs.sort_order"),
             Some(phoenix_i18n::t!("cs.sort_order_desc")),
-            dropdown("cs-sort", sorts, v.sort.unwrap_or(0) as usize, s.open_select == Some(4), toggle(4), picker(&e, |s, k| s.v.sort = Some(k as u8)), cx),
+            dropdown("cs-sort", phoenix_i18n::t!("cs.sort_order"), sorts, v.sort.unwrap_or(0) as usize, s.open_select == Some(4), toggle(4), picker(&e, |s, k| s.v.sort = Some(k as u8)), cx),
             None,
         ));
         let matching = vec![phoenix_i18n::t!("cs.match_some"), phoenix_i18n::t!("cs.match_all")];
@@ -237,12 +238,12 @@ pub fn render<H: ModalsHost>(app: &H, s: &State, cx: &mut Context<H>) -> AnyElem
         d = d.child(field(
             phoenix_i18n::t!("cs.tag_matching"),
             Some(phoenix_i18n::t!("cs.tag_matching_desc")),
-            dropdown("cs-match", matching, msel, s.open_select == Some(5), toggle(5), picker(&e, |s, k| s.v.tag_setting = Some(if k == 1 { "match_all" } else { "match_some" }.into())), cx),
+            dropdown("cs-match", phoenix_i18n::t!("cs.tag_matching"), matching, msel, s.open_select == Some(5), toggle(5), picker(&e, |s, k| s.v.tag_setting = Some(if k == 1 { "match_all" } else { "match_some" }.into())), cx),
             None,
         ));
     } else if kind != ChannelKind::Announcement {
         let help = if matches!(kind, ChannelKind::Text | ChannelKind::Voice | ChannelKind::Stage) { "cs.slow_text_help" } else { "cs.slow_plain_help" };
-        d = d.child(field(phoenix_i18n::t!("admin.slowmode"), None, slow_select("cs-slow", 1, v.slow, s.open_select == Some(1), &e, |s, x| s.v.slow = x, cx), Some(phoenix_i18n::t!(help))));
+        d = d.child(field(phoenix_i18n::t!("admin.slowmode"), None, slow_select("cs-slow", phoenix_i18n::t!("admin.slowmode"), 1, v.slow, s.open_select == Some(1), &e, |s, x| s.v.slow = x, cx), Some(phoenix_i18n::t!(help))));
     }
     let vis = vec![
         (phoenix_i18n::t!("cs.vis_default"), Some(phoenix_i18n::t!("cs.vis_default_desc"))),
@@ -266,7 +267,7 @@ pub fn render<H: ModalsHost>(app: &H, s: &State, cx: &mut Context<H>) -> AnyElem
         d = d.child(div().mt(z(16.)).child(field(
             phoenix_i18n::t!("thread.hide_after"),
             None,
-            dropdown("cs-archive", AUTO_ARCHIVE.iter().map(|(_, k)| phoenix_i18n::t!(k)).collect(), sel, s.open_select == Some(6), toggle(6), picker(&e, |s, k| s.v.archive = AUTO_ARCHIVE[k.min(3)].0), cx),
+            dropdown("cs-archive", phoenix_i18n::t!("thread.hide_after"), AUTO_ARCHIVE.iter().map(|(_, k)| phoenix_i18n::t!(k)).collect(), sel, s.open_select == Some(6), toggle(6), picker(&e, |s, k| s.v.archive = AUTO_ARCHIVE[k.min(3)].0), cx),
             Some(phoenix_i18n::t!(help)),
         )));
     }
@@ -325,7 +326,7 @@ pub fn render<H: ModalsHost>(app: &H, s: &State, cx: &mut Context<H>) -> AnyElem
             d = d.child(field(
                 phoenix_i18n::t!("cs.region"),
                 Some(phoenix_i18n::t!("cs.region_desc")),
-                dropdown("cs-region", opts, sel, s.open_select == Some(7), toggle(7), picker(&e, |s, k| s.v.region = k.checked_sub(1).map(|i| REGIONS[i].0.to_owned())), cx),
+                dropdown("cs-region", phoenix_i18n::t!("cs.region"), opts, sel, s.open_select == Some(7), toggle(7), picker(&e, |s, k| s.v.region = k.checked_sub(1).map(|i| REGIONS[i].0.to_owned())), cx),
                 None,
             ));
         }

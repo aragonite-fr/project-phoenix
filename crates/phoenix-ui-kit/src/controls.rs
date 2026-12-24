@@ -712,13 +712,13 @@ pub fn button_sm(id: impl Into<ElementId>, label: impl Into<SharedString>, kind:
     button(id, label, kind).h(z(30. + crate::viewport::hairline_css() * 2.)).min_w(z(60.)).px(z(10.67)).text_size(z(14.)).line_height(z(18.))
 }
 
-pub fn select_field(id: impl Into<ElementId>, value: impl Into<SharedString>) -> gpui::Stateful<Div> {
+pub fn select_field(id: impl Into<ElementId>, title: SharedString, value: impl Into<SharedString>) -> gpui::Stateful<Div> {
     let value: SharedString = value.into();
     let spoken = value.clone();
     let id: ElementId = id.into();
     let nid = crate::tag::id_for(|| format!("field-{id}"));
     crate::a11y::role(div().id(id), gpui::Role::ComboBox)
-        .when(crate::a11y::on(), move |d| d.aria_value(spoken.clone()).aria_label(spoken))
+        .when(crate::a11y::on(), move |d| d.aria_label(crate::a11y::titled(&title, &spoken)).aria_value(spoken))
         .h(z(40.))
         .pl(z(12.))
         .flex()

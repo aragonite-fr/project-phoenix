@@ -269,6 +269,7 @@ fn bold_text(size: f32, lh: f32, col: usize, s: SharedString) -> AnyElement {
 
 fn picker<H: crate::Host>(
     key: &'static str,
+    title: SharedString,
     options: Vec<(String, SharedString)>,
     value: Option<&str>,
     disabled: bool,
@@ -284,7 +285,7 @@ fn picker<H: crate::Host>(
         }
         OPEN.with(|o| *o.borrow_mut() = None);
     });
-    let el = phoenix_modals_ui::settings_form::dropdown(key, labels, at, !disabled && is_open(key), toggle(key), on_pick, cx);
+    let el = phoenix_modals_ui::settings_form::dropdown(key, title, labels, at, !disabled && is_open(key), toggle(key), on_pick, cx);
     if disabled { div().opacity(0.5).child(el).into_any_element() } else { el }
 }
 
@@ -542,28 +543,28 @@ fn settings<H: crate::Host>(app: &H, guild: Id, g: &Value, cx: &mut Context<H>) 
         .child(row(
             phoenix_i18n::t!("com2.rules"),
             phoenix_i18n::t!("com2.rules_d"),
-            picker("com2-rules", with_none(&chans), Some(rules.as_deref().unwrap_or("null")), !manage, move |v| edit(guild, |e| e.rules = Some(Some(v).filter(|v| v != "null"))), cx),
+            picker("com2-rules", phoenix_i18n::t!("com2.rules"), with_none(&chans), Some(rules.as_deref().unwrap_or("null")), !manage, move |v| edit(guild, |e| e.rules = Some(Some(v).filter(|v| v != "null"))), cx),
             None,
             false,
         ))
         .child(row(
             phoenix_i18n::t!("com2.updates"),
             phoenix_i18n::t!("com2.updates_d"),
-            picker("com2-updates", with_none(&chans), Some(updates.as_deref().unwrap_or("null")), !admin, move |v| edit(guild, |e| e.updates = Some(Some(v).filter(|v| v != "null"))), cx),
+            picker("com2-updates", phoenix_i18n::t!("com2.updates"), with_none(&chans), Some(updates.as_deref().unwrap_or("null")), !admin, move |v| edit(guild, |e| e.updates = Some(Some(v).filter(|v| v != "null"))), cx),
             Some(updates_hint),
             false,
         ))
         .child(row(
             phoenix_i18n::t!("com2.safety"),
             phoenix_i18n::t!("com2.safety_d"),
-            picker("com2-safety", chans.clone(), safety.as_deref(), !manage, move |v| edit(guild, |e| e.safety = Some(v)), cx),
+            picker("com2-safety", phoenix_i18n::t!("com2.safety"), chans.clone(), safety.as_deref(), !manage, move |v| edit(guild, |e| e.safety = Some(v)), cx),
             None,
             false,
         ))
         .child(row(
             phoenix_i18n::t!("com2.lang"),
             phoenix_i18n::t!("com2.lang_d"),
-            picker("com2-lang", langs, Some(locale.as_str()), !manage, move |v| edit(guild, |e| e.locale = Some(v)), cx),
+            picker("com2-lang", phoenix_i18n::t!("com2.lang"), langs, Some(locale.as_str()), !manage, move |v| edit(guild, |e| e.locale = Some(v)), cx),
             None,
             false,
         ))
@@ -770,7 +771,7 @@ fn wizard_body<H: crate::Host>(app: &H, w: &Wizard, step: Step, g: &Value, cx: &
                 .child(field(
                     phoenix_i18n::t!("com2.rules_wiz"),
                     phoenix_i18n::t!("com2.rules_wiz_d"),
-                    picker("com2-wiz-rules", opts.clone(), Some(w.rules.as_deref().unwrap_or("null")), false, |v| {
+                    picker("com2-wiz-rules", phoenix_i18n::t!("com2.rules_wiz"), opts.clone(), Some(w.rules.as_deref().unwrap_or("null")), false, |v| {
                         wizard(|w| w.rules = Some(v).filter(|v| v != "null"));
                     }, cx),
                     None,
@@ -778,7 +779,7 @@ fn wizard_body<H: crate::Host>(app: &H, w: &Wizard, step: Step, g: &Value, cx: &
                 .child(field(
                     phoenix_i18n::t!("com2.updates"),
                     phoenix_i18n::t!("com2.updates_d"),
-                    picker("com2-wiz-updates", opts, Some(w.updates.as_deref().unwrap_or("null")), false, |v| {
+                    picker("com2-wiz-updates", phoenix_i18n::t!("com2.updates"), opts, Some(w.updates.as_deref().unwrap_or("null")), false, |v| {
                         wizard(|w| w.updates = Some(v).filter(|v| v != "null"));
                     }, cx),
                     Some(hint),

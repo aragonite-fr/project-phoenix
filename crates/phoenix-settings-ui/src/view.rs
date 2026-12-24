@@ -809,23 +809,23 @@ fn content_header<H: SettingsViewHost>(label: SharedString, nested: Option<Neste
                     .child(gpui::svg().path(phoenix_theme::icons::path("settings/arrow-left")).size(z(16.)).text_color(c(tok(idx::CONTROL_ICON_ONLY_ICON_DEFAULT)))),
             )
             .child(
-                div()
+                phoenix_ui_kit::a11y::named(div().id("settings-crumbs"), gpui::Role::Navigation, || phoenix_i18n::t!("a11y.breadcrumb"))
                     .flex()
                     .items_center()
                     .gap(z(8.))
                     .child(
                         div()
                             .id("settings-crumb-parent")
-                            .a11y_button(|| phoenix_i18n::t!("common.back"))
+                            .a11y_named(gpui::Role::Link, || label.clone())
                             .flex()
                             .items_center()
                             .gap(z(10.))
                             .cursor_pointer()
                             .on_click(cx.listener(|a, _, _, cx| nested::close(a, cx)))
-                            .child(crumb(label, false))
+                            .child(crumb(label.clone(), false))
                             .child(crumb("/".into(), false)),
                     )
-                    .child(crumb(n.title(), true)),
+                    .child(phoenix_ui_kit::a11y::static_text(div().id("settings-crumb-current"), || n.title()).child(crumb(n.title(), true))),
             ),
     };
     let hair = phoenix_ui_kit::viewport::hairline_css();

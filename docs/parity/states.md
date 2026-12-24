@@ -173,7 +173,7 @@ pickers and menus had their turn; Enter / Space click through GPUI's keyboard cl
 | channel rows | `3d994642c869c81b.js` `FocusRing` `offset: { top: 2, bottom: 2, right: 4 }` on `link_TNyK-N` (radius 8) | `sidebar.rs` chrow `ring_inset_edges(0, 2, 4, 2)` | ✅ |
 | rail tiles | 40px tile bounds, radius 12 | `server_bar.rs` `row`, around the 40px tile, radius 12 | ✅ |
 | header / user panel buttons | header `114640` (`web.b63d846b329d6470.js`): `Clickable` on 32px `iconWrapper_ybUK7Z`, no offset, radius 4; user panel `484555` (`web.b63d846b329d6470.js`): `button_Y-8oZW` `focusProps: { offset: { left: -1, top: -1, right: 1, bottom: 1 } }`, radius 8 | `states::header_button` (`ring` radius 4), `voice_panel::panel_button` (`ring_inset_edges(-1, -1, 1, 1)` radius 8) | ✅ |
-| modal focus trap | client keeps Tab inside an open modal (focus lock) | `ui/focus_ring.rs` `trap_modal` + `tab` scope lock on `modal::frame` (Tab / Shift+Tab stay inside the open modal; `modal::confirm` buttons are Tab stops with focus rings) | ✅ |
+| modal focus trap | client keeps Tab inside an open modal (focus lock) | `ui/focus_ring.rs` `trap_modal` + `tab` scope lock on `modal::frame` (Tab / Shift+Tab stay inside the open modal; `modal::confirm` buttons are Tab stops with focus rings; `a11y.sh --usage` loops both ways in a delete confirmation, a server dialog and User Settings) | ✅ |
 
 ## Coverage
 

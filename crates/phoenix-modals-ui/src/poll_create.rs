@@ -268,7 +268,7 @@ pub fn render<H: PollHost>(s: &State, cx: &mut Context<H>) -> AnyElement {
         .flex()
         .flex_col()
         .child(label(phoenix_i18n::t!("poll.duration")))
-        .child(select_field("poll-duration", duration_label(DURATIONS[dur])).on_click(cx.listener(|_, _, _, cx| {
+        .child(select_field("poll-duration", phoenix_i18n::t!("poll.duration"), duration_label(DURATIONS[dur])).on_click(cx.listener(|_, _, _, cx| {
             update(|s| s.list_open = !s.list_open);
             cx.notify();
         })));

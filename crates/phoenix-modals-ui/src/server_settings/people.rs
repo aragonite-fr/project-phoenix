@@ -129,8 +129,8 @@ fn filter_bar<H: ModalsHost>(s: &State, cx: &mut Cx<H>) -> AnyElement {
         with_state(|s| s.mfilters.open = if s.mfilters.open == Some(n) { None } else { Some(n) });
         cx.notify();
     };
-    let boxed = |id: &'static str, label: SharedString, n: u8, cx: &mut Cx<H>| div().relative().w(z(220.)).child(kit::select_box(id, text(label.clone(), 14., 18., FontWeight::MEDIUM, idx::TEXT_DEFAULT).truncate().into_any_element(), f.open == Some(n)).h(z(32.)).a11y_combo(|| label.clone(), || label.clone()).on_click(cx.listener(toggle(n))));
-    let mut flags_box = boxed("ss-mf-flags", flags_label, 0, cx);
+    let boxed = |id: &'static str, title: SharedString, label: SharedString, n: u8, cx: &mut Cx<H>| div().relative().w(z(220.)).child(kit::select_box(id, text(label.clone(), 14., 18., FontWeight::MEDIUM, idx::TEXT_DEFAULT).truncate().into_any_element(), f.open == Some(n)).h(z(32.)).a11y_combo(|| phoenix_ui_kit::a11y::titled(&title, &label), || label.clone()).on_click(cx.listener(toggle(n))));
+    let mut flags_box = boxed("ss-mf-flags", phoenix_i18n::t!("gs.members.flags"), flags_label, 0, cx);
     if f.open == Some(0) {
         let rows = FLAG_LABELS
             .iter()
@@ -146,7 +146,7 @@ fn filter_bar<H: ModalsHost>(s: &State, cx: &mut Cx<H>) -> AnyElement {
             .collect();
         flags_box = flags_box.child(prune_list("ss-mf-flags-list", rows));
     }
-    let mut roles_box = boxed("ss-mf-roles", roles_label, 1, cx);
+    let mut roles_box = boxed("ss-mf-roles", phoenix_i18n::t!("gs.members.roles_filter"), roles_label, 1, cx);
     if f.open == Some(1) {
         let rows = roles
             .iter()
@@ -170,7 +170,7 @@ fn filter_bar<H: ModalsHost>(s: &State, cx: &mut Cx<H>) -> AnyElement {
             .collect();
         roles_box = roles_box.child(prune_list("ss-mf-roles-list", rows));
     }
-    let mut join_box = boxed("ss-mf-join", join_label, 2, cx);
+    let mut join_box = boxed("ss-mf-join", phoenix_i18n::t!("gs.members.col_joined"), join_label, 2, cx);
     if f.open == Some(2) {
         let rows = JOIN_OPTIONS
             .iter()

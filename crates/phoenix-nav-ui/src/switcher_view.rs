@@ -246,7 +246,7 @@ pub fn render<H: SwitcherHost>(app: &H, input: &Entity<InputState>, results: &[R
                         .items_center()
                         .text_size(px(22.))
                         .text_color(tk(idx::TEXT_DEFAULT))
-                        .child(Input::new(input).appearance(false).bordered(false).px(px(0.)).text_size(px(22.))),
+                        .child(Input::new(input).aria_label(t!("switcher.placeholder")).appearance(false).bordered(false).px(px(0.)).text_size(px(22.))),
                 )
                 .child(div().h(px(262.)).flex_none().child(scrollbar::host(scrollbar::Bar::Auto).mr(px(-17.)).child(rows).children(scrollbar::bar_for("switcher-results", scrollbar::Bar::Auto))))
                 .child(protip.pb(px(1.))),

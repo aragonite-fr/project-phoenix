@@ -607,7 +607,7 @@ pub fn render<H: crate::Host>(app: &H, guild: Id, cx: &mut Context<H>) -> AnyEle
                                         .then(|| super::input(guild, "tag", &orig_tag, cx))
                                         .flatten()
                                     {
-                                        Some(e) => gpui_component::input::Input::new(&e)
+                                        Some(e) => gpui_component::input::Input::new(&e).aria_label(phoenix_i18n::t!("gs2.tag_name"))
                                             .appearance(false)
                                             .bordered(false)
                                             .px(z(0.))

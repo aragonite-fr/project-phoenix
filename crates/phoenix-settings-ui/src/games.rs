@@ -94,7 +94,7 @@ pub fn current<H: SettingsHost>(app: &H, cx: &mut Context<H>) -> AnyElement {
             let mut options = vec![phoenix_i18n::t!("sp.rg.choose_process")];
             options.extend(available.iter().cloned().map(gpui::SharedString::from));
             let width = (phoenix_ui_kit::viewport::viewport_w_css() - 420.).clamp(140., 360.);
-            panel = panel.child(crate::dropdown::dropdown(app, PICKER, options, selected.unwrap_or(0), width, |a, i, cx| {
+            panel = panel.child(crate::dropdown::dropdown(app, PICKER, phoenix_i18n::t!("sp.rg.choose_process"), options, selected.unwrap_or(0), width, |a, i, cx| {
                 if let Some(s) = a.settings_mut() {
                     s.picks.insert(PICKER, i);
                     s.open_select = None;

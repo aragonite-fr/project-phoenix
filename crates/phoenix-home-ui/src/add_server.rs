@@ -533,7 +533,7 @@ pub fn render_step<H: AddServerHost>(app: &H, window: &mut Window, cx: &mut Cont
                                 .flex()
                                 .items_center()
                                 .text_size(z(15.))
-                                .child(Input::new(&name_input).appearance(false).bordered(false)),
+                                .child(Input::new(&name_input).aria_label(phoenix_i18n::t!("add_server.name_label")).appearance(false).bordered(false)),
                         )
                         .when_some(err, |d, e| {
                             d.child(div().mt(z(6.)).text_size(z(12.)).text_color(c(Palette::RED)).child(e))
@@ -635,7 +635,7 @@ fn render_join_step<H: AddServerHost>(app: &H, cx: &mut Context<H>) -> gpui::Div
                 .items_center()
                 .text_size(z(15.))
                 .when_some(app.nav().invite_input.clone(), |d, i| {
-                    d.child(Input::new(&i).appearance(false).bordered(false))
+                    d.child(Input::new(&i).aria_label(phoenix_i18n::t!("invite.link")).appearance(false).bordered(false))
                 }),
         );
     body = match preview {

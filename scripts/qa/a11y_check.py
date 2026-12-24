@@ -592,7 +592,8 @@ def picker_page(desktop, app, window, label, steps, expected, roles=CONTROL_ROLE
 def picker_check(desktop, app):
     window = ready(desktop, app)
     time.sleep(2)
-    return all([picker_page(desktop, app, window, *page) for page in PICKER_PAGES])
+    roles = (*CONTROL_ROLES, Atspi.Role.ENTRY)
+    return all([picker_page(desktop, app, window, *page, roles) for page in PICKER_PAGES])
 
 
 ESCAPE = (("key", "Escape"), ("key", "Escape"), ("key", "Escape"))
@@ -619,7 +620,7 @@ MODAL_PAGES = (
     ("create channel", (("click", "menu item: Create Channel"),), ("radio button: Text", "radio button: Forum", "toggle button: Private Channel", "entry: Channel Name", "button: Create Channel", "button: Cancel")),
     ("create category", server_menu("Create Category"), ("entry: Category Name", "toggle button: Private Category", "button: Create Category")),
     ("create event", (*server_menu("Create Event"), ("click", "radio button: Voice Channel")), ("radio button: Stage Channel", "radio button: Somewhere Else", "combo box: ", "button: Next", "page tab: Location")),
-    ("event details", (("click", "button: Next"),), ("entry: Event Topic", "combo box: Does not repeat", "button: Upload Cover Image", "button: Back")),
+    ("event details", (("click", "button: Next"),), ("entry: Event Topic", "combo box: Event Frequency: Does not repeat", "button: Upload Cover Image", "button: Back")),
     ("notification settings", server_menu("Notification Settings"), ("toggle button: Mute GPUI Devs", "radio button: All Messages", "entry: Select a channel or category", "button: Done")),
     ("server privacy", server_menu("Privacy Settings"), ("toggle button: Direct Messages", "toggle button: Message Requests", "toggle button: Share my activity")),
     ("server boost", server_menu("Server Boost"), ("button: Boost This Server", "button: Question 1", "button: Close")),
@@ -644,10 +645,10 @@ MODAL_PAGES = (
     ("server safety setup", server_tab("Safety Setup"), ("button: Edit",)),
     ("server audit log", server_tab("Audit Log"), ("combo box: Filter by User", "combo box: Filter by Action", "button: ferris banned spammer")),
     ("server bans", server_tab("Bans"), ("entry: Search Bans by User Id or Username", "button: spammer", "button: Search")),
-    ("server community settings", server_tab("Community Settings"), ("button: Disable Community", "combo box: Français", "button: Apply for Discovery")),
+    ("server community settings", server_tab("Community Settings"), ("button: Disable Community", "combo box: Server Primary Language: Français", "button: Apply for Discovery")),
     ("server onboarding", server_tab("Onboarding"), ("button: Take a look",)),
     ("server server insights", server_tab("Server Insights"), ("button: Go to Server Insights",)),
-    ("server web presence", server_tab("Web Presence"), ("button: View Page", "combo box: GitHub", "combo box: Bots")),
+    ("server web presence", server_tab("Web Presence"), ("button: View Page", "combo box: Social links: GitHub", "combo box: Category: Bots")),
     ("server server template", server_tab("Server Template"), ("button: Generate Template",)),
     ("server roles", server_tab("Roles"), ("page tab: Roles", "button: Create Role", "button: Default Permissions")),
     ("role members", (("click", "button: Moderator"),), ("entry: Search members", "button: Add Members", "page tab: Permissions")),
@@ -666,7 +667,7 @@ MODAL_PAGES = (
     ("settings appearance", user_page("Appearance"), ("radio button: Dark",)),
     ("settings accessibility", user_page("Accessibility"), ("radio button: Always animate", "toggle button: Play animated emoji")),
     ("settings voice & video", user_page("Voice & Video"), ("combo box: ", "button: Sound preview")),
-    ("settings language & time", user_page("Language & Time"), ("radio button: 24-hour", "combo box: English")),
+    ("settings language & time", user_page("Language & Time"), ("radio button: 24-hour", "combo box: Language & Time: English")),
     ("settings system", user_page("System"), ("button: Add a Keybind", "button: Check for Updates")),
     ("settings registered games", user_page("Registered Games"), ("button: Added Games",)),
     ("settings activity privacy", user_page("Activity Privacy"), ("radio button: Share in all servers",)),
@@ -679,7 +680,7 @@ MODAL_PAGES = (
     ("voice call", (*ESCAPE, ("reveal", "tree item: Discord Phoenix"), ("reveal", "button: Lounge (voice")), ("button: Disconnect", "button: Turn On Camera", "button: Share Your Screen", "button: Open Soundboard", "button: Full Screen", "button: Pop Out")),
     ("go live", (("click", "button: Share Your Screen"),), ("button: Choose What to Share", "page tab: Devices", "page tab: Applications")),
     ("activities", (*ESCAPE, ("click", "button: Start An Activity")), ("dialog: Apps", "entry: Search apps and commands", "button: Watch Party")),
-    ("poll", (*ESCAPE, ("click", "button: Disconnect"), GPUI, ("click", "button: Upload a File"), ("click", "menu item: Create Poll")), ("check box: Allow Multiple Answers", "combo box: 24 hours", "button: Post", "entry: What question do you want to ask?")),
+    ("poll", (*ESCAPE, ("click", "button: Disconnect"), GPUI, ("click", "button: Upload a File"), ("click", "menu item: Create Poll")), ("check box: Allow Multiple Answers", "combo box: Duration: 24 hours", "button: Post", "entry: What question do you want to ask?")),
 )
 
 
@@ -1056,6 +1057,112 @@ def input_without_mouse(desktop, app, window, events):
     return all(results)
 
 
+def breadcrumb(desktop, app, window):
+    results = [invoke(desktop, app.pid, "button: User Settings", "breadcrumb")]
+    if await_named(desktop, app.pid, "dialog: User Settings") is None:
+        return verdict("breadcrumb | settings open", False)
+    pump(1)
+    if not act(desktop, app, window, "reveal", "button: Logged-in Devices"):
+        return verdict("breadcrumb | Logged-in Devices found", False)
+    pump(1)
+    trail = next((node for node in walk(desktop, app.pid) if node.get_name() == "Breadcrumb"), None)
+    results.append(verdict("breadcrumb | navigation is named", trail is not None and trail.get_role() == Atspi.Role.LANDMARK))
+    crumbs = [] if trail is None else [label_of(node) for node in descendants(trail)]
+    print(f"breadcrumb | nodes | {crumbs}", flush=True)
+    parent = next((label for label in crumbs if label.startswith("link: ")), "link: ")
+    results.append(verdict("breadcrumb | parent link is named by its page", parent not in ("link: ", "link: Go back")))
+    results.append(invoke(desktop, app.pid, parent, "breadcrumb"))
+    results.append(verdict("breadcrumb | parent link goes back", await_named(desktop, app.pid, "landmark: Breadcrumb", False) is None))
+    results.append(invoke(desktop, app.pid, "link: Profiles", "profiles"))
+    pump(2)
+    nodes = focused_nodes(desktop, app.pid)
+    focused = [label_of(node) for node in nodes]
+    print(f"profiles | focused | {focused}", flush=True)
+    results.append(verdict("profiles | focus is inside the settings dialog", bool(nodes) and all(within(node, "dialog: User Settings") for node in nodes)))
+    results.append(invoke(desktop, app.pid, "button: Close", "profiles"))
+    if await_named(desktop, app.pid, "dialog: User Settings", False) is not None:
+        press_key(window, "Escape", 1)
+    results.append(verdict("profiles | settings close", await_named(desktop, app.pid, "dialog: User Settings", False) is None))
+    return all(results)
+
+
+def within(node, label):
+    while node is not None:
+        if label_of(node) == label:
+            return True
+        node = node.get_parent()
+    return False
+
+
+def message_edit(desktop, app, window):
+    text = f"edit probe {time.monotonic_ns()}"
+    composer(desktop, app.pid).get_component_iface().grab_focus()
+    pump(0.5)
+    if not verdict("edit | message sent", send(desktop, app, window, text)):
+        return False
+    press_key(window, "Up", 1)
+    field = await_named(desktop, app.pid, "entry: Edit message")
+    if not verdict("edit | the field is named", field is not None):
+        return False
+
+    def read():
+        node = find_named(desktop, app.pid, "entry: Edit message")
+        return None if node is None else Atspi.Text.get_text(node, 0, Atspi.Text.get_character_count(node))
+
+    results = [verdict("edit | the field reads the message", read() == text)]
+    press_key(window, "ctrl+End")
+    xdo("type", "--delay", 40, " again")
+    pump(1)
+    results.append(verdict("edit | typed text is read back", read() == f"{text} again"))
+    press_key(window, "Return", 1)
+    results.append(verdict("edit | Enter closes the field", await_named(desktop, app.pid, "entry: Edit message", False) is None))
+    results.append(verdict("edit | Enter saves the message", wait_article(desktop, app.pid, f"{text} again", True)))
+    return all(results)
+
+
+def descendants(node):
+    for child in children(node):
+        if child:
+            yield child
+            yield from descendants(child)
+
+
+def filter_pill(desktop, app, window):
+    composer(desktop, app.pid).get_component_iface().grab_focus()
+    pump(0.5)
+    for action, value in (("key", "ctrl+f"), ("type", "a"), ("key", "Return"), ("click", "button: Filters"), ("click", "combo box: From"), ("type", "nelly"), ("click", "list item: Nelly, nelly")):
+        if not act(desktop, app, window, action, value):
+            return verdict(f"filters | {value} found", False)
+    pill = "button: Remove Nelly"
+    results = [verdict("filters | pill is added", await_named(desktop, app.pid, pill) is not None)]
+    dialog = rect(find_named(desktop, app.pid, "dialog: Filters"))
+    xdo("mousemove", "--window", window, dialog.x + 8, rect(find_named(desktop, app.pid, "combo box: From")).y, "click", 1)
+    results.append(verdict("filters | the list is closed", await_named(desktop, app.pid, "list box: From", False) is None))
+    results.append(invoke(desktop, app.pid, "combo box: From", "filters"))
+    results.append(verdict("filters | the action on the field opens its list", await_named(desktop, app.pid, "list box: From") is not None))
+    results.append(verdict("filters | the action on the field keeps the pill", find_named(desktop, app.pid, pill) is not None))
+    for _ in range(3):
+        press_key(window, "Escape", 1)
+    return all(results)
+
+
+def message_link(desktop, app, window):
+    stamp = time.monotonic_ns()
+    shown = f"https://example.invalid/shown-{stamp}"
+    text = f"link probe {shown} ||zorglub https://example.invalid/veiled-{stamp}||"
+    field = composer(desktop, app.pid)
+    field.get_component_iface().grab_focus()
+    pump(0.5)
+    xdo("type", "--delay", 40, text)
+    pump(1)
+    press_key(window, "Return", 1)
+    results = [verdict("link | message sent", wait_article(desktop, app.pid, "link probe", True))]
+    results.append(verdict("link | the message link is exposed", await_named(desktop, app.pid, f"link: {shown}") is not None))
+    heard = exposed(desktop, app.pid)
+    results.append(verdict("link | hidden spoiler text is not exposed", "zorglub" not in heard and f"veiled-{stamp}" not in heard))
+    return all(results)
+
+
 def usage_check(desktop, app):
     window = ready(desktop, app)
     events = []
@@ -1084,6 +1191,10 @@ def usage_check(desktop, app):
         confirmation_trap(desktop, app, window),
         tab_round(desktop, app, window),
         actions_without_mouse(desktop, app, window),
+        message_link(desktop, app, window),
+        message_edit(desktop, app, window),
+        breadcrumb(desktop, app, window),
+        filter_pill(desktop, app, window),
     ]
     if app.poll() is not None:
         raise RuntimeError(f"demo exited with status {app.returncode}")

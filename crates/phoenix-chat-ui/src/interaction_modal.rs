@@ -81,8 +81,8 @@ pub fn modal_el<H: ComponentsHost>(app: &H, cx: &mut Context<H>) -> Option<AnyEl
     let mut body = div().px(px(16.)).pb(px(16.)).flex().flex_col().gap(px(16.));
     for (spec, f) in m.spec.inputs.iter().zip(&m.inputs) {
         let field = match f {
-            Field::Line(i) => Input::new(i).appearance(false).bordered(false).into_any_element(),
-            Field::Area(i) => Textarea::new(i).appearance(false).bordered(false).into_any_element(),
+            Field::Line(i) => Input::new(i).aria_label(spec.label.clone()).appearance(false).bordered(false).into_any_element(),
+            Field::Area(i) => Textarea::new(i).aria_label(spec.label.clone()).appearance(false).bordered(false).into_any_element(),
         };
         body = body.child(
             div()

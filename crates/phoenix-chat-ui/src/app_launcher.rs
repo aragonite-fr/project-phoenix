@@ -436,7 +436,7 @@ fn shell<H: LauncherHost>(left: f32, top: f32, h: f32, input: &Entity<InputState
                 .flex()
                 .flex_col()
                 .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                .child(div().flex_none().p(px(16.)).flex().child(phoenix_pickers_ui::parts::search_box(input)))
+                .child(div().flex_none().p(px(16.)).flex().child(phoenix_pickers_ui::parts::search_box(input, phoenix_i18n::t!("launcher.search"))))
                 .child(
                     scrollbar::host(scrollbar::Bar::ThinFade)
                         .flex_1()

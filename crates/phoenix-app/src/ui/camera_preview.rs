@@ -64,6 +64,7 @@ pub fn render(app: &PhoenixApp, cx: &mut Context<PhoenixApp>) -> AnyElement {
     let backend = app.backend.clone();
     let select = phoenix_modals_ui::settings_form::dropdown(
         "campreview-camera",
+        crate::t!("voice.camera"),
         opts,
         cur,
         SELECT_OPEN.with(|o| o.get()),

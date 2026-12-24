@@ -92,7 +92,7 @@ fn entrance_sound_fields<H: VoicePageHost>(app: &H, cx: &mut Context<H>) -> Div 
     let scope = scopes.iter().position(|id| *id == target).unwrap_or(0);
     let target = scopes[scope];
     let guild_field = dropdown_with(
-        app, "entrance-guild", controls::select_field("entrance-guild-field", guild_names[scope].clone()),
+        app, "entrance-guild", t!("sp.vo.entrance_server"), controls::select_field("entrance-guild-field", t!("sp.vo.entrance_server"), guild_names[scope].clone()),
         guild_names, scope, relative(1.).into(), true,
         move |a, i, cx| {
             if let Some(settings) = a.settings_mut() {
@@ -141,7 +141,7 @@ fn entrance_sound_fields<H: VoicePageHost>(app: &H, cx: &mut Context<H>) -> Div 
         .child(gpui::svg().path(phoenix_theme::icons::path("pen")).size(z(20.)).flex_none().text_color(c(tok(idx::TEXT_SUBTLE))));
     let sound_field = if premium {
         dropdown_with(
-            app, "entrance-sound", field, names, selected.unwrap_or(usize::MAX), z(321.).into(), true,
+            app, "entrance-sound", t!("sp.vo.entrance_sound"), field, names, selected.unwrap_or(usize::MAX), z(321.).into(), true,
             move |a, i, cx| {
                 if let Some(settings) = a.settings_mut() {
                     settings.open_select = None;
@@ -175,6 +175,7 @@ pub fn camera_select<H: VoicePageHost>(app: &H, cx: &mut Context<H>) -> AnyEleme
     let dd = dropdown(
         app,
         "vo-camera",
+        t!("voice.camera"),
         opts,
         cur,
         696.,

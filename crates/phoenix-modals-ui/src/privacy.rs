@@ -206,7 +206,7 @@ pub fn render_security_with<H: ModalsHost>(s: &Security, close: phoenix_ui_kit::
         .flex()
         .flex_col()
         .gap(z(16.))
-        .child(crate::settings_form::dropdown("sec-hours", PAUSE_HOURS.iter().map(|h| hours_label(*h)).collect(), sel, s.open, toggle, pick, cx))
+        .child(crate::settings_form::dropdown("sec-hours", phoenix_i18n::t!("mod2.duration"), PAUSE_HOURS.iter().map(|h| hours_label(*h)).collect(), sel, s.open, toggle, pick, cx))
         .child(pause_card("sec-invites", phoenix_i18n::t!("admin.pause_invites"), phoenix_i18n::t!("admin.pause_invites_desc"), s.invites, locked).on_click(cx.listener(move |_, _, _, cx| {
             if !locked {
                 with_sec(|s| s.invites = !s.invites);

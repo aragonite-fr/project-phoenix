@@ -194,7 +194,7 @@ fn raid<H: crate::Host>(app: &H, guild: Id, cx: &mut Context<H>) -> AnyElement {
                 .flex_col()
                 .gap(z(8.))
                 .child(label(phoenix_i18n::t!("gs2.safety_channel")))
-                .child(phoenix_ui_kit::controls::select_field("gs2-alerts-chan", super::channel_label(app, chan)))
+                .child(phoenix_ui_kit::controls::select_field("gs2-alerts-chan", phoenix_i18n::t!("gs2.safety_channel"), super::channel_label(app, chan)))
                 .child(text(12., 16., FontWeight::NORMAL, idx::TEXT_DEFAULT, phoenix_i18n::t!("gs2.safety_channel_hint"))),
         );
     }

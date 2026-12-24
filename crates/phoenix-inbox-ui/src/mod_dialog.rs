@@ -36,8 +36,10 @@ fn mod_reason_area<H: InboxHost>(guild: Id, kind: ModKind, rows: usize, placehol
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn mod_dropdown<H: InboxHost>(
     id: &'static str,
+    title: SharedString,
     slot: u8,
     d: ModDialog,
     options: Vec<SharedString>,
@@ -70,7 +72,7 @@ fn mod_dropdown<H: InboxHost>(
             })
         });
     });
-    H::dropdown(id, options, selected, d.open_select == Some(slot), toggle, pick, cx)
+    H::dropdown(id, title, options, selected, d.open_select == Some(slot), toggle, pick, cx)
 }
 
 fn duration_buttons<H: InboxHost>(d: ModDialog, secs: u64, cx: &mut Context<H>) -> gpui::Div {
@@ -193,7 +195,7 @@ pub fn moderation_dialog<H: InboxHost>(app: &H, cx: &mut Context<H>) -> Option<A
                 .flex_col()
                 .gap(z(8.))
                 .child(mod_heading(phoenix_i18n::t!("mod2.ban_reason"), true))
-                .child(mod_dropdown("mod-ban-reason", 0, d, reasons, d.ban_reason.unwrap_or(usize::MAX), |m, i| m.ban_reason = Some(i), cx));
+                .child(mod_dropdown("mod-ban-reason", phoenix_i18n::t!("mod2.ban_reason"), 0, d, reasons, d.ban_reason.unwrap_or(usize::MAX), |m, i| m.ban_reason = Some(i), cx));
             if d.ban_reason == Some(3) {
                 reason = reason.child(mod_reason_area(d.guild, d.kind, 5, None, cx));
             }
@@ -214,7 +216,7 @@ pub fn moderation_dialog<H: InboxHost>(app: &H, cx: &mut Context<H>) -> Option<A
                                 .flex_col()
                                 .gap(z(8.))
                                 .child(mod_heading(phoenix_i18n::t!("mod2.delete_history"), false))
-                                .child(mod_dropdown("mod-ban-history", 1, d, history, at, |m, i| m.kind = ModKind::Ban(BAN_HISTORY[i.min(BAN_HISTORY.len() - 1)].1), cx)),
+                                .child(mod_dropdown("mod-ban-history", phoenix_i18n::t!("mod2.delete_history"), 1, d, history, at, |m, i| m.kind = ModKind::Ban(BAN_HISTORY[i.min(BAN_HISTORY.len() - 1)].1), cx)),
                         )
                         .into_any_element(),
                 ],

@@ -100,6 +100,16 @@ pub trait A11yExt: StatefulInteractiveElement {
 
 impl<E: StatefulInteractiveElement> A11yExt for E {}
 
+pub fn titled(title: &str, value: &str) -> SharedString {
+    if value.is_empty() || value == title {
+        title.to_owned().into()
+    } else if title.is_empty() {
+        value.to_owned().into()
+    } else {
+        phoenix_i18n::t!("a11y.field_value", name = title, value = value)
+    }
+}
+
 pub fn locked(name: SharedString, locked: bool) -> SharedString {
     if locked { phoenix_i18n::t!("a11y.item_locked", name = name) } else { name }
 }

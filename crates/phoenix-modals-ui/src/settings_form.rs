@@ -96,9 +96,10 @@ pub fn select_box(id: impl Into<ElementId>, value: impl Into<SharedString>, open
         )
 }
 
-pub fn dropdown<T: 'static>(id: &'static str, options: Vec<SharedString>, selected: usize, open: bool, toggle: Rc<dyn Fn(&mut App)>, pick: OnPick, cx: &mut Context<T>) -> AnyElement {
+#[allow(clippy::too_many_arguments)]
+pub fn dropdown<T: 'static>(id: &'static str, title: SharedString, options: Vec<SharedString>, selected: usize, open: bool, toggle: Rc<dyn Fn(&mut App)>, pick: OnPick, cx: &mut Context<T>) -> AnyElement {
     let cur = options.get(selected).cloned().unwrap_or_default();
-    let mut wrap = div().relative().w_full().child(select_box(SharedString::from(format!("{id}-box")), cur.clone(), open).a11y_combo(|| if cur.is_empty() { phoenix_i18n::t!("a11y.choose_option") } else { cur.clone() }, || cur.clone()).on_click(cx.listener(move |_, _, _, cx| {
+    let mut wrap = div().relative().w_full().child(select_box(SharedString::from(format!("{id}-box")), cur.clone(), open).a11y_combo(|| if cur.is_empty() && title.is_empty() { phoenix_i18n::t!("a11y.choose_option") } else { phoenix_ui_kit::a11y::titled(&title, &cur) }, || cur.clone()).on_click(cx.listener(move |_, _, _, cx| {
         toggle(cx);
         cx.notify();
     })));

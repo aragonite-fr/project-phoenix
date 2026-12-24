@@ -500,6 +500,7 @@ pub fn render<H: AnnounceHost>(
                 .text_color(c(tok(idx::TEXT_STRONG)))
                 .child(
                     gpui_component::input::Input::new(&title_box)
+                        .aria_label(phoenix_i18n::t!("announce.title_placeholder"))
                         .appearance(false)
                         .bordered(false)
                         .text_size(z(20.))
@@ -531,6 +532,7 @@ pub fn render<H: AnnounceHost>(
         .child(
             div().mx(z(-4.)).child(
                 gpui_component::input::Textarea::new(app.composer())
+                    .aria_label(app.composer_placeholder())
                     .token(crate::rich_input::render_token)
                     .on_paste({
                         let this = cx.entity().downgrade();

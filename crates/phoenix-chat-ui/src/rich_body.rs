@@ -118,7 +118,42 @@ pub fn rich_k<H: ChatHost>(entity: &Entity<H>, msg: Id, bi: usize, t: &RichText,
         ))
         .child(probe)
         .children(overlay)
+        .children(link_nodes(entity, msg, bi, t))
         .into_any_element()
+}
+
+pub fn link_nodes<H: ChatHost>(entity: &Entity<H>, msg: Id, bi: usize, t: &RichText) -> Vec<AnyElement> {
+    if !phoenix_ui_kit::a11y::on() {
+        return Vec::new();
+    }
+    let mut seen = 0;
+    let mut out = Vec::new();
+    for (r, target) in t.click_ranges.iter().zip(&t.click_targets) {
+        let ClickTarget::Link(url) = target else { continue };
+        if r.start < seen {
+            continue;
+        }
+        let range = H::anchor_at(&t.click_ranges, &t.click_targets, r.start).map_or_else(|| r.clone(), |a| a.0);
+        seen = range.end;
+        if phoenix_ui_kit::a11y::spoken_rich(t, range.clone(), "").is_some() {
+            continue;
+        }
+        let shown = t.text.get(range).unwrap_or_default().to_owned();
+        let name: SharedString = if shown.trim().is_empty() { url.clone() } else { shown.clone().into() };
+        let (e, url) = (entity.clone(), url.clone());
+        let open = std::rc::Rc::new(move |w: &mut gpui::Window, cx: &mut gpui::App| e.update(cx, |a, cx| a.open_link(&shown, &url, w, cx)));
+        let keyed = open.clone();
+        let id = msg.0.wrapping_mul(31).wrapping_add(((bi as u64) << 32) | out.len() as u64);
+        out.push(
+            phoenix_ui_kit::a11y::named(div().id(("msg-link", id)), gpui::Role::Link, || name)
+                .absolute()
+                .size(gpui::px(0.))
+                .on_click(move |_, w, cx| keyed(w, cx))
+                .on_a11y_action(gpui::AccessibleAction::Click, move |_, w, cx| open(w, cx))
+                .into_any_element(),
+        );
+    }
+    out
 }
 
 pub fn is_plain<H: ChatHost>(t: &RichText) -> bool {

@@ -122,7 +122,7 @@ fn field<H: ScheduledHost>(
     let base = if which == 0 {
         date_field(id, value)
     } else {
-        phoenix_ui_kit::controls::select_field(id, value)
+        phoenix_ui_kit::controls::select_field(id, phoenix_i18n::t!("sched.time"), value)
     };
     let base = match spoken {
         Some(value) => phoenix_ui_kit::a11y::named(base, gpui::Role::ComboBox, || phoenix_i18n::t(if which == 0 { "sched.date" } else { "sched.time" }, &[]))

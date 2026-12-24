@@ -365,7 +365,7 @@ fn editor<H: crate::Host>(app: &H, guild: Id, d: &AutomodRule, cx: &mut Context<
         if m.regex_patterns.len() < REGEX_MAX {
             let key = format!("am-rx:{}", rule_key(d));
             chips = chips.child(match super::input(guild, &key, "", cx) {
-                Some(e) => div().flex_1().min_w(z(120.)).child(gpui_component::input::Input::new(&e).appearance(false).bordered(false)).into_any_element(),
+                Some(e) => div().flex_1().min_w(z(120.)).child(gpui_component::input::Input::new(&e).aria_label(phoenix_i18n::t!("gs2.am_regex")).appearance(false).bordered(false)).into_any_element(),
                 None => div().into_any_element(),
             });
         }

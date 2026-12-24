@@ -131,6 +131,7 @@ type SetPref = Rc<dyn Fn(&mut VoicePrefs)>;
 
 fn select<H: VoicePageHost>(
     id: &'static str,
+    title: SharedString,
     current: Option<String>,
     options: Vec<String>,
     f: impl Fn(&mut VoicePrefs, Option<String>) + 'static,
@@ -155,10 +156,10 @@ fn select<H: VoicePageHost>(
             (text, selected, set)
         })
         .collect();
-    select_box(id, label, entries, cx)
+    select_box(id, title, label, entries, cx)
 }
 
-fn select_box<H: VoicePageHost>(id: &'static str, label: SharedString, entries: Vec<(SharedString, bool, SetPref)>, cx: &mut Context<H>) -> Div {
+fn select_box<H: VoicePageHost>(id: &'static str, title: SharedString, label: SharedString, entries: Vec<(SharedString, bool, SetPref)>, cx: &mut Context<H>) -> Div {
     let open = OPEN_SELECT.with(Cell::get) == Some(id);
     let mut list = div()
         .id(eid(format!("{id}-list")))
@@ -209,7 +210,7 @@ fn select_box<H: VoicePageHost>(id: &'static str, label: SharedString, entries: 
         .child(
             div()
                 .id(eid(format!("{id}-box")))
-                .a11y_combo(|| spoken.clone(), || spoken.clone())
+                .a11y_combo(|| phoenix_ui_kit::a11y::titled(&title, &spoken), || spoken.clone())
                 .h(z(40.))
                 .pl(z(12.))
                 .pr(z(8.))
@@ -633,11 +634,11 @@ pub fn render_top<H: VoicePageHost>(app: &H, cx: &mut Context<H>) -> Div {
                     .gap(z(16.))
                     .child(column([
                         h5(t!("voice.input_device")).into_any_element(),
-                        select("input", p.input_device.clone(), inputs, |p, v| p.input_device = v, cx).into_any_element(),
+                        select("input", t!("voice.input_device"), p.input_device.clone(), inputs, |p, v| p.input_device = v, cx).into_any_element(),
                     ]))
                     .child(column([
                         h5(t!("voice.output_device")).into_any_element(),
-                        select("output", p.output_device.clone(), outputs, |p, v| p.output_device = v, cx).into_any_element(),
+                        select("output", t!("voice.output_device"), p.output_device.clone(), outputs, |p, v| p.output_device = v, cx).into_any_element(),
                     ])),
             )
         })
@@ -737,7 +738,7 @@ fn noise_row<H: VoicePageHost>(p: &VoicePrefs, cx: &mut Context<H>) -> Div {
                     let engine = t!("voice.noise_krisp_engine");
                     d.aria_description(engine.clone()).tooltip(phoenix_ui_kit::tooltip::tip(engine))
                 })
-                .child(select_box("noise-mode", now.label(), entries, cx)),
+                .child(select_box("noise-mode", t!("voice.noise"), now.label(), entries, cx)),
         )
 }
 

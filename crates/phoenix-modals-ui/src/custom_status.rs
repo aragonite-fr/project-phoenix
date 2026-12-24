@@ -196,7 +196,7 @@ pub fn render<H: CustomStatusHost>(app: &H, s: &CustomStatus, cx: &mut Context<H
         .node("field", || "cstatus-clear-after".into())
         .text_color(tk(idx::TEXT_DEFAULT))
         .hover(|st| st.bg(tk(idx::BACKGROUND_MOD_SUBTLE)))
-        .a11y_combo(|| spoken.clone(), || spoken.clone())
+        .a11y_combo(|| phoenix_ui_kit::a11y::titled(&t!("cstatus.clear_after"), &spoken), || spoken.clone())
         .on_click(cx.listener(|a, _, _, cx| {
             a.with_custom_status(&mut |s| s.select_open = !s.select_open);
             cx.notify();

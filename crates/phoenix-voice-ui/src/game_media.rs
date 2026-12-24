@@ -139,6 +139,7 @@ fn capture<H: GameMediaHost>(app: &H, cx: &mut Context<H>) -> AnyElement {
                         column = column.child(dropdown(
                             app,
                             "clip-source",
+                            t!("game.clips.source_placeholder"),
                             options,
                             0,
                             420.,
@@ -235,6 +236,7 @@ fn clip_settings<H: GameMediaHost>(app: &H, cx: &mut Context<H>) -> AnyElement {
         .child(dropdown(
             app,
             "clip-duration",
+            t!("game.clips.duration"),
             durations,
             duration,
             230.,

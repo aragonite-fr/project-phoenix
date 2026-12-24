@@ -527,7 +527,7 @@ pub fn render_block<H: SettingsHost>(app: &H, b: &'static B<H>, out: &mut Vec<An
             let (id, p) = (*id, *p);
             let opts: Vec<SharedString> = opts.iter().map(|o| tr(o)).collect();
             let width = select_width(&opts, cx);
-            let dd = crate::dropdown::dropdown(app, id, opts, cur, width, move |a, i, cx| set_pick(a, id, p, i, cx), cx);
+            let dd = crate::dropdown::dropdown(app, id, tr(t), opts, cur, width, move |a, i, cx| set_pick(a, id, p, i, cx), cx);
             let desc = (!d.is_empty()).then(|| desc_text(tr(d)).into_any_element());
             out.push(item(tr(t), desc, Some(dd), false).gap(z(24.)).into_any_element());
         }

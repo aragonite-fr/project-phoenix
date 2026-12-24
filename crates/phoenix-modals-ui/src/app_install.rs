@@ -485,7 +485,7 @@ fn guild_select<H: AppInstallHost>(s: &State, auth: &Auth, cx: &mut Context<H>) 
     let current = s.guild.and_then(|g| manageable.iter().find(|x| x.id == g)).map(|g| g.name.clone());
     let shown = current.unwrap_or_else(|| phoenix_i18n::t!("oauth.guild_placeholder"));
     let spoken = shown.clone();
-    let field = phoenix_ui_kit::controls::select_field("oauth-guild", shown)
+    let field = phoenix_ui_kit::controls::select_field("oauth-guild", phoenix_i18n::t!("oauth.guild_placeholder"), shown)
         .a11y_combo(|| phoenix_i18n::t!("oauth.guild_placeholder"), || spoken)
         .on_click(cx.listener(|_, _, _, cx| {
             update(|s| s.picker = !s.picker);

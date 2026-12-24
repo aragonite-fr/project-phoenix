@@ -180,7 +180,7 @@ fn content_filters<H: SettingsHost>(app: &H, cx: &mut Context<H>) -> AnyElement 
                     .child(opts[cur].clone()),
             )
             .child(gpui::svg().path("icons/chevron.svg").size(z(18.)).text_color(c(tok(idx::TEXT_DEFAULT))));
-        let dd = dropdown_with(app, id, field, opts.clone(), cur, z(140.).into(), false, move |a, i, cx| set_pick(a, id, pk, i, cx), cx);
+        let dd = dropdown_with(app, id, tr(label), field, opts.clone(), cur, z(140.).into(), false, move |a, i, cx| set_pick(a, id, pk, i, cx), cx);
         div()
             .h(z(48. + hair))
             .py(z(4.))

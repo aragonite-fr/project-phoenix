@@ -1647,7 +1647,7 @@ fn color_picker<H: ModalsHost>(e: &Editor, cx: &mut Cx<H>) -> AnyElement {
             .items_center()
             .justify_center()
             .when(gradient, |d| {
-                d.cursor_pointer().a11y_button(|| phoenix_i18n::t!("color.pick_screen")).on_click(cx.listener(move |_, _, window, cx| {
+                d.cursor_pointer().a11y_button(|| phoenix_i18n::t!(if i == 0 { "a11y.color_primary" } else { "a11y.color_secondary" })).on_click(cx.listener(move |_, _, window, cx| {
                     cx.stop_propagation();
                     open(i, window, cx);
                     cx.notify();
@@ -1658,7 +1658,6 @@ fn color_picker<H: ModalsHost>(e: &Editor, cx: &mut Cx<H>) -> AnyElement {
     };
     let custom = div()
         .id("ss-role-custom")
-        .a11y_button(|| phoenix_i18n::t!("a11y.color_custom"))
         .relative()
         .w(z(154.))
         .h(z(50.))
@@ -1673,6 +1672,7 @@ fn color_picker<H: ModalsHost>(e: &Editor, cx: &mut Cx<H>) -> AnyElement {
         .when(gradient, |d| d.child(dropper(1, e.colors.secondary.unwrap_or(e.colors.primary), cx)))
         .when(!gradient, |d| {
             d.cursor_pointer()
+                .a11y_button(|| phoenix_i18n::t!("a11y.color_custom"))
                 .on_click(cx.listener(move |_, _, window, cx| {
                     open(0, window, cx);
                     cx.notify();
@@ -2064,7 +2064,7 @@ fn rule_row<H: ModalsHost>(ix: usize, last: bool, key: &str, r: &RuleView, items
                     .w(z(50.))
                     .flex_none()
                     .relative()
-                    .children(input.map(|i| crate::card::input_box(i).px(z(8.))))
+                    .children(input.map(|i| crate::card::input_box_named(i, Some(r.title.clone())).px(z(8.))))
                     .when(lock || !on, |d| d.opacity(0.5).child(div().absolute().inset_0().cursor(gpui::CursorStyle::OperationNotAllowed).on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation()))),
             )
         })

@@ -622,6 +622,10 @@ fn help_line(text: &str) -> gpui::Div {
     d
 }
 
+fn chosen_titles(picked: &[&OnboardingOption]) -> SharedString {
+    picked.iter().map(|o| o.title.to_string()).collect::<Vec<_>>().join(", ").into()
+}
+
 fn dropdown<H: JoinHost>(prompt: &OnboardingPrompt, chosen: &HashSet<String>, open: bool, cx: &mut Context<H>) -> gpui::Div {
     let picked: Vec<&OnboardingOption> = prompt.options.iter().filter(|o| chosen.contains(&o.id)).collect();
     let mut field = div()
@@ -637,7 +641,7 @@ fn dropdown<H: JoinHost>(prompt: &OnboardingPrompt, chosen: &HashSet<String>, op
         .hover(|s| s.border_color(c(tok(idx::INPUT_BORDER_HOVER))))
         .bg(c(tok(idx::INPUT_BACKGROUND_DEFAULT)))
         .cursor_pointer()
-        .a11y_button(|| phoenix_i18n::t!("a11y.expand"))
+        .a11y_combo(|| phoenix_ui_kit::a11y::titled(&prompt.title, &chosen_titles(&picked)), || chosen_titles(&picked))
         .on_click(cx.listener(|_, _, _, cx| {
             STATE.with(|s| {
                 let mut st = s.borrow_mut();

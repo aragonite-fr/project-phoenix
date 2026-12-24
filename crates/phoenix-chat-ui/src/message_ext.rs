@@ -329,7 +329,7 @@ pub fn edit_box<H: MessageExtHost>(app: &H, entity: &Entity<H>, msg: &Message, c
                         .children(crate::format_bar::render(&input, true, cx))
                         .child(
                             crate::format_bar::track(div().mx(z(-4.)), &input).child(
-                                gpui_component::input::Textarea::new(&input)
+                                gpui_component::input::Textarea::new(&input).aria_label(phoenix_i18n::t!("a11y.edit_message"))
                                     .token(crate::rich_input::render_token)
                                     .context_menu({
                                         let area = input.clone();
@@ -420,7 +420,7 @@ pub fn edit_frame<H: 'static>(
                         }
                     }
                 })
-                .child(div().flex_1().min_w_0().child(Input::new(input).appearance(false).bordered(false)))
+                .child(div().flex_1().min_w_0().child(Input::new(input).aria_label(phoenix_i18n::t!("a11y.edit_message")).appearance(false).bordered(false)))
                 .child(phoenix_ui_kit::icon::icon(Icon::Emoji, 22., c(Palette::INTERACTIVE))),
         )
         .child(operations(entity, cancel2, save))

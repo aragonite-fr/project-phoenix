@@ -343,7 +343,7 @@ fn sort_select<H: ShopHost>(f: &Filters, cx: &mut Context<H>) -> AnyElement {
         .text_color(tk(idx::TEXT_STRONG))
         .child(div().min_w_0().truncate().child(cur.label()))
         .child(gpui::svg().path(phoenix_theme::icons::path("chevron")).size(z(18.)).flex_none().text_color(tk(idx::ICON_DEFAULT)))
-        .a11y_combo(|| cur.label(), || cur.label())
+        .a11y_combo(|| phoenix_ui_kit::a11y::titled(&phoenix_i18n::t!("shop.sort_by"), &cur.label()), || cur.label())
         .on_click(cx.listener(|_, _, _, cx| {
             SORT_OPEN.with(|s| s.set(!s.get()));
             cx.notify();

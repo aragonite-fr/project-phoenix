@@ -277,7 +277,7 @@ fn mute_window<H: NotifyHost>(s: &State, cx: &mut Context<H>) -> AnyElement {
         .flex_col()
         .gap(z(8.))
         .child(label(phoenix_i18n::t!("gn.mute_window")))
-        .child(dropdown("gn-mute-window", options, selected, s.mute_open, toggle, pick, cx))
+        .child(dropdown("gn-mute-window", phoenix_i18n::t!("gn.mute_window"), options, selected, s.mute_open, toggle, pick, cx))
         .into_any_element()
 }
 
@@ -504,7 +504,7 @@ fn override_table<H: NotifyHost>(app: &H, s: &State, cx: &mut Context<H>) -> Any
                     .text_color(c(tok(idx::ICON_SUBTLE)))
                     .group_hover("gn-ov-rm", |s| s.text_color(c(tok(idx::ICON_STRONG)))),
             )
-            .a11y_button(|| phoenix_i18n::t!("common.delete"))
+            .a11y_button(|| phoenix_i18n::t!("a11y.delete_item", name = ch.name))
             .on_click(cx.listener(move |a, _, _, cx| {
                 with_state(|s| {
                     s.added.retain(|x| *x != cid);

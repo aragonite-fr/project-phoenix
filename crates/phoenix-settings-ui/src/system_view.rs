@@ -78,6 +78,7 @@ pub fn language_row<H: SettingsHost>(app: &H, cx: &mut Context<H>) -> AnyElement
     let dd = dropdown_with(
         app,
         "language",
+        phoenix_i18n::t!("settings.page.language"),
         field,
         opts,
         ix,

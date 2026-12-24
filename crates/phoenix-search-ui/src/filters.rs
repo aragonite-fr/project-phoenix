@@ -69,7 +69,7 @@ fn probe(card: bool) -> impl IntoElement {
             let changed =
                 if card { CARD.with(|c| c.replace(Some(b.origin))) != Some(b.origin) } else { ANCHOR.with(|c| c.replace(Some(b))) != Some(b) };
             if changed {
-                window.refresh();
+                window.request_animation_frame();
             }
         },
         |_, _, _, _| {},
@@ -377,7 +377,7 @@ fn field<H: AppHost>(props: &FilterProps, i: usize, input: &Entity<InputState>, 
                     .child(div().text_size(z(12.)).text_color(c(tok(idx::TEXT_MUTED))).child("×")),
             );
         }
-        content = content.child(div().flex_1().min_w(z(40.)).child(Input::new(input).appearance(false).bordered(false).px(z(0.)).text_size(z(16.)).line_height(z(20.))));
+        content = content.child(div().flex_1().min_w(z(40.)).child(Input::new(input).aria_label(phoenix_i18n::t!(FIELDS[i].1)).appearance(false).bordered(false).px(z(0.)).text_size(z(16.)).line_height(z(20.))));
     }
     let title = FIELDS[i].1;
     let spoken: Option<SharedString> = phoenix_ui_kit::a11y::on()
@@ -385,7 +385,18 @@ fn field<H: AppHost>(props: &FilterProps, i: usize, input: &Entity<InputState>, 
     let wrap = div()
         .id(gpui::ElementId::Name(format!("search-field-{i}").into()))
         .map(|d| match spoken {
-            Some(value) => phoenix_ui_kit::a11y::pressed(phoenix_ui_kit::a11y::named(d, gpui::Role::ComboBox, || phoenix_i18n::t!(title))).aria_value(value).aria_expanded(open),
+            Some(value) => {
+                let this = cx.entity().downgrade();
+                phoenix_ui_kit::a11y::pressed(phoenix_ui_kit::a11y::named(d, gpui::Role::ComboBox, || phoenix_i18n::t!(title)))
+                    .aria_value(value)
+                    .aria_expanded(open)
+                    .on_a11y_action(gpui::AccessibleAction::Click, move |_, _, cx| {
+                        let _ = this.update(cx, |_, cx| {
+                            with_modal(cx, |m| if select && m.list == Some(i) { m.list = None } else { open_list(m, i) });
+                            cx.notify();
+                        });
+                    })
+            }
             None => d,
         })
         .relative()

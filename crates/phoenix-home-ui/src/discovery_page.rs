@@ -709,7 +709,7 @@ fn language_select<H: DiscoveryHost>(query: String, category: Option<i64>, cx: &
         let q = query.clone();
         e.update(cx, |a, cx| start_search(a, q, category, false, cx));
     });
-    phoenix_modals_ui::settings_form::dropdown("discovery-search-lang", options, selected, open, toggle, pick, cx)
+    phoenix_modals_ui::settings_form::dropdown("discovery-search-lang", phoenix_i18n::t!("a11y.language"), options, selected, open, toggle, pick, cx)
 }
 fn search_page<H: DiscoveryHost>(vw: f32, cx: &mut Context<H>) -> AnyElement {
     let (query, cat, res, loading) = STATE.with(|s| {

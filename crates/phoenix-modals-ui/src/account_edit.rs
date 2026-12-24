@@ -242,8 +242,8 @@ fn helper(t: SharedString) -> gpui::Div {
     div().mt(z(8.)).text_size(z(12.)).line_height(z(16.)).text_color(c(tok(idx::TEXT_SUBTLE))).child(t)
 }
 
-fn input(i: &Entity<InputState>, password: bool, leading: Option<&'static str>) -> gpui::Div {
-    let field = Input::new(i).appearance(false).bordered(false).px(z(0.)).text_size(z(16.)).line_height(z(20.));
+fn input(i: &Entity<InputState>, name: SharedString, password: bool, leading: Option<&'static str>) -> gpui::Div {
+    let field = Input::new(i).aria_label(name).appearance(false).bordered(false).px(z(0.)).text_size(z(16.)).line_height(z(20.));
     let field = if password { field.mask_toggle() } else { field };
     div()
         .h(z(40.))
@@ -265,7 +265,7 @@ fn fields<H: ModalsHost>(s: &State, app: &H, cx: &gpui::App) -> gpui::Div {
     let mut col = div().flex().flex_col().gap(z(gap));
     for (n, (sp, i)) in specs(s.flow).iter().zip(&s.inputs).enumerate() {
         let leading = (s.flow == Flow::PhoneEntry).then(|| crate::countries::COUNTRIES.get(s.country).map(|c| c.code)).flatten();
-        let mut f = div().flex().flex_col().child(field_label(phoenix_i18n::t!(sp.label), sp.required)).child(input(i, sp.password, leading));
+        let mut f = div().flex().flex_col().child(field_label(phoenix_i18n::t!(sp.label), sp.required)).child(input(i, phoenix_i18n::t!(sp.label), sp.password, leading));
         if let Some(e) = s.errors.get(n).cloned().flatten() {
             f = f.child(error_row(e));
         } else if s.flow == Flow::Username && n == 0 {

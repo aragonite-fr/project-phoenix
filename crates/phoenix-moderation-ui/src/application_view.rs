@@ -8,7 +8,7 @@ use serde_json::Value;
 
 use phoenix_backend::{backend::BackendError, types::home::{NavReply, NavRequest}};
 use phoenix_model::{Guild, Id, ImageRef};
-use phoenix_modals_ui::{card::input_box, host::ModalsHost, server_settings::access, settings_form::radio_group};
+use phoenix_modals_ui::{card::input_box_named, host::ModalsHost, server_settings::access, settings_form::radio_group};
 use phoenix_theme::{c, generated::{global, idx}, icons, tok, z};
 use phoenix_ui_kit::{
     controls::{BtnKind, button},
@@ -230,7 +230,7 @@ fn render_field<H: ApplicationHost>(app: &H, i: usize, f: &Value, answers: &Hash
             Some(e) => {
                 let left = PARAGRAPH_MAX.saturating_sub(e.read(cx).value().to_string().chars().count());
                 input_frame(88.)
-                    .child(Textarea::new(e).appearance(false).bordered(false))
+                    .child(Textarea::new(e).aria_label(label.clone()).appearance(false).bordered(false))
                     .child(div().absolute().right(z(10.)).bottom(z(6.)).child(text(left.to_string(), 12., 16., FontWeight::NORMAL, idx::TEXT_MUTED)))
                     .into_any_element()
             }
@@ -253,7 +253,7 @@ fn render_field<H: ApplicationHost>(app: &H, i: usize, f: &Value, answers: &Hash
             )
         }
         _ => match inputs.get(&i) {
-            Some(e) => input_box(e).into_any_element(),
+            Some(e) => input_box_named(e, Some(label.clone())).into_any_element(),
             None => input_frame(40.).child(text(phoenix_i18n::t!("gs.access.pv_answer_ph"), 16., 20., FontWeight::NORMAL, idx::INPUT_PLACEHOLDER_TEXT_DEFAULT)).into_any_element(),
         },
     };

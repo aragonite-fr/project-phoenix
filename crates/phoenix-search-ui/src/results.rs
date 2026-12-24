@@ -366,7 +366,7 @@ pub fn live_bar<H: AppHost>(input: &Entity<InputState>, active: bool, cx: &mut C
         .occlude()
         .flex()
         .items_center()
-        .child(div().flex_1().min_w_0().px(z(6.)).text_size(z(14.)).font_weight(FontWeight::MEDIUM).child(Input::new(input).appearance(false).bordered(false)))
+        .child(div().flex_1().min_w_0().px(z(6.)).text_size(z(14.)).font_weight(FontWeight::MEDIUM).child(Input::new(input).aria_label(phoenix_i18n::t!("search.placeholder")).appearance(false).bordered(false)))
         .child(
             div()
                 .id("search-bar-close")

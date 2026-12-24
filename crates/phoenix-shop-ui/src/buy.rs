@@ -171,7 +171,7 @@ pub fn render<H: ShopHost>(app: &H, s: &State, cx: &mut Context<H>) -> AnyElemen
                     .cursor_pointer()
                     .when(selected, |d| d.bg(c(tok(idx::BACKGROUND_MOD_STRONG))))
                     .hover(|st| st.bg(c(tok(idx::BACKGROUND_MOD_SUBTLE))))
-                    .a11y_button(|| spoken.clone())
+                    .a11y_toggle(gpui::Role::RadioButton, selected, || spoken.clone())
                     .on_click(cx.listener(move |_, _, _, cx| {
                         H::edit_purchase(|st| st.recipient = Some(uid));
                         cx.notify();

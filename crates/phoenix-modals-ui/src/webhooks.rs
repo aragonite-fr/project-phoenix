@@ -259,7 +259,7 @@ fn expanded<H: ModalsHost>(app: &H, s: &State, w: &Value, name: Option<&Entity<I
                         .flex()
                         .gap(z(20.))
                         .child(div().flex_1().flex().flex_col().child(label(phoenix_i18n::t!("cs.webhook_name")).mb(z(8.))).children(name.map(|i| crate::card::input_box_named(i, Some(phoenix_i18n::t!("cs.webhook_name"))))))
-                        .child(div().flex_1().flex().flex_col().child(label(phoenix_i18n::t!("cs.webhook_channel")).mb(z(8.))).child(crate::settings_form::dropdown("cs-hook-chan", labels, selected, open, toggle, pick, cx))),
+                        .child(div().flex_1().flex().flex_col().child(label(phoenix_i18n::t!("cs.webhook_channel")).mb(z(8.))).child(crate::settings_form::dropdown("cs-hook-chan", phoenix_i18n::t!("cs.webhook_channel"), labels, selected, open, toggle, pick, cx))),
                 )
                 .child(divider(24.))
                 .child(

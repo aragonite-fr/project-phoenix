@@ -297,7 +297,7 @@ pub fn thread_frame<H: ThreadHost>(root: Stateful<Div>, f: ThreadFrame, body: im
                         .items_center()
                         .text_size(z(16.))
                         .line_height(z(22.))
-                        .child(div().flex_1().min_w_0().child(Input::new(&input).appearance(false).bordered(false)))
+                        .child(div().flex_1().min_w_0().child(Input::new(&input).aria_label(phoenix_i18n::t!("chat.placeholder_thread", name = name)).appearance(false).bordered(false)))
                         .when(empty, |d| {
                             d.child(
                                 div()

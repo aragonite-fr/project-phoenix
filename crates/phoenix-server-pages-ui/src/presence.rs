@@ -105,7 +105,7 @@ pub fn render<H: crate::Host>(app: &H, guild: Id, cx: &mut Context<H>) -> AnyEle
     p = p
         .child(label(phoenix_i18n::t!("gs2.category")))
         .child(div().mt(z(4.)).child(description(phoenix_i18n::t!("gs2.category_desc"))))
-        .child(div().mt(z(8.)).child(phoenix_ui_kit::controls::select_field("gs2-category", category_name(&cats, primary))))
+        .child(div().mt(z(8.)).child(phoenix_ui_kit::controls::select_field("gs2-category", phoenix_i18n::t!("gs2.category"), category_name(&cats, primary))))
         .child(div().mt(z(40.)).child(label(phoenix_i18n::t!("gs2.subcategories"))))
         .child(div().mt(z(8.)).min_h(z(40.)).p(z(6.)).rounded(z(8.)).border_1().border_color(t(idx::INPUT_BORDER_DEFAULT)).bg(t(idx::INPUT_BACKGROUND_DEFAULT)).child(subs))
         .child(divider(40.));
@@ -182,7 +182,7 @@ pub fn render<H: crate::Host>(app: &H, guild: Id, cx: &mut Context<H>) -> AnyEle
                 .gap(z(10.))
                 .child(div().w(z(19.)).child(text(16., 20., FontWeight::NORMAL, idx::TEXT_DEFAULT, r.map(|r| str_of(r, "emoji_name").to_owned()).unwrap_or_default())))
                 .child(div().flex_1().min_w_0().child(match super::input(guild, &format!("pr-reason-{i}"), r.map(|r| str_of(r, "reason")).unwrap_or_default(), cx) {
-                    Some(e) => gpui_component::input::Input::new(&e).appearance(false).bordered(false).into_any_element(),
+                    Some(e) => gpui_component::input::Input::new(&e).aria_label(phoenix_i18n::t!("a11y.trait_reason", n = i + 1)).appearance(false).bordered(false).into_any_element(),
                     None => text(16., 20., FontWeight::NORMAL, idx::TEXT_DEFAULT, r.map(|r| str_of(r, "reason").to_owned()).unwrap_or_default()).into_any_element(),
                 }))
                 .child(icon("close-small", 16., idx::ICON_SUBTLE)),
@@ -208,9 +208,9 @@ pub fn render<H: crate::Host>(app: &H, guild: Id, cx: &mut Context<H>) -> AnyEle
                 .mt(z(8.))
                 .flex()
                 .gap(z(12.))
-                .child(div().w(z(186.)).child(phoenix_ui_kit::controls::select_field(("gs2-social-plat", i), plat)))
+                .child(div().w(z(186.)).child(phoenix_ui_kit::controls::select_field(("gs2-social-plat", i), phoenix_i18n::t!("gs2.social"), plat)))
                 .child(match super::input(guild, &format!("pr-social-{i}"), &social_display(l, prefix), cx) {
-                    Some(e) => phoenix_modals_ui::card::input_box(&e).flex_1().into_any_element(),
+                    Some(e) => phoenix_modals_ui::card::input_box_named(&e, Some(phoenix_i18n::t!("a11y.social_link", n = i + 1))).flex_1().into_any_element(),
                     None => field(social_display(l, prefix), 40.).flex_1().into_any_element(),
                 }),
         );
