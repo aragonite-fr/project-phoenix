@@ -100,12 +100,60 @@ fn merge(into: &mut Value, patch: &Value) {
     }
 }
 
+fn move_channels(i: &mut Inner, guild: Id, body: &Value) -> Option<AppEvent> {
+    let items = body.as_array()?;
+    let mine = |i: &Inner, id: Id| i.channels.iter().any(|c| c.id == id && c.guild == Some(guild));
+    let known = items.iter().all(|item| mine(i, Id(id_of(item))) && item["parent_id"].as_str().is_none_or(|p| p.parse().is_ok_and(|p| mine(i, Id(p)))));
+    if items.is_empty() || !known {
+        return None;
+    }
+    for item in items {
+        let id = Id(id_of(item));
+        let channel = i.channels.iter_mut().find(|c| c.id == id)?;
+        if let Some(position) = item["position"].as_i64() {
+            channel.position = position as i32;
+        }
+        if let Some(parent) = item.get("parent_id") {
+            channel.parent = parent.as_str().and_then(|p| p.parse().ok()).map(Id);
+        }
+    }
+    Some(AppEvent::GuildChannels { guild, channels: display_order(i, guild) })
+}
+
+fn display_order(i: &mut Inner, guild: Id) -> Vec<Channel> {
+    let mine: Vec<Channel> = i.channels.iter().filter(|c| c.guild == Some(guild)).cloned().collect();
+    let children = |parent: Option<Id>| {
+        let mut v: Vec<&Channel> = mine.iter().filter(|c| c.parent == parent && c.kind != ChannelKind::Category).collect();
+        v.sort_by_key(|c| (matches!(c.kind, ChannelKind::Voice | ChannelKind::Stage), c.position, c.id.0));
+        v
+    };
+    let mut categories: Vec<&Channel> = mine.iter().filter(|c| c.kind == ChannelKind::Category).collect();
+    categories.sort_by_key(|c| (c.position, c.id.0));
+    let mut ordered = children(None);
+    for category in categories {
+        ordered.push(category);
+        ordered.extend(children(Some(category.id)));
+    }
+    let ordered: Vec<Channel> = ordered.into_iter().enumerate().map(|(position, c)| Channel { position: position as i32, ..c.clone() }).collect();
+    for moved in &ordered {
+        if let Some(channel) = i.channels.iter_mut().find(|c| c.id == moved.id) {
+            channel.position = moved.position;
+        }
+    }
+    ordered
+}
+
 pub(crate) fn guarded(i: &mut Inner, w: &GuardedWrite) -> Option<Vec<AppEvent>> {
     let path = w.path.split('?').next().unwrap_or_default();
     let parts: Vec<&str> = path.trim_start_matches('/').split('/').collect();
     let num = |s: &str| s.parse::<u64>().ok().map(Id);
     let body = w.body.clone().unwrap_or(Value::Null);
     match (w.method.as_str(), parts.as_slice()) {
+        ("PATCH", ["guilds", g, "channels"]) => {
+            let g = num(g)?;
+            owned(i, g)?;
+            Some(vec![move_channels(i, g, &body)?])
+        }
         ("POST", ["guilds", g, "roles"]) => {
             let g = num(g)?;
             owned(i, g)?;
@@ -499,6 +547,20 @@ mod tests {
         let b = MockBackend::synchronous();
         assert!(!write(&b, GuardedWrite::create_role(100, "nope")));
         assert!(!write(&b, GuardedWrite::change_password("a", "b")));
+    }
+
+    #[test]
+    fn channels_move_only_in_an_owned_server() {
+        let b = MockBackend::synchronous();
+        let channels = |b: &MockBackend| b.inner.lock().unwrap().channels.iter().filter(|c| c.guild == Some(Id(101))).cloned().collect::<Vec<_>>();
+        let list = channels(&b);
+        let text = list.iter().find(|c| c.kind == ChannelKind::Text && c.parent.is_some()).unwrap().clone();
+        let body = json!([{ "id": text.id.0.to_string(), "position": 40, "parent_id": null }]);
+        assert!(write(&b, GuardedWrite::batch_channel_update(101, body.clone())));
+        let moved = channels(&b).into_iter().find(|c| c.id == text.id).unwrap();
+        assert_eq!((moved.position, moved.parent), (0, None));
+        assert!(!write(&b, GuardedWrite::batch_channel_update(100, body)));
+        assert!(!write(&b, GuardedWrite::batch_channel_update(101, json!([{ "id": "1", "position": 0 }]))));
     }
 
     #[test]

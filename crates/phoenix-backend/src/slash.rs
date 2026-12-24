@@ -78,10 +78,14 @@ pub fn is_key(k: &str) -> bool {
 }
 
 pub fn pairs(args: &str) -> Vec<(String, String)> {
+    split_pairs(args, |_, _| true)
+}
+
+fn split_pairs(args: &str, starts_option: impl Fn(&str, Option<&str>) -> bool) -> Vec<(String, String)> {
     let mut out: Vec<(String, String)> = Vec::new();
     for word in args.split(' ') {
         match word.split_once(':') {
-            Some((k, v)) if is_key(k) => out.push((k.to_lowercase(), v.to_owned())),
+            Some((k, v)) if is_key(k) && starts_option(&k.to_lowercase(), out.last().map(|(k, _)| k.as_str())) => out.push((k.to_lowercase(), v.to_owned())),
             _ => match out.last_mut() {
                 Some((_, v)) => {
                     v.push(' ');
@@ -256,11 +260,18 @@ pub fn typed(o: &Value, raw: &str, auto: &[(String, Value)]) -> Result<Value, St
 
 pub fn leaf_values(leaf: &Value, args: &str, auto: &[(String, Value)]) -> Result<Vec<Value>, OptError> {
     let opts = options(leaf);
-    let mut given = pairs(args);
+    let default = opts.iter().find(|o| required(o)).or(opts.first());
+    let mut given = split_pairs(args, |key, current| {
+        let target = match current {
+            Some("") | None => default,
+            Some(c) => opts.iter().find(|o| name(o) == c),
+        };
+        opts.iter().any(|o| name(o) == key) || target.is_none_or(|o| kind(o) != 3)
+    });
     if let Some((k, _)) = given.first_mut()
         && k.is_empty()
     {
-        match opts.iter().find(|o| required(o)).or(opts.first()) {
+        match default {
             Some(o) => *k = name(o).to_owned(),
             None => return Err(OptError { option: String::new(), message: phoenix_i18n::t!("slash.no_options").into() }),
         }
@@ -409,6 +420,17 @@ mod tests {
         assert!(build_options(&schema(), "user:1 days:x").is_err());
         assert!(build_options(&schema(), "user:1 days:9").is_err());
         assert!(build_options(&schema(), "user:<@&5>").is_err());
+        assert!(build_options(&schema(), "user:1 colour:red").is_err());
+    }
+
+    #[test]
+    fn colons_inside_a_text_value_stay_text() {
+        let s = json!({"name":"tts","options":[{"type":3,"name":"message","required":true}]});
+        for text in ["see https://www.example.com/page", "https://example.com", "meet at 10:30", "Note: bring snacks"] {
+            assert_eq!(build_options(&s, &format!("message:{text}")).unwrap()[0]["value"], text);
+            assert_eq!(build_options(&s, text).unwrap()[0]["value"], text);
+        }
+        assert_eq!(build_options(&schema(), "user:1 reason:at 10:30 days:2").unwrap()[1]["value"], "at 10:30");
         assert!(build_options(&schema(), "user:1 colour:red").is_err());
     }
 

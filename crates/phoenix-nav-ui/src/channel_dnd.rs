@@ -2,7 +2,7 @@ use std::cell::Cell;
 
 use serde_json::{Map, Value, json};
 
-use phoenix_model::{ChannelKind, Id};
+use phoenix_model::{Channel, ChannelKind, Id};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Class {
@@ -24,7 +24,13 @@ pub struct Slot {
     pub id: Id,
     pub kind: ChannelKind,
     pub parent: Option<Id>,
-    pub position: i32,
+    position: i32,
+}
+
+const DISPLAY_BASE: i32 = 1 << 24;
+
+pub fn display_slot(c: &Channel) -> Slot {
+    Slot { id: c.id, kind: c.kind, parent: c.parent, position: DISPLAY_BASE + c.position }
 }
 
 pub fn ordered(slots: &[Slot], of: Class) -> Vec<Slot> {
@@ -255,6 +261,16 @@ mod tests {
         assert!(!wants_sync_prompt(true, Some(false), Some(Id(1)), Some(false)));
         assert!(!wants_sync_prompt(true, Some(true), None, None));
         assert!(!wants_sync_prompt(false, Some(false), None, None));
+    }
+
+    #[test]
+    fn display_indexes_never_hide_a_channel_from_the_move() {
+        let channel = |id, kind, parent: Option<u64>, position| {
+            display_slot(&Channel { id: Id(id), guild: None, parent: parent.map(Id), name: "c".into(), topic: None, kind, position, unread: false, muted: false, mentions: 0, voice_users: vec![] })
+        };
+        let slots = vec![channel(1, ChannelKind::Category, None, 0), channel(10, ChannelKind::Text, Some(1), 1), channel(11, ChannelKind::Text, Some(1), 2)];
+        let body = reorder_body(&slots, Id(11), Id(10)).unwrap();
+        assert_eq!(body, json!([{"id": "11", "position": 0}, {"id": "10", "position": 1}]));
     }
 
     #[test]

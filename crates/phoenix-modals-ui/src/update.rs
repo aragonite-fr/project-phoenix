@@ -123,13 +123,22 @@ fn render_markdown(body: &str) -> AnyElement {
     col.into_any_element()
 }
 
+fn without_release(status: &UpdateStatus) -> (SharedString, bool) {
+    match status {
+        UpdateStatus::Error(e) => (e.clone().into(), true),
+        UpdateStatus::Checking => (t!("update.checking"), false),
+        _ => (t!("update.up_to_date"), false),
+    }
+}
+
 pub fn render<H: UpdateHost>(cx: &mut Context<H>) -> AnyElement {
     let status = updater::status();
     let Some(release) = status.release().cloned() else {
+        let (message, failed) = without_release(&status);
         let body = div()
             .text_size(z(14.))
-            .text_color(c(tok(idx::TEXT_SUBTLE)))
-            .child(t!("update.up_to_date"));
+            .text_color(c(tok(if failed { idx::TEXT_FEEDBACK_CRITICAL } else { idx::TEXT_SUBTLE })))
+            .child(message);
         return card(460., t!("update.modal_title"), None, body.into_any_element(), None, cx);
     };
 
@@ -242,4 +251,17 @@ pub fn render<H: UpdateHost>(cx: &mut Context<H>) -> AnyElement {
     let footer = div().flex().items_center().justify_end().gap(z(8.)).child(open_btn).child(primary_btn);
 
     card(520., t!("update.modal_title"), Some(subtitle), body.into_any_element(), Some(footer.into_any_element()), cx)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_failed_update_is_not_reported_as_up_to_date() {
+        let failed = without_release(&UpdateStatus::Error("SHA256 checksum mismatch".into()));
+        assert_eq!(failed, (SharedString::from("SHA256 checksum mismatch"), true));
+        assert_eq!(without_release(&UpdateStatus::UpToDate), (t!("update.up_to_date"), false));
+        assert_eq!(without_release(&UpdateStatus::Checking), (t!("update.checking"), false));
+    }
 }

@@ -15,6 +15,17 @@ use sha2::{Digest, Sha256};
 
 pub const RELEASES_API_URL: &str = "https://api.github.com/repos/RoxasYTB/project-phoenix/releases";
 pub const RELEASES_PAGE_URL: &str = "https://github.com/RoxasYTB/project-phoenix/releases";
+pub const TEST_FEED_ENV: &str = "PHOENIX_UPDATE_URL";
+
+fn releases_url() -> String {
+    feed_url(if cfg!(debug_assertions) { std::env::var(TEST_FEED_ENV).ok() } else { None })
+}
+
+fn feed_url(requested: Option<String>) -> String {
+    requested
+        .filter(|u| reqwest::Url::parse(u).is_ok_and(|u| u.scheme() == "http" && u.host_str() == Some("127.0.0.1") && u.username().is_empty()))
+        .unwrap_or_else(|| RELEASES_API_URL.to_owned())
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PreId {
@@ -142,7 +153,7 @@ impl Platform {
         }
         #[cfg(target_os = "linux")]
         {
-            if std::env::var_os("APPIMAGE").is_some() {
+            if own_appimage().is_some() {
                 return Platform::LinuxAppImage;
             }
             let in_usr = std::env::current_exe().ok().is_some_and(|p| p.starts_with("/usr/"));
@@ -405,7 +416,7 @@ pub fn check_now(include_beta: bool, on_change: Arc<dyn Fn() + Send + Sync>) {
         let res = phoenix_base::net::block_on(async move {
             let client = http_client()?;
             let resp = client
-                .get(RELEASES_API_URL)
+                .get(releases_url())
                 .header("Accept", "application/vnd.github+json")
                 .send()
                 .await
@@ -448,12 +459,23 @@ fn open_path_in_os(path: &Path) {
     }
 }
 
-fn try_atomic_replace_appimage(downloaded: &Path) -> Option<PathBuf> {
+fn own_appimage_in(appimage: Option<std::ffi::OsString>, appdir: Option<std::ffi::OsString>, exe: &Path) -> Option<PathBuf> {
+    let appimage = PathBuf::from(appimage?);
+    let appdir = PathBuf::from(appdir?);
+    let mounted = appdir.is_absolute() && appdir.parent().is_some() && exe.starts_with(&appdir);
+    (mounted && appimage.is_absolute()).then_some(appimage)
+}
+
+pub fn own_appimage() -> Option<PathBuf> {
+    own_appimage_in(phoenix_base::paths::env_dir("APPIMAGE"), phoenix_base::paths::env_dir("APPDIR"), &std::env::current_exe().ok()?)
+}
+
+fn try_atomic_replace_appimage(downloaded: &Path, target: Option<PathBuf>) -> Option<PathBuf> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
         let _ = std::fs::set_permissions(downloaded, std::fs::Permissions::from_mode(0o755));
-        let target = std::env::var_os("APPIMAGE").map(PathBuf::from)?;
+        let target = target?;
         let parent = target.parent()?;
         let staged = parent.join(format!(".{}.new", target.file_name()?.to_string_lossy()));
         std::fs::copy(downloaded, &staged).ok()?;
@@ -463,7 +485,7 @@ fn try_atomic_replace_appimage(downloaded: &Path) -> Option<PathBuf> {
     }
     #[cfg(not(unix))]
     {
-        let _ = downloaded;
+        let _ = (downloaded, target);
         None
     }
 }
@@ -537,7 +559,7 @@ pub fn download_and_install(release: ReleaseInfo, on_change: Arc<dyn Fn() + Send
 
         match res {
             Ok(path) => {
-                if let Some(replaced) = try_atomic_replace_appimage(&path) {
+                if let Some(replaced) = try_atomic_replace_appimage(&path, own_appimage()) {
                     set_status(UpdateStatus::ReadyToRestart { release, path: replaced }, &*on_change);
                 } else {
                     open_path_in_os(&path);
@@ -640,7 +662,7 @@ pub fn spawn_changelog<T: 'static>(cx: &mut gpui::Context<T>) {
     let (tx, rx) = futures::channel::oneshot::channel::<Changelog>();
     std::thread::spawn(move || {
         let res = phoenix_base::net::block_on(async {
-            let resp = http_client()?.get(RELEASES_API_URL).header("Accept", "application/vnd.github+json").send().await.map_err(|e| e.to_string())?;
+            let resp = http_client()?.get(releases_url()).header("Accept", "application/vnd.github+json").send().await.map_err(|e| e.to_string())?;
             if !resp.status().is_success() {
                 return Err(format!("HTTP {}", resp.status().as_u16()));
             }
@@ -690,6 +712,35 @@ mod tests {
     }
 
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn a_foreign_appimage_is_never_taken_for_ours() {
+        let dir = std::env::temp_dir().join(format!("phoenix-foreign-appimage-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (other, downloaded) = (dir.join("Editor.AppImage"), dir.join("new.AppImage"));
+        std::fs::write(&other, "editor").unwrap();
+        std::fs::write(&downloaded, "phoenix").unwrap();
+        let ours = |appdir: Option<&str>, exe: &str| own_appimage_in(Some(other.clone().into()), appdir.map(Into::into), Path::new(exe));
+        for appdir in [Some("/tmp/.mount_editor"), Some("/"), Some(""), None] {
+            assert_eq!(ours(appdir, "/usr/bin/discord-phoenix"), None, "{appdir:?}");
+        }
+        assert_eq!(try_atomic_replace_appimage(&downloaded, ours(Some("/tmp/.mount_editor"), "/usr/bin/discord-phoenix")), None);
+        assert_eq!(std::fs::read_to_string(&other).unwrap(), "editor");
+        let target = ours(Some("/tmp/.mount_phx"), "/tmp/.mount_phx/usr/bin/discord-phoenix");
+        assert_eq!(try_atomic_replace_appimage(&downloaded, target), Some(other.clone()));
+        assert_eq!(std::fs::read_to_string(&other).unwrap(), "phoenix");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_test_feed_only_accepts_loopback() {
+        assert_eq!(feed_url(Some("http://127.0.0.1:8791/releases".into())), "http://127.0.0.1:8791/releases");
+        for bad in ["http://example.com/r", "https://127.0.0.1/r", "http://127.0.0.1:80@example.com/r", "http://127.0.0.1.example.com/r", "file:///tmp/r", ""] {
+            assert_eq!(feed_url(Some(bad.into())), RELEASES_API_URL, "{bad}");
+        }
+        assert_eq!(feed_url(None), RELEASES_API_URL);
+    }
 
     #[test]
     fn no_update_check_flag_disables_the_check() {

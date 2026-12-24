@@ -124,7 +124,7 @@ pub fn reorder_slots<H: SidebarHost>(app: &H, g: Id) -> Vec<channel_dnd::Slot> {
     app.guild_channel_ids(g)
         .iter()
         .filter_map(|id| app.channel(*id))
-        .map(|c| channel_dnd::Slot { id: c.id, kind: c.kind, parent: c.parent, position: c.position })
+        .map(channel_dnd::display_slot)
         .collect()
 }
 

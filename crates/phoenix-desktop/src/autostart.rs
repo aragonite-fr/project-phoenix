@@ -60,22 +60,36 @@ pub fn is_installed() -> bool {
     dir().is_some_and(|d| is_installed_in(&d))
 }
 
+fn launch_path(appimage: Option<PathBuf>) -> io::Result<PathBuf> {
+    match appimage {
+        Some(p) => Ok(p),
+        None => std::env::current_exe(),
+    }
+}
+
+fn set_in(dir: &Path, on: bool, appimage: Option<PathBuf>) -> io::Result<()> {
+    if on { launch_path(appimage).and_then(|exe| install_in(dir, &exe)) } else { uninstall_in(dir) }
+}
+
+fn refresh_in(dir: &Path, appimage: Option<PathBuf>) {
+    if is_installed_in(dir)
+        && let Ok(exe) = launch_path(appimage)
+        && std::fs::read_to_string(dir.join(FILE_NAME)).ok().as_deref() != Some(entry(&exe).as_str())
+    {
+        let _ = install_in(dir, &exe);
+    }
+}
+
 pub fn set(on: bool) {
     let Some(d) = dir() else { return };
-    let res = if on { std::env::current_exe().and_then(|exe| install_in(&d, &exe)) } else { uninstall_in(&d) };
-    if let Err(e) = res {
+    if let Err(e) = set_in(&d, on, crate::updater::own_appimage()) {
         tracing::warn!("autostart: {e}");
     }
 }
 
 pub fn refresh() {
     let Some(d) = dir() else { return };
-    if is_installed_in(&d)
-        && let Ok(exe) = std::env::current_exe()
-        && std::fs::read_to_string(d.join(FILE_NAME)).ok().as_deref() != Some(entry(&exe).as_str())
-    {
-        let _ = install_in(&d, &exe);
-    }
+    refresh_in(&d, crate::updater::own_appimage());
 }
 
 #[cfg(test)]
@@ -96,6 +110,23 @@ mod tests {
             "[Desktop Entry]\nType=Application\nExec=/opt/phoenix/discord-phoenix\nHidden=false\nNoDisplay=false\nName=discord-phoenix\nIcon=discord-phoenix\nComment=Text and voice chat for gamers.\nX-GNOME-Autostart-enabled=true\n"
         );
         assert!(entry(Path::new("/home/a b/my \"app\"")).contains("Exec=\"/home/a b/my \\\"app\\\"\"\n"));
+    }
+
+    #[test]
+    fn an_appimage_is_launched_by_its_own_path_not_the_mount() {
+        let d = temp_dir("appimage");
+        let image = Some(PathBuf::from("/home/u/Phoenix.AppImage"));
+        let exec = || std::fs::read_to_string(d.join(FILE_NAME)).unwrap().lines().find(|l| l.starts_with("Exec=")).unwrap().to_owned();
+        set_in(&d, true, image.clone()).unwrap();
+        assert_eq!(exec(), "Exec=/home/u/Phoenix.AppImage");
+        install_in(&d, Path::new("/tmp/.mount_abc/usr/bin/discord-phoenix")).unwrap();
+        refresh_in(&d, image.clone());
+        assert_eq!(exec(), "Exec=/home/u/Phoenix.AppImage");
+        set_in(&d, false, image.clone()).unwrap();
+        refresh_in(&d, image);
+        assert!(!is_installed_in(&d));
+        assert_eq!(launch_path(None).unwrap(), std::env::current_exe().unwrap());
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]

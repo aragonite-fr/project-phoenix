@@ -137,11 +137,35 @@ fn load_png(path: &Path) -> Option<image::RgbaImage> {
     Some(image::load_from_memory_with_format(&bytes, image::ImageFormat::Png).ok()?.to_rgba8())
 }
 
-fn app_pixmap() -> Pixmap {
-    let Ok(img) = image::load_from_memory_with_format(crate::WINDOW_ICON_PNG, image::ImageFormat::Png) else {
-        return Vec::new();
-    };
-    vec![argb(&image::imageops::resize(&img.to_rgba8(), 24, 24, image::imageops::FilterType::Lanczos3))]
+fn app_image() -> Option<image::RgbaImage> {
+    let img = image::load_from_memory_with_format(crate::WINDOW_ICON_PNG, image::ImageFormat::Png).ok()?;
+    Some(image::imageops::resize(&img.to_rgba8(), 24, 24, image::imageops::FilterType::Lanczos3))
+}
+
+fn state_dot(name: &str) -> Option<[u8; 3]> {
+    match name {
+        "tray-unread" => Some([242, 63, 66]),
+        "tray-connected" => Some([181, 186, 193]),
+        "tray-speaking" => Some([35, 165, 90]),
+        "tray-muted" => Some([240, 178, 50]),
+        "tray-deafened" => Some([128, 24, 28]),
+        _ => None,
+    }
+}
+
+fn fallback_pixmap(base: &image::RgbaImage, name: &str) -> Pixmap {
+    let mut img = base.clone();
+    if let Some([r, g, b]) = state_dot(name) {
+        let radius = img.width() as f32 * 0.25;
+        let (cx, cy) = (img.width() as f32 - radius, img.height() as f32 - radius);
+        for (x, y, p) in img.enumerate_pixels_mut() {
+            let d = (x as f32 + 0.5 - cx).hypot(y as f32 + 0.5 - cy);
+            if d <= radius {
+                *p = image::Rgba([r, g, b, 255]);
+            }
+        }
+    }
+    vec![argb(&img)]
 }
 
 pub fn tray_file(dir: &Path, name: &str) -> PathBuf {
@@ -153,12 +177,12 @@ fn client_pixmaps(dir: &Path, name: &str) -> Pixmap {
 }
 
 pub fn icons() -> HashMap<&'static str, Pixmap> {
-    let fallback = app_pixmap();
+    let fallback = app_image();
     let dir = client_tray_dirs().into_iter().next();
     ICON_NAMES
         .iter()
         .map(|&n| {
-            let px = dir.as_ref().map(|d| client_pixmaps(d, n)).filter(|p| !p.is_empty()).unwrap_or_else(|| fallback.clone());
+            let px = dir.as_ref().map(|d| client_pixmaps(d, n)).filter(|p| !p.is_empty()).unwrap_or_else(|| fallback.as_ref().map(|b| fallback_pixmap(b, n)).unwrap_or_default());
             (n, px)
         })
         .collect()
@@ -590,6 +614,16 @@ mod tests {
     #[test]
     fn tray_uses_the_linux_png_like_the_client() {
         assert_eq!(tray_file(Path::new("/s"), "tray-unread"), Path::new("/s/linux/tray-unread.png"));
+    }
+
+    #[test]
+    fn fallback_icons_differ_per_state() {
+        let base = app_image().expect("window icon");
+        let all: Vec<Pixmap> = ICON_NAMES.iter().map(|n| fallback_pixmap(&base, n)).collect();
+        for (i, a) in all.iter().enumerate() {
+            assert!(all.iter().skip(i + 1).all(|b| a != b), "{}", ICON_NAMES[i]);
+        }
+        assert_eq!(all[0], vec![argb(&base)]);
     }
 
     #[test]
