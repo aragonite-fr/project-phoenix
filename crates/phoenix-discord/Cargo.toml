@@ -33,4 +33,6 @@ anyhow = "1"
 zbus = { version = "5.19", default-features = false, features = ["async-io"] }
 
 [dev-dependencies]
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
+tokio-tungstenite = "0.28"
 gpui = { package = "gpui-pre", version = "=0.3.12", features = ["test-support"] }

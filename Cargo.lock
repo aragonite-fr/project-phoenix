@@ -7606,6 +7606,7 @@ dependencies = [
  "base64 0.23.1",
  "chrono",
  "futures",
+ "futures-util",
  "gpui-pre",
  "keyring",
  "parking_lot 0.13.0",
@@ -7620,6 +7621,7 @@ dependencies = [
  "reqwest",
  "serde_json",
  "tokio",
+ "tokio-tungstenite",
  "tracing",
  "zbus 5.19.0",
 ]

@@ -382,3 +382,14 @@ async fn network_changes_send_an_expedited_heartbeat() {
     h.network_changed(true).unwrap();
     assert_eq!(c.recv_any().await.unwrap()["op"], 40);
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn shutdown_before_hello_never_sends_the_token() {
+    let (l, addr) = bind().await;
+    let (handle, mut rx) = Gateway::spawn(fast_config(&addr));
+    let mut c = Conn::accept(&l).await;
+    handle.shutdown();
+    c.hello(1000).await;
+    assert_eq!(c.recv_any().await, None);
+    timeout(Duration::from_secs(5), async { while rx.recv().await.is_some() {} }).await.expect("events closed");
+}

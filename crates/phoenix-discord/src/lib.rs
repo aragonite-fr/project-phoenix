@@ -104,6 +104,10 @@ fn api_err(e: ApiError) -> BackendError {
     }
 }
 
+fn session_refused() -> BackendError {
+    err(convert::fatal_message(4004, ""))
+}
+
 fn login_err(e: ApiError) -> BackendError {
     if let ApiError::Api { body, .. } = &e
         && body.suspended_user_token.is_some()
@@ -161,9 +165,14 @@ struct Inner {
     store: Arc<dyn TokenStore>,
     saved_token: Mutex<Option<SavedToken>>,
     props: ClientProperties,
+    api_base: String,
+    gateway_url: String,
 }
 
 impl Inner {
+    fn rest(&self, token: &Secret) -> RestClient {
+        RestClient::with_base(Some(token.expose().to_owned()), self.props.clone(), self.api_base.clone())
+    }
     fn emit(&self, ev: AppEvent) {
         if let Some(s) = self.sink.lock().as_ref() {
             s(ev);
@@ -225,6 +234,8 @@ impl DiscordBackend {
                 store,
                 saved_token: Mutex::new(Some(saved_token)),
                 props: ClientProperties::current(),
+                api_base: phoenix_api::rest::API_BASE.to_owned(),
+                gateway_url: phoenix_api::gateway::GATEWAY_URL.to_owned(),
             }),
         }
     }
@@ -282,7 +293,7 @@ async fn connect(inner: Arc<Inner>, token: Secret, remember: bool) -> Result<Rea
     let adding = inner.session.lock().is_some();
     let t0 = Instant::now();
     phoenix_base::perf::mark("connect_start");
-    let rest = RestClient::new(token.expose(), inner.props.clone());
+    let rest = inner.rest(&token);
     rest.set_referer_route(&current_route());
     if !rest.has_discord_cookies() {
         let _ = rest.bootstrap_cookies().await;
@@ -291,6 +302,7 @@ async fn connect(inner: Arc<Inner>, token: Secret, remember: bool) -> Result<Rea
         tokio::spawn(async move { early.fetch_experiments().await.ok() });
     }
     let mut cfg = GatewayConfig::new(token.expose());
+    cfg.url = inner.gateway_url.clone();
     cfg.properties = inner.props.clone();
     cfg.raw_dispatch = (!adding).then(snapshot::hook);
     cfg.derived_qos = qos_store::load(token.expose());
@@ -310,7 +322,17 @@ async fn connect(inner: Arc<Inner>, token: Secret, remember: bool) -> Result<Rea
                 tracing_warn(&format!("Discord unreachable: {e}"));
                 BackendError::offline(phoenix_i18n::t!("login.network_error"))
             }
-            e => api_err(e),
+            e if e.is_unauthorized() => {
+                tracing::warn!(status = 401, "session refused by GET /users/@me, gateway stopped");
+                session_refused()
+            }
+            e => {
+                match &e {
+                    ApiError::Api { status, body, .. } => tracing::warn!(status, code = body.code, "GET /users/@me failed, gateway stopped"),
+                    _ => tracing::warn!("GET /users/@me failed, gateway stopped"),
+                }
+                api_err(e)
+            }
         });
     }
     phoenix_base::perf::span("rest_get_me", t0);
@@ -341,7 +363,10 @@ async fn connect(inner: Arc<Inner>, token: Secret, remember: bool) -> Result<Rea
         Err(err("Gateway closed before READY."))
     })
     .await
-    .map_err(|_| err("Timed out waiting for Discord."))
+    .map_err(|_| {
+        tracing::warn!(timeout = ?READY_TIMEOUT, "timed out waiting for READY");
+        err("Timed out waiting for Discord.")
+    })
     .flatten();
     let ready = match ready {
         Ok(r) => r,
@@ -788,7 +813,7 @@ impl Backend for DiscordBackend {
             })?;
             let Some(tok) = tok else { return Err(err("")) };
             phoenix_base::perf::mark("keyring_loaded");
-            *inner.pre_rest.lock() = Some(RestClient::new(tok.expose(), inner.props.clone()));
+            *inner.pre_rest.lock() = Some(inner.rest(&tok));
             let mut backoff = phoenix_api::rest::backoff::Backoff::new(1000., Some(30_000.), true);
             let res = loop {
                 match connect(inner.clone(), tok.clone(), false).await {
@@ -797,9 +822,15 @@ impl Backend for DiscordBackend {
                 }
             };
             if let Err(e) = &res
-                && e.0 == "Invalid token."
+                && e.0 == session_refused().0
             {
-                let _ = store_op(&inner.store, |s| s.clear()).await;
+                let _ = store_op(&inner.store, move |s| {
+                    if s.load()?.is_some_and(|t| t.expose() == tok.expose()) {
+                        s.clear()?;
+                    }
+                    Ok(())
+                })
+                .await;
             }
             res
         }))
@@ -1239,12 +1270,20 @@ impl Backend for DiscordBackend {
                 msg_cache::clear();
             })
             .await;
-            let res = connect(inner.clone(), tok, true).await;
+            let res = connect(inner.clone(), tok.clone(), true).await;
             if let Err(e) = &res
-                && e.0 == "Invalid token."
+                && e.0 == session_refused().0
             {
-                let _ = store_op(&inner.store, move |s| s.clear_account(id)).await;
-                let _ = tokio::task::spawn_blocking(move || phoenix_model::saved_accounts::forget(id)).await;
+                let cleared = store_op(&inner.store, move |s| {
+                    if !s.load_account(id)?.is_some_and(|t| t.expose() == tok.expose()) {
+                        return Ok(false);
+                    }
+                    s.clear_account(id).map(|()| true)
+                })
+                .await;
+                if cleared == Ok(true) {
+                    let _ = tokio::task::spawn_blocking(move || phoenix_model::saved_accounts::forget(id)).await;
+                }
             }
             res
         })
@@ -2048,6 +2087,9 @@ static ARM_BEFORE_MAIN: extern "C" fn() = {
     }
     arm_before_main
 };
+
+#[cfg(test)]
+mod connect_tests;
 
 #[cfg(test)]
 mod ack_tests {

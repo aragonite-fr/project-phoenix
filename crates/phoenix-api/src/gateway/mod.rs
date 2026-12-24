@@ -708,6 +708,31 @@ impl Runner {
         ws.send(WsMessage::Text(v.to_string().into())).await.map_err(|e| e.to_string())
     }
 
+    async fn send_handshake(ws: &mut Ws, v: &Value) -> Result<(), String> {
+        let kind = if v["op"] == op::RESUME { "RESUME" } else { "IDENTIFY" };
+        Self::send_json(ws, v).await?;
+        tracing::info!(kind, "gateway authentication sent");
+        Ok(())
+    }
+
+    fn stop_requested(&mut self) -> Option<(u16, &'static str)> {
+        loop {
+            match self.cmd_rx.try_recv() {
+                Ok(GatewayCommand::Shutdown) | Err(mpsc::error::TryRecvError::Disconnected) => {
+                    self.session.clear();
+                    return Some((1000, "shutdown"));
+                }
+                Ok(GatewayCommand::Suspend) => return Some((4000, "suspend")),
+                Ok(GatewayCommand::Activity { foregrounded, rtc_connected }) => {
+                    self.qos.update(QosPayload::new(foregrounded, rtc_connected));
+                }
+                Ok(GatewayCommand::ExpeditedHeartbeat { .. }) => {}
+                Ok(c) => self.queue(c),
+                Err(mpsc::error::TryRecvError::Empty) => return None,
+            }
+        }
+    }
+
     fn identify(&self) -> Value {
         let mut properties = self.config.properties.to_value(crate::props::client_app_state());
         if let Some(m) = properties.as_object_mut() {
@@ -792,12 +817,18 @@ impl Runner {
         let deflate = WS_DEFLATE.load(std::sync::atomic::Ordering::Relaxed);
         let connect = crate::rest::net::ws_connect(client, url, self.config.properties.user_agent(), &lang, deflate);
         let mut ws = match timeout_at(deadline, connect).await {
-            Some(Ok(ws)) => ws,
+            Some(Ok(ws)) => {
+                tracing::info!("gateway websocket connected");
+                ws
+            }
             Some(Err(crate::rest::net::WsConnectError::Deflate)) => {
                 WS_DEFLATE.store(false, std::sync::atomic::Ordering::Relaxed);
                 return self.errored("gateway accepted permessage-deflate, reconnecting without it".into());
             }
-            Some(Err(e)) => return self.errored(e.to_string()),
+            Some(Err(e)) => {
+                tracing::warn!(error = %e, "gateway websocket connection failed");
+                return self.errored(e.to_string());
+            }
             None => return self.errored("connect timed out before HELLO".into()),
         };
         let mut z = if self.zlib_only { Inflater::Zlib(ZlibStream::new()) } else { Inflater::Zstd(ZstdStream::new()) };
@@ -834,10 +865,16 @@ impl Runner {
                 }
             }
         };
+        tracing::info!(heartbeat_interval = ?interval, "gateway HELLO received");
+        if let Some((code, reason)) = self.stop_requested() {
+            tracing::info!(code, reason, "gateway stopped before authenticating");
+            Self::close(&mut ws, code, reason).await;
+            return Outcome::Shutdown;
+        }
         self.emit(GatewayEvent::Connected { heartbeat_interval: interval });
 
         let first = self.resume_or_identify();
-        if let Err(e) = Self::send_json(&mut ws, &first).await {
+        if let Err(e) = Self::send_handshake(&mut ws, &first).await {
             return self.errored(e);
         }
 
@@ -892,11 +929,13 @@ impl Runner {
                 }
                 cmd = self.cmd_rx.recv() => match cmd {
                     None | Some(GatewayCommand::Shutdown) => {
+                        tracing::info!(code = 1000, "gateway shutdown requested, closing");
                         Self::close(&mut ws, 1000, "shutdown").await;
                         self.session.clear();
                         return Outcome::Shutdown;
                     }
                     Some(GatewayCommand::Suspend) => {
+                        tracing::info!(code = 4000, "gateway suspended, closing");
                         Self::close(&mut ws, 4000, "suspend").await;
                         return Outcome::Shutdown;
                     }
@@ -984,6 +1023,7 @@ impl Runner {
                             }
                         }
                         op::RECONNECT => {
+                            tracing::info!("gateway server requested reconnect");
                             Self::close(&mut ws, 4000, "reconnect requested").await;
                             self.emit(GatewayEvent::Disconnected { code: None, reason: "server requested reconnect".into() });
                             return Outcome::Reconnect { immediate: true, closed: false };
@@ -999,7 +1039,7 @@ impl Runner {
                                 self.session.seq = None;
                                 self.identify()
                             };
-                            if let Err(e) = Self::send_json(&mut ws, &next).await {
+                            if let Err(e) = Self::send_handshake(&mut ws, &next).await {
                                 return self.errored(e);
                             }
                         }
