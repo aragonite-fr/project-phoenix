@@ -1,5 +1,5 @@
 use gpui::{AnyElement, App, ElementId, Entity, ParentElement, Styled, div};
-use phoenix_ui_kit::a11y::{scoped, veiled};
+use phoenix_ui_kit::a11y::scoped;
 
 use crate::app::PhoenixApp;
 use crate::model::{Embed, Message};
@@ -37,7 +37,10 @@ pub fn media(app: &PhoenixApp, entity: &Entity<PhoenixApp>, m: &Message, cx: &Ap
         .iter()
         .enumerate()
         .map(|(i, a)| scoped(("list-attachment", i), super::attachment(a, cx)))
-        .chain(m.embeds.iter().filter(|e| shows_embed(app, e)).enumerate().map(|(i, e)| veiled(("list-embed", i), covered, super::embed(app, entity, e, cx))))
+        .chain(m.embeds.iter().filter(|e| shows_embed(app, e)).enumerate().map(|(i, e)| {
+            let spoiler = covered.then(|| format!("embed-{}-{i}", m.id.0).into());
+            scoped(("list-embed", i), phoenix_chat_ui::embed::embed_for_msg(app, entity, e, None, spoiler, cx))
+        }))
         .chain(super::invite_embed::render(app, entity, m.author, &m.content, cx).into_iter().enumerate().map(|(i, e)| scoped(("list-invite", i), e)))
         .collect()
 }
@@ -78,5 +81,50 @@ mod tests {
         assert!(!embed_visible(true, false, &gif));
         assert!(embed_visible(true, false, &rich));
         assert!(!embed_visible(false, true, &rich));
+    }
+
+    struct Probe {
+        app: Entity<PhoenixApp>,
+        msg: Message,
+    }
+
+    impl gpui::Render for Probe {
+        fn render(&mut self, _: &mut gpui::Window, cx: &mut gpui::Context<Self>) -> impl gpui::IntoElement {
+            let (entity, msg) = (self.app.clone(), self.msg.clone());
+            let app = entity.read(cx);
+            let text = (!hides_text(app, &msg)).then(|| crate::ui::components::markdown_in(app, &msg.content, &entity, msg.id));
+            div().flex().flex_col().w(gpui::px(600.)).children(body(app, &entity, &msg, text, cx))
+        }
+    }
+
+    fn click_in_list(cx: &mut gpui::TestAppContext, msg: Message, at: (f32, f32)) -> Entity<PhoenixApp> {
+        use crate::{backend::Backend, mock::MockBackend};
+        let backend = std::sync::Arc::new(MockBackend::synchronous());
+        let ready = futures::executor::block_on(backend.login(crate::backend::Credentials::Token("x".into()))).unwrap();
+        cx.update(gpui_component::init);
+        let window = cx.add_window(|w, cx| PhoenixApp::new(backend.clone(), w, cx));
+        window.update(cx, |app, _, cx| app.apply_ready(ready, cx)).unwrap();
+        let app = window.root(cx).unwrap();
+        let probe_app = app.clone();
+        let (_, vcx) = cx.add_window_view(move |_, _| Probe { app: probe_app, msg });
+        vcx.run_until_parked();
+        vcx.simulate_click(gpui::point(gpui::px(at.0), gpui::px(at.1)), gpui::Modifiers::default());
+        vcx.run_until_parked();
+        app
+    }
+
+    #[gpui::test]
+    fn spoiler_text_in_lists_is_covered_until_clicked(cx: &mut gpui::TestAppContext) {
+        let msg = Message { id: crate::model::Id(777), content: "||secret words here||".into(), ..Default::default() };
+        let app = click_in_list(cx, msg, (20., 11.));
+        cx.read(|cx| assert!(app.read(cx).view.revealed.contains(&(crate::model::Id(777), 0))));
+    }
+
+    #[gpui::test]
+    fn spoiler_link_embed_in_lists_is_covered_until_clicked(cx: &mut gpui::TestAppContext) {
+        let embed = Embed { title: Some("linked page".into()), description: Some("about it".into()), ..Default::default() };
+        let msg = Message { id: crate::model::Id(778), content: "||https://example.com/x||".into(), embeds: vec![embed], ..Default::default() };
+        click_in_list(cx, msg, (100., 50.));
+        cx.read(|cx| assert!(phoenix_media::is_revealed(&"embed-778-0".into(), cx)));
     }
 }

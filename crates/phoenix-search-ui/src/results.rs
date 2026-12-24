@@ -137,13 +137,21 @@ pub fn set_query<H: AppHost>(q: &str, window: &mut Window, cx: &mut Context<H>) 
     input.update(cx, |s, cx| s.set_value(q, window, cx));
 }
 
+fn excerpt(content: &str) -> String {
+    if content.contains("||") {
+        content.to_owned()
+    } else {
+        content.chars().take(400).collect()
+    }
+}
+
 fn result_card<H: AppHost>(app: &H, ix: usize, m: &Message, query: &str, cx: &mut Context<H>) -> AnyElement {
     let guild = app.channel_guild(m.channel).or(app.selected_guild());
     let author_cow = app.member_user(guild, m.author);
     let author = author_cow.as_deref();
     let channel = m.channel;
     let id = m.id;
-    let content: String = m.content.chars().take(400).collect();
+    let content = excerpt(&m.content);
     let rich = !content.is_empty();
     let extras: Vec<AnyElement> = app.message_extras(m, cx);
     let shown: SharedString = m
@@ -561,4 +569,16 @@ fn pager<H: AppHost>(cur: u32, pages: u32, cx: &mut Context<H>) -> gpui::Div {
 fn go_page<H: AppHost>(app: &mut H, p: u32, cx: &mut Context<H>) {
     phoenix_ui_kit::scrollbar::handle("search-results").set_offset(gpui::point(gpui::px(0.), gpui::px(0.)));
     rerun(app, |r| r.offset = p.saturating_sub(1) * PAGE, cx);
+}
+
+#[cfg(test)]
+mod excerpt_tests {
+    use super::excerpt;
+
+    #[test]
+    fn long_spoiler_keeps_its_closing_marks() {
+        let long = format!("||{}||", "a".repeat(500));
+        assert_eq!(excerpt(&long), long);
+        assert_eq!(excerpt(&"b".repeat(500)).len(), 400);
+    }
 }

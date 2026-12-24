@@ -810,7 +810,10 @@ pub fn embed_for_msg<H: ChatHost>(app: &H, entity: &Entity<H>, e: &Embed, sel: O
                     .items_center()
                     .justify_center()
                     .child(spoiler_pill(group))
-                    .on_click(move |_, _, cx| media::reveal(key.clone(), cx)),
+                    .on_click(move |_, _, cx| {
+                        cx.stop_propagation();
+                        media::reveal(key.clone(), cx)
+                    }),
             )
         })
         .into_any_element()

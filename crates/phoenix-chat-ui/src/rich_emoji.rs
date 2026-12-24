@@ -203,6 +203,7 @@ pub fn rich_with_emoji_scaled<H: RichEmojiHost>(entity: &Entity<H>, msg: Id, bi:
                     phoenix_text::richtext::ClickTarget::Link(url) => e.update(cx, |a, cx| a.open_link(&shown[ix], url, w, cx)),
                     phoenix_text::richtext::ClickTarget::Spoiler(sp) => {
                         let sp = *sp;
+                        cx.stop_propagation();
                         e.update(cx, |a, cx| a.reveal_spoiler(msg, sp, cx));
                     }
                     phoenix_text::richtext::ClickTarget::Mention(m) => H::mention_click(&e, m, w, cx),

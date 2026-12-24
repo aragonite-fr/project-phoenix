@@ -14,6 +14,7 @@ pub trait RichTextHost: RichEmojiHost + phoenix_backend::state::Slices {
     fn mention_resolver(&self) -> impl MentionResolver + '_;
     fn names(&self) -> impl MentionResolver + '_;
     fn status_revealed(&self, channel: Id, spoiler: usize) -> bool;
+    fn message_revealed(&self, msg: Id, spoiler: usize) -> bool;
     fn reveal_status(&mut self, channel: Id, spoiler: usize, cx: &mut Context<Self>);
 }
 
@@ -249,7 +250,8 @@ fn markdown_lines<H: RichTextHost>(
     line: Option<f32>,
 ) -> AnyElement {
     let k = if reduced { 0.875 } else { 1. };
-    let (parsed, mut blocks, _, _, _) = richtext::build(text, &app.names(), app.my_id(), &|_| true);
+    let revealed = |i: usize| ctx.is_none_or(|(_, msg)| app.message_revealed(msg, i));
+    let (parsed, mut blocks, _, _, _) = richtext::build(text, &app.names(), app.my_id(), &revealed);
     if let Some(hl) = hl {
         richtext::apply_highlights(&parsed, &mut blocks, hl);
     }
@@ -317,7 +319,7 @@ fn markdown_lines<H: RichTextHost>(
 
 fn text_el<H: RichTextHost>(ctx: Option<(&Entity<H>, Id)>, bi: usize, t: richtext::RichText, k: f32) -> AnyElement {
     match ctx {
-        Some((e, msg)) if !t.emoji.is_empty() || t.has_mention() => rich_with_emoji_scaled(e, msg, bi, &t, k),
+        Some((e, msg)) if !t.emoji.is_empty() || t.has_mention() || t.click_targets.iter().any(|x| matches!(x, richtext::ClickTarget::Spoiler(_))) => rich_with_emoji_scaled(e, msg, bi, &t, k),
         None if !t.emoji.is_empty() => rich_static(&t, 16. * k, 22. * k),
         _ => div().child(StyledText::new(t.text).with_runs(t.runs)).into_any_element(),
     }

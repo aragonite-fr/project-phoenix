@@ -255,6 +255,7 @@ impl PhoenixApp {
 
     pub fn reveal_spoiler(&mut self, msg: Id, spoiler: usize, cx: &mut Context<Self>) {
         self.view.revealed.insert((msg, spoiler));
+        cx.notify();
         let Some(ch) = self.sel.channel else { return };
         if let Some(m) = self
             .messages

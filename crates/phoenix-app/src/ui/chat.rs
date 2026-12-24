@@ -261,8 +261,6 @@ pub(crate) fn attachment(a: &Attachment, cx: &App) -> AnyElement {
     phoenix_chat_ui::embed::attachment::<PhoenixApp>(a, cx)
 }
 
-pub(crate) use phoenix_chat_ui::embed::embed;
-
 pub(crate) fn reply_placeholder(app: &PhoenixApp, referenced: Option<&crate::model::Message>, voice: bool, preview_empty: bool) -> (Option<&'static str>, Option<crate::ui::call_toasts::Trailing>) {
     match referenced {
         Some(m) => crate::ui::call_toasts::placeholder(m, app.nav.is_blocked(m.author), app.nav.is_ignored(m.author)),

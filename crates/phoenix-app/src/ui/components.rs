@@ -45,6 +45,9 @@ impl phoenix_chat_ui::rich_text_view::RichTextHost for PhoenixApp {
     }    fn status_revealed(&self, channel: Id, spoiler: usize) -> bool {
         self.view.revealed.contains(&(channel, spoiler))
     }
+    fn message_revealed(&self, msg: Id, spoiler: usize) -> bool {
+        self.view.revealed.contains(&(msg, spoiler))
+    }
     fn reveal_status(&mut self, channel: Id, spoiler: usize, cx: &mut gpui::Context<Self>) {
         self.view.revealed.insert((channel, spoiler));
         cx.notify();

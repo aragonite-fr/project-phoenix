@@ -442,6 +442,7 @@ pub fn apply_highlights(parsed: &[Block], blocks: &mut [RBlock], hl: &crate::sea
             .filter(|s| s.style.has(Style::TIMESTAMP) || s.style.has(Style::SOUNDBOARD))
             .map(|s| s.range.clone())
             .chain(t.emoji.iter().map(|(r, _)| r.clone()))
+            .chain(t.click_ranges.iter().zip(&t.click_targets).filter(|(_, x)| matches!(x, ClickTarget::Spoiler(_))).map(|(r, _)| r.clone()))
             .collect();
         let ranges: Vec<Range<usize>> = hl
             .ranges(&t.text)
@@ -685,5 +686,24 @@ mod emoji_tests {
             total_blocks += blocks.len();
         }
         assert!(total_blocks >= 5000);
+    }
+}
+
+#[cfg(test)]
+mod highlight_tests {
+    use super::*;
+
+    #[test]
+    fn search_highlight_skips_covered_spoilers() {
+        let hl = crate::search_highlight::Highlighter::new("secret", false);
+        let marked = |revealed: bool| {
+            let parsed = markdown::parse("||secret||", &markdown::NoResolve);
+            let mut blocks = render_blocks(&parsed, &|_| revealed, c(Palette::TEXT_NORMAL));
+            apply_highlights(&parsed, &mut blocks, &hl);
+            let mark = Some(ca(crate::search_highlight::HIGHLIGHT_RGBA));
+            blocks.iter().filter_map(RBlock::text).any(|t| t.runs.iter().any(|r| r.background_color == mark))
+        };
+        assert!(!marked(false));
+        assert!(marked(true));
     }
 }
