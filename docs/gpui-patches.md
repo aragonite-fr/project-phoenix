@@ -55,13 +55,17 @@ device pixels at paint, so they close with no drift.
 
 ## How the patch is wired (shared build cache)
 
-`Cargo.toml` patches `gpui-pre` with a **git rev of this repository**, not a path.
-Cargo gives a path dependency a different package id in every checkout or worktree, which
-rebuilt GPUI and everything above it (gpui-component, the platform crates…) once per worktree.
-A git rev has one id everywhere, so all checkouts share one compiled GPUI.
+`Cargo.toml` patches `gpui-pre`, `gpui-pre-linux` and `gpui-pre-windows` with the **path** of their copy in
+`vendor/`, and `gpui-pre-wgpu` and `gpui-base` with a git rev of the upstream repository. Cargo gives a path
+dependency a different package id in every checkout or worktree, so GPUI and everything above it
+(gpui-component, the platform crates…) is compiled again in each copy of the repository, even with a shared
+target directory.
 
-After changing `vendor/gpui-pre`: commit and push it, then set `rev` in `Cargo.toml`
-to that commit and run `cargo update -p gpui-pre`.
+A change in one of the three path crates is built as it is. A path crate also loses Cargo's `--cap-lints`:
+its warnings are shown.
+
+After changing a crate taken from a git rev: commit and push it, then set `rev` in `Cargo.toml` to that
+commit and run `cargo update -p <crate>`.
 
 ## 3. Paint only the children that were prepainted (`src/elements/div.rs`, `src/element.rs`)
 
@@ -1008,3 +1012,12 @@ Rev: `e3a3b9087` (`gpui-perf-scroll-2` branch of origin), on top of `21ce35663`.
 - **Tests.** `rasterizes_a_blur_only_svg_at_low_resolution` and `keeps_full_resolution_when_sharp_shapes_sit_next_to_a_blur` in `svg_renderer.rs`.
 - **Other SVGs checked.** Of the 85 remote SVGs the crates reference, four have blurs: the Nitro backdrop (fixed here), the Themes perk art (σ 0.36 and 3.3 on small shadows next to sharp art), the login artwork (σ 1.5 and 3 inside detailed art) and the community intro house (σ 8 next to sharp art). The last three keep their full resolution: their blurs sit next to sharp content and are small.
 Rev: `5ca1e8fb8` (`gpui-svg-blur` branch of origin), on top of `e3a3b9087`.
+
+## 33. Identical frames are not presented (`src/window.rs` `Window::draw`, `TrackedAtlas`, `src/scene.rs` `Scene::renders_like`)
+
+- **Cause.** `handle_event` notifies after nearly every gateway event (`crates/phoenix-app/src/app/events.rs:281`), and `Window::draw` asked for a present unconditionally (`vendor/gpui-pre/src/window.rs:4025` before this patch, `self.needs_present.set(true)` at the end of `draw`). On a busy account, tens of events a second that change nothing on screen rasterized the whole window all the time.
+- **What.** `draw` asks for a present only when the new scene differs from the previous one or the atlas changed (a tile added, rewritten or removed). A scene with surfaces always counts as different. A frame request still presents when the platform requires it (expose), after a forced render, during high rate input, and after a resize, a visibility or a background appearance change.
+- **Failed present.** Every redraw used to repair a frame the surface had refused. `PlatformWindow::presentation_failed` now keeps the request alive: X11 (`gpui-pre-linux`) reports the `false` of the wgpu renderer, Windows (`gpui-pre-windows`) the error of the DirectX renderer. Wayland already asks for it through `require_presentation`.
+- **Measure** (demo backend, Xvfb and llvmpipe, 1280×800, 40 invisible presence updates a second, CPU of one core over 30 s). Debug build: 598 % before, 89 % after, all of it on the main thread. Release build after: 48 %. At rest without events: 0.4 % before and after (debug).
+- **Left.** The view is still laid out and painted on every event.
+- **Tests.** `crates/phoenix-ui-kit/tests/identical_frames.rs`.

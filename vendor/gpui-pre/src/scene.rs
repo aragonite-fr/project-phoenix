@@ -577,6 +577,32 @@ impl Scene {
             .and_then(|index| self.glyph_gradients.get(index as usize))
     }
 
+    pub(crate) fn renders_like(&self, other: &Scene) -> bool {
+        self.surfaces.is_empty()
+            && other.surfaces.is_empty()
+            && self.shadows == other.shadows
+            && self.quads == other.quads
+            && self.paths == other.paths
+            && self.underlines == other.underlines
+            && self.monochrome_sprites == other.monochrome_sprites
+            && self.subpixel_sprites == other.subpixel_sprites
+            && self.polychrome_sprites == other.polychrome_sprites
+            && self.backdrop_blurs == other.backdrop_blurs
+            && self.glyph_gradients == other.glyph_gradients
+            && self.glyph_gradient_scrolls == other.glyph_gradient_scrolls
+            && self.glyph_animations == other.glyph_animations
+            && self.sprite_sequences == other.sprite_sequences
+            && self.cutouts == other.cutouts
+            && self.transitions == other.transitions
+            && self.shadow_transitions == other.shadow_transitions
+            && self.quad_transitions == other.quad_transitions
+            && self.path_transitions == other.path_transitions
+            && self.underline_transitions == other.underline_transitions
+            && self.monochrome_transitions == other.monochrome_transitions
+            && self.subpixel_transitions == other.subpixel_transitions
+            && self.polychrome_transitions == other.polychrome_transitions
+    }
+
     pub fn replay(&mut self, range: Range<usize>, prev_scene: &Scene) {
         let previous = self.current_transition;
         let root = self.current_transition;
@@ -1102,7 +1128,7 @@ impl PrimitiveBatch {
     }
 }
 
-#[derive(Default, Debug, Copy, Clone)]
+#[derive(Default, Debug, Copy, Clone, PartialEq)]
 #[repr(C)]
 #[expect(missing_docs)]
 pub struct Quad {
@@ -1122,7 +1148,7 @@ impl From<Quad> for Primitive {
     }
 }
 
-#[derive(Debug, Copy, Clone)]
+#[derive(Debug, Copy, Clone, PartialEq)]
 #[repr(C)]
 #[expect(missing_docs)]
 pub struct Underline {
@@ -1141,7 +1167,7 @@ impl From<Underline> for Primitive {
     }
 }
 
-#[derive(Debug, Copy, Clone)]
+#[derive(Debug, Copy, Clone, PartialEq)]
 #[repr(C)]
 #[expect(missing_docs)]
 pub struct Shadow {
@@ -1278,7 +1304,7 @@ impl Default for TransformationMatrix {
     }
 }
 
-#[derive(Copy, Clone, Debug)]
+#[derive(Copy, Clone, Debug, PartialEq)]
 #[repr(C)]
 #[expect(missing_docs)]
 pub struct MonochromeSprite {
@@ -1395,7 +1421,7 @@ impl From<MonochromeSprite> for Primitive {
     }
 }
 
-#[derive(Copy, Clone, Debug)]
+#[derive(Copy, Clone, Debug, PartialEq)]
 #[repr(C)]
 #[expect(missing_docs)]
 pub struct SubpixelSprite {
@@ -1414,7 +1440,7 @@ impl From<SubpixelSprite> for Primitive {
     }
 }
 
-#[derive(Copy, Clone, Debug)]
+#[derive(Copy, Clone, Debug, PartialEq)]
 #[repr(C)]
 #[expect(missing_docs)]
 pub struct PolychromeSprite {
@@ -1448,7 +1474,7 @@ pub struct PaintSurface {
 /// renderer copies what is already drawn under `bounds`, blurs it with a separable
 /// gaussian of standard deviation `sigma` (device pixels) at reduced resolution, with
 /// mirrored edges like Chromium, and draws it back clipped to `corner_radii`.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 #[allow(missing_docs)]
 pub struct BackdropBlur {
     pub order: DrawOrder,
@@ -1476,7 +1502,7 @@ impl From<PaintSurface> for Primitive {
 pub struct PathId(pub usize);
 
 /// A line made up of a series of vertices and control points.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 #[expect(missing_docs)]
 pub struct Path<P: Clone + Debug + Default + PartialEq> {
     pub id: PathId,
@@ -1620,7 +1646,7 @@ impl From<Path<ScaledPixels>> for Primitive {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 #[repr(C)]
 #[expect(missing_docs)]
 pub struct PathVertex<P: Clone + Debug + Default + PartialEq> {

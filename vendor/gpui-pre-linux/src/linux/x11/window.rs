@@ -285,6 +285,7 @@ pub struct X11WindowState {
     visibility: WindowVisibility,
     hovered: bool,
     force_render_after_recovery: bool,
+    presentation_failed: bool,
     fullscreen: bool,
     client_side_decorations_supported: bool,
     decorations: WindowDecorations,
@@ -844,6 +845,7 @@ impl X11WindowState {
                 visibility: WindowVisibility::Hidden,
                 hovered: false,
                 force_render_after_recovery: false,
+                presentation_failed: false,
                 fullscreen: false,
                 maximized_vertical: false,
                 maximized_horizontal: false,
@@ -1775,11 +1777,16 @@ impl PlatformWindow for X11Window {
             return;
         }
 
-        renderer.draw(scene);
+        // PHOENIX PATCH (identical frames)
+        inner.presentation_failed = !renderer.draw(scene);
 
         if renderer.needs_redraw() {
             inner.force_render_after_recovery = true;
         }
+    }
+
+    fn presentation_failed(&self) -> bool {
+        self.0.state.borrow().presentation_failed
     }
 
     fn sprite_atlas(&self) -> Arc<dyn PlatformAtlas> {

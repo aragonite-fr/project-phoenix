@@ -8,7 +8,7 @@ use crate::subscription::SingleSubscriberSet;
 use crate::taffy::TaffyLayoutEngine;
 use crate::{
     Action, AnyDrag, AnyElement, AnyImageCache, AnyTooltip, AnyView, App, AppContext, Arena, Asset,
-    AsyncWindowContext, AtlasTile, AvailableSpace, Background, BorderStyle, Bounds, BoxShadow,
+    AsyncWindowContext, AtlasKey, AtlasTile, AvailableSpace, Background, BorderStyle, Bounds, BoxShadow,
     Capslock, Context, Corners, CursorHideMode, CursorStyle, Decorations, DevicePixels,
     DispatchActionListener, DispatchNodeId, DispatchTree, DisplayId, Edges, Effect, Entity,
     EntityId, EventEmitter, FileDropEvent, FontId, Global, GlobalElementId, GlyphId, GpuSpecs,
@@ -60,7 +60,7 @@ use std::{
     rc::Rc,
     sync::{
         Arc, Weak,
-        atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst},
+        atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering::SeqCst},
     },
     thread::AccessError,
     time::Duration,
@@ -1273,6 +1273,48 @@ enum InputModality {
     Touch,
 }
 
+// PHOENIX PATCH (identical frames): counts the changes to the atlas, so that a scene equal to
+// the previous one is not taken for the same pixels when a tile was rewritten or reused.
+struct TrackedAtlas {
+    atlas: Arc<dyn PlatformAtlas>,
+    changes: Arc<AtomicU64>,
+}
+
+impl PlatformAtlas for TrackedAtlas {
+    fn get_or_insert_with<'a>(
+        &self,
+        key: AtlasKey,
+        build: &mut dyn FnMut() -> Result<Option<(Size<DevicePixels>, Cow<'a, [u8]>)>>,
+    ) -> Result<Option<AtlasTile>> {
+        self.atlas.get_or_insert_with(key, &mut || {
+            self.changes.fetch_add(1, SeqCst);
+            build()
+        })
+    }
+
+    fn remove(&self, key: &AtlasKey) {
+        self.changes.fetch_add(1, SeqCst);
+        self.atlas.remove(key);
+    }
+
+    fn get_or_replace_stream<'a>(
+        &self,
+        stream: u64,
+        key: AtlasKey,
+        build: &mut dyn FnMut() -> Result<Option<(Size<DevicePixels>, Cow<'a, [u8]>)>>,
+    ) -> Result<Option<AtlasTile>> {
+        self.atlas.get_or_replace_stream(stream, key, &mut || {
+            self.changes.fetch_add(1, SeqCst);
+            build()
+        })
+    }
+
+    #[cfg(any(test, feature = "test-support", feature = "bench-support"))]
+    fn contains(&self, key: &AtlasKey) -> bool {
+        self.atlas.contains(key)
+    }
+}
+
 /// Holds the state for a specific window.
 pub struct Window {
     pub(crate) handle: AnyWindowHandle,
@@ -1284,6 +1326,8 @@ pub struct Window {
     is_resizable: bool,
     is_minimizable: bool,
     sprite_atlas: Arc<dyn PlatformAtlas>,
+    atlas_changes: Arc<AtomicU64>,
+    drawn_atlas_changes: u64,
     text_system: Rc<WindowTextSystem>,
     text_rendering_mode: Rc<Cell<TextRenderingMode>>,
     text_gradient: Option<(crate::GlyphGradient, Hsla, crate::GlyphGradientScroll)>,
@@ -1776,7 +1820,11 @@ impl Window {
         }
 
         let display_id = platform_window.display().map(|display| display.id());
-        let sprite_atlas = platform_window.sprite_atlas();
+        let atlas_changes = Arc::new(AtomicU64::new(0));
+        let sprite_atlas: Arc<dyn PlatformAtlas> = Arc::new(TrackedAtlas {
+            atlas: platform_window.sprite_atlas(),
+            changes: atlas_changes.clone(),
+        });
         let mouse_position = platform_window.mouse_position();
         let modifiers = platform_window.modifiers();
         let capslock = platform_window.capslock();
@@ -2119,7 +2167,9 @@ impl Window {
                                     window.refresh();
                                 }
                                 let arena_clear_needed = window.draw(cx);
-                                window.present();
+                                if needs_present || force_render || window.needs_present.get() {
+                                    window.present();
+                                }
                                 arena_clear_needed.clear(cx);
                             })
                             .with_context(|| {
@@ -2437,6 +2487,8 @@ impl Window {
             is_resizable,
             is_minimizable,
             sprite_atlas,
+            atlas_changes,
+            drawn_atlas_changes: 0,
             text_system,
             text_rendering_mode: cx.text_rendering_mode.clone(),
             text_gradient: None,
@@ -2586,6 +2638,7 @@ impl Window {
         let visibility = self.platform_window.visibility();
         if self.visibility != visibility {
             self.visibility = visibility;
+            self.needs_present.set(true);
             #[cfg(feature = "profiler")]
             profiler::journal::record_window_visibility(self.handle.window_id(), visibility);
             self.visibility_observers
@@ -3148,6 +3201,7 @@ impl Window {
         let k = self.page_zoom;
         self.mouse_position = self.platform_window.mouse_position().map(|v| v * (1.0 / k));
 
+        self.needs_present.set(true);
         self.refresh();
 
         self.bounds_observers
@@ -3468,6 +3522,7 @@ impl Window {
     pub fn set_background_appearance(&self, background_appearance: WindowBackgroundAppearance) {
         self.platform_window
             .set_background_appearance(background_appearance);
+        self.needs_present.set(true);
     }
 
     /// Mark the window as dirty at the platform level.
@@ -3972,6 +4027,12 @@ impl Window {
         let previous_focus_path = self.rendered_frame.focus_path();
         let previous_window_active = self.rendered_frame.window_active;
         mem::swap(&mut self.rendered_frame, &mut self.next_frame);
+        let atlas_changes = self.atlas_changes.load(SeqCst);
+        if mem::replace(&mut self.drawn_atlas_changes, atlas_changes) != atlas_changes
+            || !self.rendered_frame.scene.renders_like(&self.next_frame.scene)
+        {
+            self.needs_present.set(true);
+        }
         self.next_frame.clear();
         let current_focus_path = self.rendered_frame.focus_path();
         let current_window_active = self.rendered_frame.window_active;
@@ -4022,7 +4083,6 @@ impl Window {
         if self.focus != focus_before_listeners {
             self.refresh();
         }
-        self.needs_present.set(true);
 
         #[cfg(feature = "profiler")]
         {
@@ -4076,7 +4136,9 @@ impl Window {
             !self.next_frame_callbacks.borrow().is_empty(),
         );
         self.needs_present.set(false);
-        if self.rendered_frame.scene.scrolls_gradients(gradient_time) {
+        if self.platform_window.presentation_failed()
+            || self.rendered_frame.scene.scrolls_gradients(gradient_time)
+        {
             self.needs_present.set(true);
             self.platform_window.schedule_frame();
             self.invalidator.wake_platform();
