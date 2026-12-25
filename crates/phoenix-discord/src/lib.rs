@@ -422,7 +422,8 @@ async fn connect(inner: Arc<Inner>, token: Secret, remember: bool) -> Result<Rea
     let prefs = Prefs::from_ready(&ready);
     let data = convert::build_ready(&cache, &ready, &prefs);
     phoenix_base::perf::span("ready_built", t0);
-    let adapter = Adapter::new(ready.user.id, prefs);
+    let mut adapter = Adapter::new(ready.user.id, prefs);
+    adapter.note_ready_status(&ready);
     let data = start_session(&inner, rest, gateway, cache, &ready, adapter, rx, data);
     if let Some(s) = inner.session.lock().clone() {
         self_presence::resend(&s);
@@ -644,6 +645,7 @@ async fn pump(inner: Arc<Inner>, s: Arc<Session>, mut rx: UnboundedReceiver<Gate
                 let mut a = s.adapter.lock();
                 let authors = a.take_authors();
                 *a = Adapter::new(r.user.id, prefs);
+                a.note_ready_status(r);
                 authors
             };
             let selected = *s.selected_channel.lock();
@@ -651,6 +653,7 @@ async fn pump(inner: Arc<Inner>, s: Arc<Session>, mut rx: UnboundedReceiver<Gate
             s.subs.new_session(&s.gateway, selected_guild);
             inner.emit(AppEvent::Connection(true));
             inner.emit(AppEvent::Resync(phoenix_backend::types::commands::Resync(data)));
+            convert::self_activities(r).into_iter().chain(convert::self_status(r)).for_each(|e| inner.emit(e));
             nav::snapshot(&s.cache, r).into_iter().for_each(|e| inner.emit(e));
             for (g, mut ids) in authors {
                 ids.drain(..ids.len().saturating_sub(100));

@@ -138,7 +138,7 @@ fn app_label(e: &AppEvent) -> &'static str {
         AppEvent::Nav(_) => "Nav",
         AppEvent::MemberListRows { .. } => "MemberListRows",
         AppEvent::Activities { .. } => "Activities",
-        AppEvent::PresenceReset => "PresenceReset",
+        AppEvent::PresenceReset(_) => "PresenceReset",
         AppEvent::Parity(_) => "Parity",
         _ => "other",
     }

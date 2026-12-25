@@ -97,12 +97,12 @@ mod tests {
         let s = seen.clone();
         let raw: EventSink = Arc::new(move |_| *s.lock().unwrap() += 1);
         let old = gated(raw);
-        old(phoenix_backend::backend::AppEvent::PresenceReset);
+        old(phoenix_backend::backend::AppEvent::PresenceReset(phoenix_model::Id(1)));
         assert_eq!(*seen.lock().unwrap(), 1);
         let new = fresh_sink().unwrap();
-        old(phoenix_backend::backend::AppEvent::PresenceReset);
+        old(phoenix_backend::backend::AppEvent::PresenceReset(phoenix_model::Id(1)));
         assert_eq!(*seen.lock().unwrap(), 1);
-        new(phoenix_backend::backend::AppEvent::PresenceReset);
+        new(phoenix_backend::backend::AppEvent::PresenceReset(phoenix_model::Id(1)));
         assert_eq!(*seen.lock().unwrap(), 2);
     }
 

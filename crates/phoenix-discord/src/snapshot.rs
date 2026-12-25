@@ -333,6 +333,7 @@ fn load(fresh: bool, hint_tx: mpsc::Sender<Option<ResumeState>>) -> Option<Loade
     let GatewayEvent::Ready(ready) = ev else { return None };
     let me = convert::id(ready.user.id);
     let mut adapter = Adapter::new(ready.user.id, convert::Prefs::from_ready(&ready));
+    adapter.note_ready_status(&ready);
     let mut people = Vec::new();
     if let Some(sup) = supplemental {
         let ev = parse_dispatch("READY_SUPPLEMENTAL", &sup);
@@ -362,12 +363,12 @@ fn load(fresh: bool, hint_tx: mpsc::Sender<Option<ResumeState>>) -> Option<Loade
 
 fn presence_events(events: Vec<AppEvent>) -> impl Iterator<Item = AppEvent> {
     events.into_iter().filter(|e| {
-        matches!(e, AppEvent::PresenceReset | AppEvent::PresenceUpdate { .. } | AppEvent::Activities { .. } | AppEvent::Nav(NavEvent::Activity { .. }))
+        matches!(e, AppEvent::PresenceReset(_) | AppEvent::PresenceUpdate { .. } | AppEvent::Activities { .. } | AppEvent::Nav(NavEvent::Activity { .. }))
     })
 }
 
 fn compact_people(people: &mut Vec<AppEvent>, me: Id) {
-    let reset = people.iter().rposition(|e| matches!(e, AppEvent::PresenceReset));
+    let reset = people.iter().rposition(|e| matches!(e, AppEvent::PresenceReset(_)));
     let key = |e: &AppEvent| match e {
         AppEvent::PresenceUpdate { user, .. } if *user != me => Some((0u8, *user)),
         AppEvent::Activities { user, .. } if *user != me => Some((1, *user)),
@@ -536,7 +537,7 @@ mod tests {
             nav(2, Some("a")),
             pu(1, Presence::Idle),
             pu(3, Presence::Online),
-            AppEvent::PresenceReset,
+            AppEvent::PresenceReset(me),
             pu(2, Presence::Dnd),
             pu(1, Presence::Online),
             nav(2, None),
@@ -549,7 +550,7 @@ mod tests {
                 AppEvent::PresenceUpdate { user, presence } => format!("p{}:{presence:?}", user.0),
                 AppEvent::Activities { user, .. } => format!("a{}", user.0),
                 AppEvent::Nav(NavEvent::Activity { user, activity }) => format!("n{}:{activity:?}", user.0),
-                AppEvent::PresenceReset => "reset".into(),
+                AppEvent::PresenceReset(_) => "reset".into(),
                 _ => "other".into(),
             })
             .collect();

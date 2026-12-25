@@ -211,6 +211,12 @@ fn send_with(s: &Arc<super::Session>, force: bool) {
         l.payload(now_ms(), |e| emoji_animated(&s.cache, e))
     };
     let gate = SENT.lock().gate(&p, force, Instant::now());
+    let decision = match gate {
+        Gate::Send => "send",
+        Gate::Skip => "skip",
+        Gate::Wait(_) => "wait",
+    };
+    tracing::info!(status = super::convert::status_label(Some(&p.status)), force, decision, "self presence");
     match gate {
         Gate::Send => {
             let _ = s.gateway.send(GatewayCommand::UpdatePresence(p));

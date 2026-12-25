@@ -228,7 +228,7 @@ pub enum AppEvent {
     VoiceEffect(crate::types::soundboard::Effect),
     MemberListRows { guild: Id, rows: Vec<crate::types::presence::ListEntry> },
     Activities { user: Id, activities: Vec<crate::types::presence::Activity> },
-    PresenceReset,
+    PresenceReset(Id),
     RemoteAuth(crate::types::auth::RemoteAuthUpdate),
     Resync(crate::types::commands::Resync),
     Parity(crate::types::commands_state::ParityEvent),

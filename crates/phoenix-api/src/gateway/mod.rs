@@ -890,11 +890,14 @@ impl Runner {
         loop {
             if self.healthy {
                 while let Some(cmd) = self.pending.pop_front() {
-                    if let Some(p) = Self::command_payload(&cmd)
-                        && let Err(e) = Self::send_json(&mut ws, &p).await
-                    {
-                        self.pending.push_front(cmd);
-                        return self.errored(e);
+                    if let Some(p) = Self::command_payload(&cmd) {
+                        if let Err(e) = Self::send_json(&mut ws, &p).await {
+                            self.pending.push_front(cmd);
+                            return self.errored(e);
+                        }
+                        if matches!(cmd, GatewayCommand::UpdatePresence(_)) {
+                            tracing::info!("op 3 sent");
+                        }
                     }
                 }
             }

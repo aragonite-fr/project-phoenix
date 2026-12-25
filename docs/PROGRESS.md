@@ -14,7 +14,7 @@ Recount of 02/12: every "present, not verified" feature was checked against the 
 
 Update of 28/11 (overnight QA): the #phoenix test channel, deleted on 27/11, was recreated identically (`1576039645127385188`). The whole input QA in `docs/qa.md` passes again (39/39), and seven features move to "verified for real" through real writes in that channel, checked with GET: polls (creation and vote), GIFs, forwarding, threads, polls and scheduled messages, pins, voice message (generated tone) and keyboard shortcuts.
 
-<!-- real-progress {"score":87.1,"low":83.1,"high":92.0,"features":122,"verified":90,"unverified":27,"broken":2,"missing":3,"critical":26,"critical_verified":23,"critical_broken":2,"parity_rows":3303,"parity_done":3238,"at":"2026-12-25"} -->
+<!-- real-progress {"score":86.8,"low":82.6,"high":91.8,"features":122,"verified":89,"unverified":28,"broken":2,"missing":3,"critical":26,"critical_verified":23,"critical_broken":2,"parity_rows":3303,"parity_done":3238,"at":"2026-12-25"} -->
 
 ## Result
 
@@ -33,7 +33,7 @@ The parity rows measure the inventoried details; the feature table weighs what a
 
 ## Method
 
-On 10/12 the user dropped pixel-perfect work: the goal is a usable, stable and optimized client that looks roughly like the official one, so no pixel measurement is needed to count something as done. A parity row counts as done when it is ✅, whatever its proof; ⚠ stays partial, ❌ broken and ➖ missing (not applicable). A feature of the table below is verified when it exists and works in the app: seen on the real account, or merged and exercised on an int-bin build (demo, the shared automation instance, or the demo regression and release passes of 11/12); "verified for real" marks the real-account proofs, "verified" the int-bin ones. "present, not verified" means the code exists but nobody exercised it on a build, "known broken" that a test or the user saw it fail with no fix proven since, and "missing" that it is not in the code. Weights are critical ×5, important ×2, detail ×1 (26, 61 and 35 features, total 287), points are 1 for verified, 0.25 / 0.5 / 0.75 (low / central / high) for present, 0 / 0 / 0.25 for known broken and 0 for missing, and the score is the weighted sum over 287. Since 23/12 (objective of 100%), an answer from a simulated server is not enough to verify a feature that depends on Discord or another person.
+On 10/12 the user dropped pixel-perfect work: the goal is a usable, stable and optimized client that looks roughly like the official one, so no pixel measurement is needed to count something as done. A parity row counts as done when it is ✅, whatever its proof; ⚠ stays partial, ❌ broken and ➖ missing (not applicable). A feature of the table below is verified when it exists and works in the app: seen on the real account, or merged and exercised on an int-bin build (demo, the shared automation instance, or the demo regression and release passes of 11/12); "verified for real" marks the real-account proofs, "verified" the int-bin ones. "present, not verified" means the code exists but nobody exercised it on a build, or it was proven only against a simulated server, or the attempt gave no conclusive result, "known broken" that a test or the user saw it fail with no fix proven since, and "missing" that it is not in the code. Weights are critical ×5, important ×2, detail ×1 (26, 61 and 35 features, total 287), points are 1 for verified, 0.25 / 0.5 / 0.75 (low / central / high) for present, 0 / 0 / 0.25 for known broken and 0 for missing, and the score is the weighted sum over 287. Since 23/12 (objective of 100%), an answer from a simulated server is not enough to verify a feature that depends on Discord or another person.
 
 ## Critical daily flows
 
@@ -74,7 +74,7 @@ The user's build at audit time (`766fa7ba`) contains neither the scrolling fixes
 Sorted by impact (weight × distance to "verified for real"), from the table below:
 
 1. Voice: switching channel (known broken, fix unproven)
-2. Own status visible to others (fix never verified from another account)
+2. Own status visible to others (the account set to Invisible was displayed Online at connection; fix not rechecked on a real account)
 3. Long-session stability on the real account (measured in demo only; see row 118)
 4. QR, SMS, WebAuthn and backup-code login, and sending a DM on the real account: never traced
 5. Activities (missing: no web view), camera backgrounds (missing)
@@ -100,8 +100,8 @@ The work backlog drawn from this list is kept outside the repository.
 
 | # | feature | weight | state | proof |
 |---|---|---|---|---|
-| 8 | Own status broadcast to others (online, idle, DND, invisible) | critical | known broken | 25/12/2026, test account, real binary (db9ae535): choosing Online made the server widget count the account present, so the status is sent; the account was set to Invisible and Phoenix displayed Online at connection (the member list alone showed it offline), still unfixed; DND applied in the app but not confirmed from outside (widget cache); idle not tried |
-| 9 | Custom status | important | verified | demo 23/12/2026: profile card, Add Status, typed "Coding in Rust", Save, reopened the card and the bubble shows the text (`captures/st-1..4`); the expiry choice, the emoji and the status seen by another account were not exercised, never run on a real account; 02/12: status emoji picker checked on the demo only (`compare/status-emoji/*.png`, popouts.md), nothing saved |
+| 8 | Own status broadcast to others (online, idle, DND, invisible) | critical | known broken | 25/12/2026, test account, real binary (db9ae535): choosing Online made the server widget count the account present, so the status is sent; the account was set to Invisible and Phoenix displayed Online at connection (the member list alone showed it offline), unfixed in that build; DND applied in the app but not confirmed from outside (widget cache); idle not tried; fix of 25/12, proven by unit tests only and not rechecked on a real account: the status and custom status received before the session data are no longer erased by the presence reset, a single gateway session gives the account its status, its own member row no longer forces Online and a reconnection sends them again |
+| 9 | Custom status | important | present, not verified | demo 23/12/2026: profile card, Add Status, typed "Coding in Rust", Save, reopened the card and the bubble shows the text (`captures/st-1..4`); the expiry choice, the emoji and the status seen by another account were not exercised, never run on a real account; 02/12: status emoji picker checked on the demo only (`compare/status-emoji/*.png`, popouts.md), nothing saved |
 | 10 | Others' statuses and activities (game, music, stream) | important | verified for real | real_shots renders of the member list and DMs (25-26/11), display only |
 
 ### Navigation

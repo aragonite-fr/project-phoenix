@@ -212,6 +212,9 @@ impl PhoenixApp {
         for (u, a) in known_activities {
             self.people.activities.entry(u).or_insert(a);
         }
+        if self.me.id != r.me.id {
+            self.presence = Presence::Online;
+        }
         self.me = r.me;
         if let Some(p) = mine_status {
             self.presence = p;
@@ -627,6 +630,53 @@ mod trap_tests {
                 assert_ne!(app.guild_target(Some(g)), Some(text[0]));
                 app.select_guild(Some(g), cx);
                 assert!(app.sel.channel.is_none_or(|c| !app.is_trap_channel(c)));
+            })
+            .unwrap();
+    }
+
+    #[gpui::test]
+    fn my_status_and_custom_status_survive_a_presence_reset_before_ready(cx: &mut gpui::TestAppContext) {
+        use crate::{backend::AppEvent, presence::ActivityKind};
+        use phoenix_model::Presence;
+        let backend = Arc::new(MockBackend::synchronous());
+        let ready = futures::executor::block_on(backend.login(crate::backend::Credentials::Token("x".into()))).unwrap();
+        cx.update(gpui_component::init);
+        let window = cx.add_window(|w, cx| PhoenixApp::new(backend.clone(), w, cx));
+        window
+            .update(cx, |app, _, cx| {
+                let me = ready.me.id;
+                assert_ne!(app.me.id, me);
+                let custom = phoenix_backend::types::presence::Activity { kind: ActivityKind::Custom, state: Some("busy".into()), ..Default::default() };
+                app.handle_event(AppEvent::Activities { user: me, activities: vec![custom] }, cx);
+                app.handle_event(AppEvent::PresenceUpdate { user: me, presence: Presence::Offline }, cx);
+                app.handle_event(AppEvent::PresenceReset(me), cx);
+                app.apply_ready(ready, cx);
+                assert_eq!(app.presence, Presence::Offline);
+                assert_eq!(app.people.custom_status.as_deref(), Some("busy"));
+            })
+            .unwrap();
+    }
+
+    #[gpui::test]
+    fn my_status_never_passes_to_another_account(cx: &mut gpui::TestAppContext) {
+        use crate::backend::AppEvent;
+        use phoenix_model::{Id, Presence};
+        let backend = Arc::new(MockBackend::synchronous());
+        let login = || futures::executor::block_on(backend.login(crate::backend::Credentials::Token("x".into()))).unwrap();
+        let (first, again, mut other) = (login(), login(), login());
+        other.me.id = Id(u64::MAX - 1);
+        other.presences.clear();
+        cx.update(gpui_component::init);
+        let window = cx.add_window(|w, cx| PhoenixApp::new(backend.clone(), w, cx));
+        window
+            .update(cx, |app, _, cx| {
+                let me = first.me.id;
+                app.apply_ready(first, cx);
+                app.handle_event(AppEvent::PresenceUpdate { user: me, presence: Presence::Offline }, cx);
+                app.apply_ready(again, cx);
+                assert_eq!(app.presence, Presence::Offline);
+                app.apply_ready(other, cx);
+                assert_eq!(app.presence, Presence::Online);
             })
             .unwrap();
     }

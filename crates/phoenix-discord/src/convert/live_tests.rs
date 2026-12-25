@@ -242,3 +242,92 @@ fn sessions_replace_sets_my_status() {
     let acts = out.iter().find_map(|x| match x { AppEvent::Activities { user, activities } if user.0 == ME => Some(activities), _ => None }).expect("own activities");
     assert_eq!(acts[0].state.as_deref(), Some("busy"));
 }
+
+#[test]
+fn a_single_session_gives_my_status_and_activities() {
+    let (cache, mut a) = setup();
+    let d = serde_json::json!([{"session_id": "abc", "status": "idle", "activities": [{"type": 4, "name": "Custom Status", "state": "busy"}]}]);
+    let out = feed(&cache, &mut a, &GatewayEvent::Unknown { name: "SESSIONS_REPLACE".into(), data: d });
+    assert!(out.iter().any(|x| matches!(x, AppEvent::PresenceUpdate { user, presence: phoenix_model::Presence::Idle } if user.0 == ME)));
+    let acts = out.iter().find_map(|x| match x { AppEvent::Activities { user, activities } if user.0 == ME => Some(activities), _ => None }).expect("own activities");
+    assert_eq!(acts[0].state.as_deref(), Some("busy"));
+}
+
+fn my_activities(out: &[AppEvent]) -> Option<Vec<Option<String>>> {
+    out.iter().find_map(|x| match x { AppEvent::Activities { user, activities } if user.0 == ME => Some(activities.iter().map(|a| a.state.as_ref().map(|s| s.to_string())).collect()), _ => None })
+}
+
+#[test]
+fn hidden_sessions_never_clear_my_custom_status() {
+    let (cache, mut a) = setup();
+    let mut send = |status: &str, acts: Value| {
+        let d = serde_json::json!([{"session_id": "abc", "status": status, "activities": acts}]);
+        feed(&cache, &mut a, &GatewayEvent::Unknown { name: "SESSIONS_REPLACE".into(), data: d })
+    };
+    let busy = serde_json::json!([{"type": 4, "name": "Custom Status", "state": "busy"}]);
+    let want = Some(vec![Some("busy".to_string())]);
+    assert_eq!(my_activities(&send("online", busy.clone())), want);
+    let out = send("invisible", serde_json::json!([]));
+    assert!(out.iter().any(|x| matches!(x, AppEvent::PresenceUpdate { user, presence: phoenix_model::Presence::Offline } if user.0 == ME)));
+    assert_eq!(my_activities(&out), None);
+    assert_eq!(my_activities(&send("offline", serde_json::json!([]))), None);
+    assert_eq!(my_activities(&send("unknown", serde_json::json!([]))), None);
+    assert_eq!(my_activities(&send("online", busy)), want);
+    assert_eq!(my_activities(&send("online", serde_json::json!([]))), Some(vec![]));
+}
+
+#[test]
+fn a_hidden_ready_session_never_clears_my_custom_status() {
+    let (cache, _) = setup();
+    let user = (*cache.current_user().expect("me")).clone();
+    for status in ["invisible", "offline", "unknown"] {
+        let ready = phoenix_api::gateway::events::Ready {
+            sessions: Some(serde_json::json!([{"session_id": "a", "status": status, "activities": []}])),
+            user: user.clone(),
+            ..Default::default()
+        };
+        assert!(self_activities(&ready).is_none(), "{status}");
+    }
+}
+
+#[test]
+fn ambiguous_or_unknown_sessions_leave_my_status_alone() {
+    let (cache, mut a) = setup();
+    for d in [
+        serde_json::json!([{"session_id": "a", "status": "online"}, {"session_id": "b", "status": "idle"}]),
+        serde_json::json!([{"session_id": "a", "status": "unknown"}]),
+    ] {
+        let out = feed(&cache, &mut a, &GatewayEvent::Unknown { name: "SESSIONS_REPLACE".into(), data: d });
+        assert!(!out.iter().any(|x| matches!(x, AppEvent::PresenceUpdate { .. })));
+    }
+}
+
+fn my_member_presence(cache: &Cache, a: &mut Adapter) -> Option<phoenix_model::Presence> {
+    let user = format!(r#"{{"id":"{ME}","username":"me"}}"#);
+    let raw = format!(
+        r#"{{"guild_id":"300000000000000001","members":[{{"user":{user},"roles":[],"joined_at":"2024-01-01T00:00:00+00:00"}}],"chunk_index":0,"chunk_count":1}}"#
+    );
+    let out = feed(cache, a, &parse_dispatch("GUILD_MEMBERS_CHUNK", &raw));
+    out.iter().find_map(|x| match x { AppEvent::GuildMembers { members, .. } => members.iter().find(|m| m.user.0 == ME).map(|m| m.presence), _ => None })
+}
+
+#[test]
+fn my_member_row_shows_my_real_status() {
+    let (cache, mut a) = setup();
+    assert_eq!(my_member_presence(&cache, &mut a), Some(phoenix_model::Presence::Online));
+    let d = serde_json::json!([{"session_id": "a", "status": "invisible"}]);
+    feed(&cache, &mut a, &GatewayEvent::Unknown { name: "SESSIONS_REPLACE".into(), data: d });
+    assert_eq!(my_member_presence(&cache, &mut a), Some(phoenix_model::Presence::Offline));
+}
+
+#[test]
+fn my_member_row_starts_from_the_ready_status() {
+    let (cache, mut a) = setup();
+    let ready = phoenix_api::gateway::events::Ready {
+        sessions: Some(serde_json::json!([{"session_id": "a", "status": "dnd"}])),
+        user: (*cache.current_user().expect("me")).clone(),
+        ..Default::default()
+    };
+    a.note_ready_status(&ready);
+    assert_eq!(my_member_presence(&cache, &mut a), Some(phoenix_model::Presence::Dnd));
+}

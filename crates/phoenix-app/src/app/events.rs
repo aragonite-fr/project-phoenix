@@ -258,8 +258,7 @@ impl PhoenixApp {
                     return;
                 }
             }
-            AppEvent::PresenceReset => {
-                let me = self.me.id;
+            AppEvent::PresenceReset(me) => {
                 self.presences.retain(|u, _| *u == me);
                 self.people.activities.retain(|u, _| *u == me);
             }

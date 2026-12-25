@@ -91,6 +91,22 @@ pub fn presence(status: &str) -> phoenix_model::Presence {
     }
 }
 
+fn shown_activities(session: &Value) -> Option<&Vec<Value>> {
+    let status = session.get("status").and_then(Value::as_str);
+    matches!(status, Some("online" | "idle" | "dnd")).then(|| session.get("activities").and_then(Value::as_array)).flatten()
+}
+
+pub(super) fn status_label(status: Option<&str>) -> &'static str {
+    match status {
+        Some("online") => "online",
+        Some("idle") => "idle",
+        Some("dnd") => "dnd",
+        Some("invisible") => "invisible",
+        Some("offline") => "offline",
+        _ => "unknown",
+    }
+}
+
 pub fn activity(activities: &[Value]) -> Option<SharedString> {
     let a = activities.iter().find(|a| a.get("type").and_then(Value::as_u64) != Some(6))?;
     let kind = a.get("type").and_then(Value::as_u64).unwrap_or(0);
@@ -1357,6 +1373,12 @@ impl Adapter {
         (out, missing)
     }
 
+    pub fn note_ready_status(&mut self, r: &phoenix_api::gateway::events::Ready) {
+        if let Some(AppEvent::PresenceUpdate { presence, .. }) = self_status(r) {
+            self.statuses.insert(self.me.0, presence);
+        }
+    }
+
     pub fn take_authors(&mut self) -> HashMap<u64, Vec<api::Snowflake>> {
         std::mem::take(&mut self.chunked)
     }
@@ -1375,11 +1397,11 @@ impl Adapter {
                 members.push(phoenix_model::Member {
                     user: id(u),
                     roles: m.roles.iter().copied().map(id).collect(),
-                    presence: if u == self.me {
+                    presence: self.statuses.get(&u.0).copied().unwrap_or(if u == self.me {
                         phoenix_model::Presence::Online
                     } else {
-                        self.statuses.get(&u.0).copied().unwrap_or(phoenix_model::Presence::Offline)
-                    },
+                        phoenix_model::Presence::Offline
+                    }),
                     activity: None,
                     nick: m.nick.as_deref().filter(|n| !n.is_empty()).map(|n| collapse_ws(n).into()),
                     avatar: member_avatar_url(guild, u, &m),
@@ -1676,13 +1698,19 @@ impl Adapter {
                 }
             }
             GatewayEvent::Unknown { name, data } if name == "SESSIONS_REPLACE" => {
-                let all = data.as_array().into_iter().flatten().find(|s| s.get("session_id").and_then(Value::as_str) == Some("all"));
-                if let Some(st) = all.and_then(|s| s.get("status")).and_then(Value::as_str) {
+                let sessions = data.as_array().map(Vec::as_slice).unwrap_or_default();
+                let statuses: Vec<&str> = sessions.iter().map(|s| status_label(s.get("status").and_then(Value::as_str))).collect();
+                tracing::info!(count = sessions.len(), ?statuses, "SESSIONS_REPLACE");
+                let mine = sessions.iter().find(|s| s.get("session_id").and_then(Value::as_str) == Some("all")).or(match sessions {
+                    [only] => Some(only),
+                    _ => None,
+                });
+                if let Some(st) = mine.and_then(|s| s.get("status")).and_then(Value::as_str).filter(|st| *st != "unknown") {
                     let p = presence(st);
                     self.statuses.insert(self.me.0, p);
                     out.push(AppEvent::PresenceUpdate { user: id(self.me), presence: p });
                 }
-                if let Some(acts) = all.and_then(|s| s.get("activities")).and_then(Value::as_array) {
+                if let Some(acts) = mine.and_then(shown_activities) {
                     out.push(AppEvent::Activities { user: id(self.me), activities: crate::presence_parse::parse_activities(acts) });
                 }
             }
@@ -1817,7 +1845,7 @@ pub fn self_activities(r: &phoenix_api::gateway::events::Ready) -> Option<AppEve
     }
     let sessions = r.sessions.as_ref()?.as_array()?;
     let s = sessions.iter().find(|s| s.get("session_id").and_then(Value::as_str) == Some("all")).or_else(|| sessions.first())?;
-    let acts = s.get("activities").and_then(Value::as_array)?;
+    let acts = shown_activities(s)?;
     Some(AppEvent::Activities { user: id(r.user.id), activities: crate::presence_parse::parse_activities(acts) })
 }
 
