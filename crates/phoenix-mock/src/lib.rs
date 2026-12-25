@@ -130,6 +130,12 @@ pub struct MockBackend {
     latency: Duration,
 }
 
+impl MockBackend {
+    pub fn authorizations(&self) -> Vec<(u64, serde_json::Value)> {
+        self.inner.lock().map(|i| i.writes.authorizations.clone()).unwrap_or_default()
+    }
+}
+
 impl Default for MockBackend {
     fn default() -> Self {
         Self::new()
@@ -1380,7 +1386,7 @@ impl Backend for MockBackend {
         let v = if path.contains("/sessions/demo-session/") {
             serde_json::json!({"button_urls": ["https://github.com/RoxasYTB/project-phoenix", "https://github.com/RoxasYTB/project-phoenix/releases"]})
         } else {
-            demo_directory_app(&path).unwrap_or(serde_json::Value::Null)
+            demo_directory_app(&path).or_else(|| self.inner.lock().ok().and_then(|i| writes_mock::install_directory(&i, &path))).unwrap_or(serde_json::Value::Null)
         };
         Box::pin(async move { Ok(v) })
     }

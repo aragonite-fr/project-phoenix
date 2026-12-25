@@ -234,6 +234,16 @@ pub fn requested_bits(order: &[u32], permissions: u64) -> Vec<u32> {
     order.iter().copied().filter(|b| permissions & (1u64 << b) != 0).collect()
 }
 
+pub fn granted(order: &[u32], scopes: &[String], requested: u64, denied: u64, guild: Option<u64>) -> u64 {
+    let Some(have) = guild.filter(|_| scopes.iter().any(|s| s == "bot")) else { return 0 };
+    let admin = have & 8 != 0;
+    requested_bits(order, requested).into_iter().map(|b| 1u64 << b).filter(|m| denied & m == 0 && (admin || have & m != 0)).fold(0, |a, m| a | m)
+}
+
+pub fn error_text(error: &str) -> SharedString {
+    if error.starts_with("write blocked: ") { phoenix_i18n::t!("acct.blocked") } else { error.to_owned().into() }
+}
+
 pub fn authorize_write(app_id: u64, s: &[String], kind: u8, guild: Option<u64>, permissions: u64, authorize: bool, location: (Option<u64>, Option<u64>, i64)) -> GuardedWrite {
     let scope: String = phoenix_backend::rest::discovery::encode(&s.join(" "));
     let mut body = json!({
@@ -298,11 +308,22 @@ fn read<R>(f: impl FnOnce(&State) -> R) -> Option<R> {
     slot::with(|s: &mut State| f(s))
 }
 
+fn showing(app_id: u64, kind: Option<u8>) -> bool {
+    read(|s| s.app_id == app_id && kind.is_none_or(|k| s.kind == Some(k))).unwrap_or(false)
+}
+
+fn busy() -> bool {
+    read(|s| s.busy).unwrap_or(false)
+}
+
 pub fn load<H: AppInstallHost>(app: &mut H, app_id: u64, window: &mut Window, cx: &mut Context<H>) {
     let fut = app.backend().directory_get(format!("/applications/{app_id}/public"));
     cx.spawn_in(window, async move |this, cx| {
         let res = fut.await;
         let _ = this.update_in(cx, |a, window, cx| {
+            if !showing(app_id, None) {
+                return;
+            }
             match res.as_ref().map(plan) {
                 Ok(Plan::Url(u)) => {
                     a.close_modal(cx);
@@ -340,6 +361,9 @@ fn fetch_auth<H: AppInstallHost>(app: &mut H, cx: &mut Context<H>) {
     cx.spawn(async move |this, cx| {
         let res = fut.await;
         let _ = this.update(cx, |_, cx| {
+            if !showing(id, Some(t.kind)) {
+                return;
+            }
             match res {
                 Ok(v) => match parse_auth(&v) {
                     Some(auth) => update(|s| s.auth = Some(auth)),
@@ -375,13 +399,22 @@ fn location<H: AppInstallHost>(app: &H) -> (Option<u64>, Option<u64>, i64) {
 }
 
 fn send<H: AppInstallHost>(app: &mut H, authorize: bool, cx: &mut Context<H>) {
+    if busy() {
+        return;
+    }
     let at = location(app);
     let w = read(|s| {
+        if matches!(s.step, Step::Failed(_)) {
+            return None;
+        }
         let t = s.current()?;
-        Some(authorize_write(s.app_id, &t.scopes, t.kind, s.guild, t.permissions & !s.denied, authorize, at))
+        let auth = s.auth.as_ref()?;
+        let have = s.guild.filter(|_| t.kind == GUILD_INSTALL).and_then(|g| auth.guilds.iter().find(|x| x.id == g)).map(|g| g.permissions);
+        let permissions = granted(H::permission_order(), &t.scopes, t.permissions, s.denied, have);
+        Some((s.app_id, t.kind, authorize_write(s.app_id, &t.scopes, t.kind, s.guild, permissions, authorize, at)))
     })
     .flatten();
-    let Some(w) = w else {
+    let Some((app_id, kind, w)) = w else {
         app.close_modal(cx);
         cx.notify();
         return;
@@ -397,10 +430,13 @@ fn send<H: AppInstallHost>(app: &mut H, authorize: bool, cx: &mut Context<H>) {
     cx.spawn(async move |this, cx| {
         let res = fut.await;
         let _ = this.update(cx, |a, cx| {
+            if !(showing(app_id, Some(kind)) && busy()) {
+                return;
+            }
             update(|s| s.busy = false);
             match res {
                 Ok(()) => a.close_modal(cx),
-                Err(_) => a.parity_toast(phoenix_i18n::t!("acct.blocked"), cx),
+                Err(e) => a.parity_toast(error_text(&e.0), cx),
             }
             cx.notify();
         });
@@ -486,6 +522,7 @@ fn guild_select<H: AppInstallHost>(s: &State, auth: &Auth, cx: &mut Context<H>) 
     let shown = current.unwrap_or_else(|| phoenix_i18n::t!("oauth.guild_placeholder"));
     let spoken = shown.clone();
     let field = phoenix_ui_kit::controls::select_field("oauth-guild", phoenix_i18n::t!("oauth.guild_placeholder"), shown)
+        .debug_selector(|| "oauth-guild".into())
         .a11y_combo(|| phoenix_i18n::t!("oauth.guild_placeholder"), || spoken)
         .on_click(cx.listener(|_, _, _, cx| {
             update(|s| s.picker = !s.picker);
@@ -510,6 +547,7 @@ fn guild_select<H: AppInstallHost>(s: &State, auth: &Auth, cx: &mut Context<H>) 
                 let on = s.guild == Some(id);
                 div()
                     .id(("oauth-guild-opt", id))
+                    .debug_selector(move || format!("oauth-guild-opt-{id}"))
                     .flex_none()
                     .h(z(40.))
                     .px(z(8.))
@@ -702,7 +740,10 @@ pub fn render<H: AppInstallHost>(app: &H, s: &State, cx: &mut Context<H>) -> Any
     let multi = s.types.len() > 1;
     let back_or_cancel = |cx: &mut Context<H>, to: Option<Step>| {
         let label = if to.is_some() { phoenix_i18n::t!("oauth.back") } else { phoenix_i18n::t!("oauth.cancel") };
-        button("oauth-cancel", label, BtnKind::Secondary).flex_1().on_click(cx.listener(move |a, _, _, cx| {
+        button("oauth-cancel", label, BtnKind::Secondary).debug_selector(|| "oauth-cancel".into()).flex_1().on_click(cx.listener(move |a, _, _, cx| {
+            if busy() {
+                return;
+            }
             match to.clone() {
                 Some(step) => update(|s| {
                     s.step = step;
@@ -735,6 +776,7 @@ pub fn render<H: AppInstallHost>(app: &H, s: &State, cx: &mut Context<H>) -> Any
                 phoenix_i18n::t!("oauth.authorize")
             };
             let primary = button("oauth-next", label, BtnKind::Primary)
+                .debug_selector(|| "oauth-next".into())
                 .flex_1()
                 .when(pick || s.busy, |d| d.opacity(0.5).cursor_not_allowed())
                 .on_click(cx.listener(move |a, _, _, cx| {
@@ -759,6 +801,7 @@ pub fn render<H: AppInstallHost>(app: &H, s: &State, cx: &mut Context<H>) -> Any
         }
         (Step::BotPermissions, Some(auth), Some(t)) => {
             let primary = button("oauth-authorize", phoenix_i18n::t!("oauth.authorize"), BtnKind::Primary)
+                .debug_selector(|| "oauth-authorize".into())
                 .flex_1()
                 .when(s.busy, |d| d.opacity(0.5).cursor_not_allowed())
                 .on_click(cx.listener(|a, _, _, cx| {
@@ -833,6 +876,25 @@ mod tests {
         assert!(w.refusal().is_write_blocked());
         let user = authorize_write(42, &s, USER_INSTALL, Some(7), 0, false, (None, None, -1));
         assert!(user.body.unwrap().get("guild_id").is_none());
+    }
+
+    #[test]
+    fn granted_keeps_only_shown_checked_and_grantable_bits() {
+        let bot: Vec<String> = vec!["bot".into()];
+        let order = [2, 10, 11, 41];
+        let asked = (1 << 2) | (1 << 10) | (1 << 11) | (1 << 41) | (1 << 54) | (1 << 60);
+        let shown = (1 << 2) | (1 << 10) | (1 << 11) | (1 << 41);
+        assert_eq!(granted(&order, &bot, asked, 0, Some(8)), shown);
+        assert_eq!(granted(&order, &bot, asked, 1 << 10, Some(8)), shown & !(1 << 10));
+        assert_eq!(granted(&order, &bot, asked, 0, Some((1 << 5) | (1 << 11))), 1 << 11);
+        assert_eq!(granted(&order, &["applications.commands".to_owned()], asked, 0, Some(8)), 0);
+        assert_eq!(granted(&order, &bot, asked, 0, None), 0);
+    }
+
+    #[test]
+    fn errors_show_the_discord_message_unless_the_guard_blocked() {
+        assert_eq!(error_text("write blocked: POST /oauth2/authorize"), phoenix_i18n::t!("acct.blocked"));
+        assert_eq!(error_text("Missing Permissions").as_ref(), "Missing Permissions");
     }
 
     #[test]

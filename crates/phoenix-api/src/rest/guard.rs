@@ -468,6 +468,7 @@ mod tests {
             GuardedWrite::put_onboarding(5, json!({ "default_channel_ids": ["6"] })),
             GuardedWrite::put_home_settings(5, json!({ "guild_id": "5" })),
             GuardedWrite::put_channel_overwrite(6, 5, json!({ "id": "5", "type": 0 })),
+            GuardedWrite { method: Method::POST, path: "/oauth2/authorize?client_id=9&scope=bot".into(), body: Some(json!({ "authorize": true, "guild_id": "5", "permissions": "0" })), form: None },
             GuardedWrite::change_call_region(5, "rotterdam"),
             GuardedWrite::automod_alert_action(5, 6, 7, 3),
             GuardedWrite::automod_clear_mention_raid(5),

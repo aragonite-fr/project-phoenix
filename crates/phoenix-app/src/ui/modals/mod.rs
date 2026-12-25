@@ -3,6 +3,8 @@ pub mod add_account;
 pub mod account_edit;
 pub mod accounts;
 pub mod app_install;
+#[cfg(test)]
+mod app_install_tests;
 pub mod burst_upsell;
 pub mod active_threads;
 pub use phoenix_modals_ui::channel_overview;

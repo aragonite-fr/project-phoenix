@@ -10,6 +10,7 @@ use phoenix_ui_kit::tag::Tag as _;
 
 pub trait AppProfileHost: AppHost {
     fn app_profile_stub(&mut self, what: &str, cx: &mut Context<Self>);
+    fn app_profile_install(&mut self, app_id: u64, window: &mut Window, cx: &mut Context<Self>);
 }
 
 pub const BANNER_RATIO: f32 = 4.51389;
@@ -178,7 +179,11 @@ pub fn compact(n: u64) -> String {
 pub fn permission_label(bit: u32) -> SharedString {
     match bit {
         11 => phoenix_i18n::t!("perm.send_messages"),
-        b => phoenix_i18n::t!(&format!("gs.perm.p{b}")),
+        b => {
+            let key = format!("gs.perm.p{b}");
+            let t = phoenix_i18n::t!(&key);
+            if t.as_ref() == key { phoenix_i18n::t!("perm.unknown", bit = b) } else { t }
+        }
     }
 }
 
@@ -661,8 +666,12 @@ pub fn page<H: AppProfileHost>(app: &H, id: u64, _window: &mut Window, cx: &mut 
     if p.launchable {
         actions = actions.child(md_button("app-profile-launch", phoenix_i18n::t!("app_profile.launch"), true, cx));
     }
+    let app_id = p.id;
+    let add = phoenix_ui_kit::controls::button("app-profile-add", phoenix_i18n::t!("app_profile.add"), phoenix_ui_kit::controls::BtnKind::Secondary)
+        .debug_selector(|| "app-profile-add".into())
+        .on_click(cx.listener(move |a, _, window, cx| a.app_profile_install(app_id, window, cx)));
     actions = actions
-        .child(md_button("app-profile-add", phoenix_i18n::t!("app_profile.add"), false, cx))
+        .child(add)
         .child(icon_btn("app-profile-copy", "link", phoenix_i18n::t!("app_profile.copy_link"), cx))
         .child(icon_btn("app-profile-more-menu", "more-horizontal", phoenix_i18n::t!("app_profile.more"), cx));
     let title = div()
@@ -765,6 +774,16 @@ mod tests {
         assert_eq!(p.links[0].0.as_ref(), "Website");
         let e = parse_profile(&json!({"id": "1", "name": "E", "flags": 537002498, "embedded_activity_config": {}, "directory_entry": {"short_description": "s"}})).unwrap();
         assert!(e.launchable && !e.markdown && !e.reads_messages && e.overview == "s" && e.permissions.is_empty());
+    }
+
+    #[test]
+    fn every_requestable_permission_has_a_label() {
+        for bit in PERMISSION_ORDER {
+            assert!(!permission_label(bit).starts_with("gs.perm."), "no label for bit {bit}");
+        }
+        for bit in [41, 47, 53] {
+            assert!(permission_label(bit).ends_with(&bit.to_string()));
+        }
     }
 
     #[test]

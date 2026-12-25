@@ -17,6 +17,8 @@ pub const JOIN_GUILD: Id = Id(190);
 const CROSSPOSTED: u64 = 1;
 const IS_CROSSPOST: u64 = 2;
 const FOLLOWER_BASE: u64 = 7_000_000_000;
+const ADMINISTRATOR: u64 = 1 << 3;
+const MANAGE_GUILD: u64 = 1 << 5;
 
 #[derive(Default)]
 pub struct State {
@@ -27,6 +29,7 @@ pub struct State {
     pub banner_removed: bool,
     pub bio: Option<String>,
     pub pronouns: Option<String>,
+    pub authorizations: Vec<(u64, Value)>,
 }
 
 fn id_of(v: &Value) -> u64 {
@@ -149,6 +152,7 @@ pub(crate) fn guarded(i: &mut Inner, w: &GuardedWrite) -> Option<Vec<AppEvent>> 
     let num = |s: &str| s.parse::<u64>().ok().map(Id);
     let body = w.body.clone().unwrap_or(Value::Null);
     match (w.method.as_str(), parts.as_slice()) {
+        ("POST", ["oauth2", "authorize"]) => authorize(i, query_id(&w.path, "client_id")?, body),
         ("PATCH", ["guilds", g, "channels"]) => {
             let g = num(g)?;
             owned(i, g)?;
@@ -203,6 +207,94 @@ pub(crate) fn guarded(i: &mut Inner, w: &GuardedWrite) -> Option<Vec<AppEvent>> 
         }
         _ => None,
     }
+}
+
+fn query_id(path: &str, key: &str) -> Option<u64> {
+    path.split_once('?')?.1.split('&').filter_map(|p| p.split_once('=')).find(|(k, _)| *k == key)?.1.parse().ok()
+}
+
+fn install_permissions(i: &Inner, guild: Id) -> u64 {
+    if owned(i, guild).is_some() {
+        ADMINISTRATOR
+    } else if guild == Id(100) {
+        MANAGE_GUILD | (1 << 10) | (1 << 11)
+    } else {
+        0
+    }
+}
+
+fn install_app(id: u64) -> Option<(&'static str, Value)> {
+    let params = |scopes: &[&str], permissions: u64| json!({ "oauth2_install_params": { "scopes": scopes, "permissions": permissions.to_string() } });
+    let bot: &[&str] = &["bot", "applications.commands"];
+    let (name, types) = match id {
+        9001 => ("Pixel Garden", json!({ "0": params(bot, (1 << 2) | (1 << 10) | (1 << 11) | (1 << 41)) })),
+        9002 => ("Word Ladder", json!({ "0": params(bot, 1 << 11), "1": params(&["applications.commands"], 0) })),
+        9003 => ("Tiny Racers", json!({ "0": params(bot, (1 << 11) | (1 << 54) | (1 << 60)) })),
+        _ => return None,
+    };
+    Some((name, types))
+}
+
+pub(crate) fn install_directory(i: &Inner, path: &str) -> Option<Value> {
+    if let Some(id) = path.strip_prefix("/applications/").and_then(|p| p.strip_suffix("/public")) {
+        let id = id.parse().ok()?;
+        let (name, types) = install_app(id)?;
+        return Some(json!({ "id": id.to_string(), "name": name, "integration_types_config": types }));
+    }
+    if !path.starts_with("/oauth2/authorize?") {
+        return None;
+    }
+    let id = query_id(path, "client_id")?;
+    let (name, _) = install_app(id)?;
+    let guilds: Vec<Value> = i.guilds.iter().map(|g| json!({ "id": g.id.0.to_string(), "name": g.name.to_string(), "permissions": install_permissions(i, g.id).to_string() })).collect();
+    Some(json!({ "application": { "id": id.to_string(), "name": name, "icon": null }, "bot": { "public_flags": 0 }, "guilds": guilds }))
+}
+
+fn authorize(i: &mut Inner, app: u64, body: Value) -> Option<Vec<AppEvent>> {
+    i.writes.authorizations.push((app, body.clone()));
+    let (name, _) = install_app(app)?;
+    if body["authorize"] != json!(true) || body["integration_type"] == json!(1) {
+        return Some(Vec::new());
+    }
+    let guild = Id(body["guild_id"].as_str()?.parse().ok()?);
+    let have = install_permissions(i, guild);
+    let wanted: u64 = body["permissions"].as_str()?.parse().ok()?;
+    if have & (ADMINISTRATOR | MANAGE_GUILD) == 0 || (have & ADMINISTRATOR == 0 && wanted & !have != 0) {
+        return None;
+    }
+    let mut events = Vec::new();
+    if !i.users.iter().any(|u| u.id == Id(app)) {
+        let mut user = crate::user(0);
+        user.id = Id(app);
+        user.name = name.into();
+        user.display_name = name.into();
+        user.avatar = ImageRef::Default(1);
+        user.bot = true;
+        user.tag = None;
+        user.tag_guild = None;
+        user.name_style = None;
+        user.decoration = None;
+        i.users.push(user.clone());
+        events.push(AppEvent::Users(vec![user]));
+    }
+    let members = i.members.entry(guild).or_default();
+    if !members.iter().any(|m| m.user == Id(app)) {
+        members.push(Member {
+            user: Id(app),
+            roles: Vec::new(),
+            presence: Presence::Online,
+            activity: None,
+            nick: None,
+            avatar: None,
+            decoration: None,
+            nameplate: None,
+            joined_at: Some(now()),
+            rejoined: false,
+            premium_since: None,
+        });
+    }
+    events.push(members_event(i, guild));
+    Some(events)
 }
 
 fn follower_name(i: &Inner, source: Id) -> Option<String> {
