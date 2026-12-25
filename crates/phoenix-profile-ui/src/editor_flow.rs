@@ -197,6 +197,11 @@ fn settle(e: &mut EditorState, sent: (Option<Id>, u32), cur: Draft, equipped: &E
         Ok(()) => {
             e.original = cur;
             apply_equipped(e, equipped);
+            if (e.banner.is_some() || e.banner_cleared)
+                && let Some(p) = e.profile.as_mut()
+            {
+                p.banner = None;
+            }
             e.avatar = None;
             e.banner = None;
             e.avatar_cleared = false;
@@ -243,6 +248,7 @@ pub fn save<H: EditorFlowHost>(app: &mut H, cx: &mut Context<H>) {
         cx.notify();
         return;
     }
+    let new_banner = matches!(patch.banner, Some(Some(_)));
     let fut = app.backend().update_profile(scope, patch);
     if let Some(e) = ed(app) {
         e.saving = true;
@@ -255,6 +261,9 @@ pub fn save<H: EditorFlowHost>(app: &mut H, cx: &mut Context<H>) {
             if res.is_ok() && scope.is_none() {
                 this.set_my_display_name(cur.name.clone().into());
             }
+            if res.is_ok() && new_banner {
+                refresh_banner(this, (scope, generation), cx);
+            }
             if let Some(e) = ed(this)
                 && let Some(failed) = settle(e, (scope, generation), cur, &equipped, res.map_err(|err| err.0))
                 && failed
@@ -262,6 +271,23 @@ pub fn save<H: EditorFlowHost>(app: &mut H, cx: &mut Context<H>) {
                 H::unsaved_block();
             }
             cx.notify();
+        });
+    })
+    .detach();
+}
+
+fn refresh_banner<H: EditorFlowHost>(app: &mut H, sent: (Option<Id>, u32), cx: &mut Context<H>) {
+    let fut = app.backend().user_profile_without_note(app.me().id, sent.0);
+    cx.spawn(async move |this, cx| {
+        let Ok(fresh) = fut.await else { return };
+        let _ = this.update(cx, |this, cx| {
+            if let Some(e) = ed(this)
+                && (e.scope, e.generation) == sent
+                && let Some(p) = e.profile.as_mut()
+            {
+                p.banner = fresh.banner;
+                cx.notify();
+            }
         });
     })
     .detach();

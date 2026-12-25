@@ -1585,7 +1585,7 @@ impl Backend for MockBackend {
     fn user_profile(&self, user: Id, _guild: Option<Id>) -> BoxFuture<phoenix_backend::types::presence::Profile> {
         let private = user == Id(2) && dm_peer_state().as_deref() == Some("private");
         let users: Vec<User> = self.inner.lock().map(|i| i.users.clone()).unwrap_or_default();
-        let (bio, pronouns, banner_removed, applied) = self.inner.lock().ok().filter(|_| user == ME).map(|i| (i.writes.bio.clone(), i.writes.pronouns.clone(), i.writes.banner_removed, i.writes.applied.clone())).unwrap_or_default();
+        let (bio, pronouns, banner, banner_removed, applied) = self.inner.lock().ok().filter(|_| user == ME).map(|i| (i.writes.bio.clone(), i.writes.pronouns.clone(), i.writes.banner.clone(), i.writes.banner_removed, i.writes.applied.clone())).unwrap_or_default();
         Box::pin(async move {
             if private {
                 Ok(phoenix_backend::types::presence::Profile { user, private: true, created: 1_600_000_000, ..Default::default() })
@@ -1596,6 +1596,9 @@ impl Backend for MockBackend {
                 }
                 if let Some(pronouns) = pronouns {
                     p.pronouns = pronouns.into();
+                }
+                if let Some(banner) = banner {
+                    p.banner = Some(banner.into());
                 }
                 if banner_removed {
                     p.banner = None;

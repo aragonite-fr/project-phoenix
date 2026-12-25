@@ -83,8 +83,7 @@ impl PhoenixApp {
                         voice_users: Vec::new(),
                     });
                     if kind != ChannelKind::Category && kind != ChannelKind::Voice && kind != ChannelKind::Stage {
-                        a.chat.create_thread = None;
-                        a.sel.channel = Some(id);
+                        a.open_channel_chat(id, cx);
                     }
                 }
                 cx.notify();

@@ -27,3 +27,26 @@ fn channel_settings_tabs_switch(cx: &mut gpui::TestAppContext) {
         crate::actions::close_modal();
     }).unwrap();
 }
+
+#[gpui::test]
+fn a_created_channel_shows_the_messages_it_receives(cx: &mut gpui::TestAppContext) {
+    use crate::{backend::{Backend, Credentials}, mock::MockBackend, model::{ChannelKind, Id, Message}};
+    let mock = MockBackend::synchronous();
+    let ready = futures::executor::block_on(mock.login(Credentials::Token("test".into()))).unwrap();
+    cx.update(gpui_component::init);
+    let window = cx.add_window(|w, cx| PhoenixApp::new(std::sync::Arc::new(mock), w, cx));
+    window.update(cx, |app, _, cx| {
+        app.apply_ready(ready, cx);
+        let guild = app.guilds[1].id;
+        app.select_guild(Some(guild), cx);
+        app.create_channel(guild, None, ChannelKind::Announcement, "essai".into(), false, Vec::new(), cx);
+    }).unwrap();
+    cx.run_until_parked();
+    window.update(cx, |app, _, cx| {
+        let channel = app.sel.channel.unwrap();
+        assert_eq!(app.channels[&channel].name.as_ref() as &str, "essai");
+        let message = Message { id: Id(u64::MAX - 1), channel, author: app.me.id, content: "bonjour".into(), ..Default::default() };
+        app.append_message(message, cx);
+        assert!(app.messages.get(&channel).is_some_and(|e| e.msgs.iter().any(|m| m.id == Id(u64::MAX - 1))));
+    }).unwrap();
+}

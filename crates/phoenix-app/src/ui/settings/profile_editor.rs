@@ -139,3 +139,42 @@ fn current_activity(app: &PhoenixApp, scope: Option<Id>, col: crate::ui::profile
 pub fn render(app: &PhoenixApp, window: &mut Window, cx: &mut Cx) -> AnyElement {
     phoenix_profile_ui::editor_view::render(app, window, cx)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{backend::{Backend, Credentials}, mock::MockBackend};
+
+    fn banner(app: &PhoenixApp) -> Option<SharedString> {
+        app.editor().and_then(|e| e.profile.as_ref()).and_then(|p| p.banner.clone())
+    }
+
+    #[gpui::test]
+    fn the_editor_shows_the_saved_banner(cx: &mut gpui::TestAppContext) {
+        let mock = MockBackend::synchronous();
+        let ready = futures::executor::block_on(mock.login(Credentials::Token("test".into()))).unwrap();
+        cx.update(gpui_component::init);
+        let window = cx.add_window(|w, cx| PhoenixApp::new(std::sync::Arc::new(mock), w, cx));
+        let path = std::env::temp_dir().join(format!("phx-banner-{}.png", std::process::id()));
+        std::fs::write(&path, b"abc").unwrap();
+        window.update(cx, |app, _, cx| {
+            app.apply_ready(ready, cx);
+            open_modal(app, None, 0, cx);
+        }).unwrap();
+        cx.run_until_parked();
+        window.update(cx, |app, _, cx| {
+            assert!(banner(app).is_some());
+            app.editor_mut().unwrap().banner = Some(path.clone());
+            app.editor_save(cx);
+        }).unwrap();
+        cx.run_until_parked();
+        window.update(cx, |app, _, cx| {
+            assert_eq!(banner(app).as_deref(), Some("data:image/png;base64,YWJj"));
+            app.editor_mut().unwrap().banner_cleared = true;
+            app.editor_save(cx);
+        }).unwrap();
+        cx.run_until_parked();
+        window.update(cx, |app, _, _| assert_eq!(banner(app), None)).unwrap();
+        let _ = std::fs::remove_file(path);
+    }
+}

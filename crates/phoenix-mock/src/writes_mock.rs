@@ -28,6 +28,7 @@ pub struct State {
     rsvps: HashSet<Id>,
     follows: Vec<(Id, Id)>,
     pub banner_removed: bool,
+    pub banner: Option<String>,
     pub applied: Applied,
     pub bio: Option<String>,
     pub pronouns: Option<String>,
@@ -644,8 +645,9 @@ pub(crate) fn profile(i: &mut Inner, patch: &ProfilePatch) -> Vec<AppEvent> {
     if let Some(pronouns) = &patch.pronouns {
         i.writes.pronouns = Some(pronouns.clone());
     }
-    if patch.banner == Some(None) {
-        i.writes.banner_removed = true;
+    if let Some(banner) = &patch.banner {
+        i.writes.banner_removed = banner.is_none();
+        i.writes.banner = banner.clone();
     }
     let owned = owned_collectibles();
     if let Some(sku) = patch.decoration {
