@@ -148,7 +148,10 @@ pub fn fill<H: SlashHost>(app: &mut H, cmd: &SlashCommand, window: &mut Window, 
         Some(o) => format!("/{} {}:", cmd.name, o),
         None => format!("/{} ", cmd.name),
     };
-    app.composer().update(cx, |s, cx| set_value_at_end(s, v, window, cx));
+    app.composer().update(cx, |s, cx| {
+        set_value_at_end(s, v, window, cx);
+        s.focus(window, cx);
+    });
     let st = state(cx);
     st.selected = 0;
     st.auto_choices.clear();
@@ -170,7 +173,10 @@ fn fill_option<H: SlashHost>(app: &mut H, cmd_name: &str, opt_name: &str, val: O
     } else {
         format!("{} {opt_name}:", cur.trim_end())
     };
-    app.composer().update(cx, |s, cx| set_value_at_end(s, next, window, cx));
+    app.composer().update(cx, |s, cx| {
+        set_value_at_end(s, next, window, cx);
+        s.focus(window, cx);
+    });
     cx.notify();
 }
 
