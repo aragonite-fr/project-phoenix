@@ -2939,7 +2939,7 @@ mod tests {
         assert_eq!(backend.my_membership(guild), Some(pending));
         assert!(backend.guild_features(guild).iter().any(|f| f == "MEMBER_VERIFICATION_GATE_ENABLED"));
         let send = |req| futures::executor::block_on(backend.nav(req)).unwrap();
-        send(NavRequest::SubmitMemberVerification { guild, version: "v".into(), rules: Vec::new() });
+        send(NavRequest::SubmitMemberVerification { guild, version: "v".into(), form_fields: Vec::new() });
         assert!(!backend.my_membership(guild).unwrap().pending);
         send(NavRequest::SubmitOnboarding { guild, options: Vec::new(), prompts: Vec::new() });
         assert_eq!(backend.my_membership(guild).unwrap().flags, 1 << 1);

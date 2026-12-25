@@ -47,6 +47,7 @@ pub struct MemberVerification {
     pub version: String,
     pub description: String,
     pub rules: Vec<String>,
+    pub form_fields: Vec<Value>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -339,16 +340,14 @@ pub fn help_segments(s: &str) -> Vec<(String, bool)> {
 pub fn parse_member_verification(v: &Value) -> MemberVerification {
     let version = v.get("version").and_then(Value::as_str).unwrap_or_default().to_owned();
     let description = v.get("description").and_then(Value::as_str).unwrap_or_default().to_owned();
-    let rules = v
-        .get("form_fields")
-        .and_then(Value::as_array)
-        .and_then(|fields| {
-            fields.iter().find(|f| f.get("field_type").and_then(Value::as_str) == Some("TERMS"))
-        })
+    let form_fields = v.get("form_fields").and_then(Value::as_array).cloned().unwrap_or_default();
+    let rules = form_fields
+        .iter()
+        .find(|f| f.get("field_type").and_then(Value::as_str) == Some("TERMS"))
         .and_then(|terms| terms.get("values").and_then(Value::as_array))
         .map(|arr| arr.iter().filter_map(Value::as_str).map(str::to_owned).collect())
         .unwrap_or_default();
-    MemberVerification { version, description, rules }
+    MemberVerification { version, description, rules, form_fields }
 }
 
 pub fn verification_gate(level: u8) -> VerificationGate {
@@ -451,10 +450,11 @@ mod tests {
         assert_eq!(data.prompts.len(), 1);
         assert_eq!(data.prompts[0].options[0].role_ids, vec!["40"]);
 
-        let body = onboarding_response_body(&["o1".into()], &["p1".into()], 1700000000);
+        let at = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1700000000);
+        let body = onboarding_response_body(&["o1".into()], &["p1".into()], at);
         assert_eq!(body["onboarding_responses"], json!(["o1"]));
-        assert_eq!(body["onboarding_prompts_seen"]["p1"], json!(1700000000));
-        assert_eq!(body["onboarding_responses_seen"]["o1"], json!(1700000000));
+        assert_eq!(body["onboarding_prompts_seen"]["p1"], json!(1700000000000u64));
+        assert_eq!(body["onboarding_responses_seen"]["o1"], json!(1700000000000u64));
     }
 
     #[test]
@@ -471,10 +471,21 @@ mod tests {
         assert_eq!(mv.version, "2026-01-01T00:00:00Z");
         assert_eq!(mv.rules, vec!["Be nice", "No spam"]);
 
-        let body = member_verification_submit_body(&mv.version, &mv.rules);
+        let body = member_verification_submit_body(&mv.version, &mv.form_fields);
         assert_eq!(body["version"], "2026-01-01T00:00:00Z");
         assert_eq!(body["form_fields"][0]["response"], json!(true));
         assert_eq!(body["form_fields"][0]["values"], json!(["Be nice", "No spam"]));
+    }
+
+    #[test]
+    fn rules_submit_echoes_the_received_form() {
+        let fields = json!([{"field_type": "TERMS", "label": "Lire et accepter les règles", "description": null, "automations": null, "required": true, "values": ["Be nice"]}]);
+        let mv = parse_member_verification(&json!({"version": "2026-01-01T00:00:00Z", "form_fields": fields}));
+        let body = member_verification_submit_body(&mv.version, &mv.form_fields);
+        let mut expected = fields;
+        expected[0]["response"] = json!(true);
+        assert_eq!(body["form_fields"], expected);
+        assert_eq!(member_verification_submit_body("", &mv.form_fields)["version"], Value::Null);
     }
 
     #[test]

@@ -856,7 +856,7 @@ fn finish<H: JoinHost>(a: &mut H, guild: Id, cx: &mut Context<H>) {
         return;
     }
     match rules.filter(|_| !accepted) {
-        Some(v) => a.join_nav(NavRequest::SubmitMemberVerification { guild, version: v.version, rules: v.rules }, cx, move |a, res, cx| {
+        Some(v) => a.join_nav(NavRequest::SubmitMemberVerification { guild, version: v.version, form_fields: v.form_fields }, cx, move |a, res, cx| {
             if res.is_ok()
                 && let Some(m) = a.join_membership(guild)
             {

@@ -510,6 +510,16 @@ fn api_err(e: phoenix_api::Error) -> BackendError {
     BackendError(if e.captcha().is_some() { phoenix_i18n::t!("login.captcha_failed").to_string() } else { s })
 }
 
+async fn submit_join(rest: &RestClient, method: Method, path: String, body: Value) -> Result<(), BackendError> {
+    if let Err(e) = rest.request_json(method, &path, Some(body)).await {
+        if let phoenix_api::Error::Api { body, .. } = &e {
+            tracing::warn!(path, error = %e, fields = ?body.errors, "join request refused");
+        }
+        return Err(api_err(e));
+    }
+    Ok(())
+}
+
 fn template_refused(e: &phoenix_api::Error) -> bool {
     matches!(e, phoenix_api::Error::Api { status: 403, body, .. } if body.code == 10008)
 }
@@ -720,21 +730,17 @@ pub async fn request(rest: RestClient, req: NavRequest) -> Result<NavReply, Back
             NavReply::Json(call(Method::GET, format!("/applications/public?{}", q.join("&")), None).await?)
         }
         NavRequest::SubmitOnboarding { guild, options, prompts } => {
-            let now = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map(|d| d.as_secs())
-                .unwrap_or(0);
-            let body = phoenix_backend::rest::join_flow::onboarding_response_body(&options, &prompts, now);
-            call(Method::POST, format!("/guilds/{}/onboarding-responses", sf(guild)), Some(body)).await?;
+            let body = phoenix_backend::rest::join_flow::onboarding_response_body(&options, &prompts, std::time::SystemTime::now());
+            submit_join(&rest, Method::POST, format!("/guilds/{}/onboarding-responses", sf(guild)), body).await?;
             NavReply::Done
         }
         NavRequest::FetchMemberVerification(g) => {
             let v = call(Method::GET, format!("/guilds/{}/member-verification?with_guild=false", sf(g)), None).await?;
             NavReply::Json(v)
         }
-        NavRequest::SubmitMemberVerification { guild, version, rules } => {
-            let body = phoenix_backend::rest::join_flow::member_verification_submit_body(&version, &rules);
-            call(Method::PUT, format!("/guilds/{}/requests/@me", sf(guild)), Some(body)).await?;
+        NavRequest::SubmitMemberVerification { guild, version, form_fields } => {
+            let body = phoenix_backend::rest::join_flow::member_verification_submit_body(&version, &form_fields);
+            submit_join(&rest, Method::PUT, format!("/guilds/{}/requests/@me", sf(guild)), body).await?;
             NavReply::Done
         }
         NavRequest::SubmitApplication { guild, body } => {

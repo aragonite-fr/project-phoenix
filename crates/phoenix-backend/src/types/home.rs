@@ -157,7 +157,7 @@ pub enum NavRequest {
     SubmitApplication { guild: Id, body: serde_json::Value },
     SubmitOnboarding { guild: Id, options: Vec<String>, prompts: Vec<String> },
     FetchMemberVerification(Id),
-    SubmitMemberVerification { guild: Id, version: String, rules: Vec<String> },
+    SubmitMemberVerification { guild: Id, version: String, form_fields: Vec<serde_json::Value> },
     JoinGuild(Id),
     CreateInvite(Id),
     LeaveGuild { guild: Id, lurking: bool },
