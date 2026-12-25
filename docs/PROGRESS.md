@@ -14,7 +14,7 @@ Recount of 02/12: every "present, not verified" feature was checked against the 
 
 Update of 28/11 (overnight QA): the #phoenix test channel, deleted on 27/11, was recreated identically (`1576039645127385188`). The whole input QA in `docs/qa.md` passes again (39/39), and seven features move to "verified for real" through real writes in that channel, checked with GET: polls (creation and vote), GIFs, forwarding, threads, polls and scheduled messages, pins, voice message (generated tone) and keyboard shortcuts.
 
-<!-- real-progress {"score":91.8,"low":88.4,"high":95.2,"features":122,"verified":96,"unverified":23,"broken":0,"missing":3,"critical":26,"critical_verified":25,"critical_broken":0,"parity_rows":3303,"parity_done":3238,"at":"2026-12-25"} -->
+<!-- real-progress {"score":92.0,"low":88.5,"high":95.5,"features":122,"verified":96,"unverified":24,"broken":0,"missing":2,"critical":26,"critical_verified":25,"critical_broken":0,"parity_rows":3303,"parity_done":3238,"at":"2026-12-25"} -->
 
 ## Result
 
@@ -218,7 +218,7 @@ The work backlog drawn from this list is kept outside the repository.
 | 85 | DM call (place, receive, ringing) | important | present, not verified | demo 23/12/2026: the phone button in a DM with Nelly places a call ("Voice Connected", own tile, call controls, hang up ends it, `captures/call-1..2`); no ringing state was seen and the mock cannot send an incoming call, so receiving and ringing are unproven, never run on a real account |
 | 86 | Stage channels (speakers, audience, raise hand) | important | verified | demo 23/12/2026 with `PHX_MOCK_STAGE=1`: the Stage channel lists its speakers and audience in the channel list; joining shows the speaker tiles and the header "Stage, 2 speaking, 6 in audience, Phoenix office hours"; the raise-hand button lights up and the audience badge shows the 3 raised hands; lowering it and leaving work. Moderator actions (inviting someone to speak) were not exercised; no stage channel on a real server (call-view.md, Stage section) |
 | 87 | Activities (embedded apps) | important | missing | the button exists, nothing can be launched (no web view) |
-| 88 | Camera backgrounds and effects | detail | missing | nothing in the code |
+| 88 | Camera backgrounds and effects | detail | missing | the settings page has a background picker (blur and presets) but the choice is neither saved nor applied to the camera |
 
 ### Profiles and members
 
@@ -241,7 +241,7 @@ The work backlog drawn from this list is kept outside the repository.
 | 98 | Notifications, keybinds, language, accessibility, advanced | important | verified | real renders; QA of 28/11 (isolated config): the "Enable desktop notifications" and "Disable all notification sounds" toggles do change the local state (`notify_on`, `notify_sounds`); language, accessibility and advanced not tested; 02/12: settings spacing measured on a private demo against the client dumps (settings.md), effects still unproven; 11/12 demo regression on int-bin `2f40477b4` and `ca751bf18` (no failure, no panic) and 11/12 release demo passes on int-bin `4174ec995` and `e0e5c7116`: all 23 user settings pages opened; the effect of each setting was not checked |
 | 99 | Devices, connections, authorized apps | detail | verified | pages present, actions not run; 11/12 demo regression on int-bin `2f40477b4` and `ca751bf18` (no failure, no panic) and 11/12 release demo passes on int-bin `4174ec995` and `e0e5c7116`: all 23 user settings pages opened; actions not run |
 | 100 | Nitro, boosts, subscriptions, billing, gifts (display) | detail | verified | pages present; no purchase possible; 11/12 demo regression on int-bin `2f40477b4` and `ca751bf18` (no failure, no panic) and 11/12 release demo passes on int-bin `4174ec995` and `e0e5c7116`: all 23 user settings pages opened |
-| 101 | Clips, overlay, family center, game detection | detail | missing | client sections missing from Phoenix (no game capture, no overlay) |
+| 101 | Clips, overlay, family center, game detection | detail | present, not verified | Game detection on Linux: 25/12/2026, real app and test account (build `083b7229`), a registered process is listed under the name in the member list, disappears when it exits, and is not sent while "Share my activity" is off. No automatic recognition of known games. Clips and overlay exist for Windows only and were never run; the family center pages are static |
 
 ### Server
 
