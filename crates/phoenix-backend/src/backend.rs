@@ -155,7 +155,7 @@ impl BackendError {
         self.0.starts_with(OFFLINE)
     }
     pub fn user_message(&self) -> &str {
-        self.0.strip_prefix(OFFLINE).unwrap_or(&self.0)
+        [OFFLINE, REJECTED, RATE_LIMITED].iter().find_map(|m| self.0.strip_prefix(m)).unwrap_or(&self.0)
     }
 }
 
@@ -835,5 +835,7 @@ mod error_tests {
         assert!(!e.is_rejected() && e.account_status().is_none());
         assert!(!BackendError("Invalid token.".into()).is_offline());
         assert!(!BackendError::rejected("nope").is_offline());
+        assert_eq!(BackendError::rejected("nope").user_message(), "nope");
+        assert_eq!(BackendError::rate_limited("slow down").user_message(), "slow down");
     }
 }

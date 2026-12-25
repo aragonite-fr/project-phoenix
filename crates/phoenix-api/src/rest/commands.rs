@@ -11,6 +11,8 @@ pub struct CommandOption {
     #[serde(rename = "type")]
     pub kind: u8,
     pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name_default: Option<String>,
     #[serde(default, deserialize_with = "null_default")]
     pub description: String,
     #[serde(default)]
@@ -42,6 +44,8 @@ pub struct ApplicationCommand {
     #[serde(rename = "type", default = "one")]
     pub kind: u8,
     pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name_default: Option<String>,
     #[serde(default, deserialize_with = "null_default")]
     pub description: String,
     #[serde(default, deserialize_with = "null_default")]
@@ -140,14 +144,32 @@ fn base_with(kind: u8, app: Snowflake, t: InteractionTarget, session: &str, data
 }
 
 fn command_data(cmd: &ApplicationCommand, options: Value) -> Value {
-    json!({
+    let mut options = options;
+    register_names(&mut options, &cmd.options);
+    let mut data = json!({
         "version": cmd.version.unwrap_or(cmd.id),
         "id": cmd.id,
-        "name": cmd.name,
+        "name": cmd.name_default.as_ref().unwrap_or(&cmd.name),
         "type": cmd.kind,
         "options": options,
         "attachments": [],
-    })
+    });
+    if let Some(g) = cmd.guild_id {
+        data["guild_id"] = json!(g);
+    }
+    data
+}
+
+fn register_names(sent: &mut Value, defs: &[CommandOption]) {
+    for o in sent.as_array_mut().into_iter().flatten() {
+        let Some(def) = defs.iter().find(|d| o["name"] == d.name.as_str()) else { continue };
+        if let Some(n) = &def.name_default {
+            o["name"] = json!(n);
+        }
+        if let Some(children) = o.get_mut("options") {
+            register_names(children, &def.options);
+        }
+    }
 }
 
 pub fn slash_body(cmd: &ApplicationCommand, t: InteractionTarget, session: &str, options: Value, nonce: u64) -> Value {
@@ -239,5 +261,45 @@ mod tests {
         let s = component_body(Snowflake(9), t, "s", Snowflake(8), 0, "sel", 3, Some(&["a".into()]));
         assert_eq!(s["data"]["values"][0], "a");
         assert_eq!(modal_body(Snowflake(9), t, "s", Snowflake(1), "m", json!([]))["type"], 5);
+    }
+
+    fn command(json: &str) -> ApplicationCommand {
+        serde_json::from_str(json).unwrap()
+    }
+
+    #[test]
+    fn guild_command_sends_its_guild_id() {
+        let t = InteractionTarget { guild: Some(Snowflake(3)), channel: Snowflake(4) };
+        let scoped = command(r#"{"id":"5","application_id":"9","name":"aide","guild_id":"3"}"#);
+        assert_eq!(slash_body(&scoped, t, "s", json!([]), 1)["data"]["guild_id"], "3");
+        assert_eq!(autocomplete_body(&scoped, t, "s", json!([]), 1)["data"]["guild_id"], "3");
+        assert_eq!(context_body(&scoped, t, "s", Snowflake(12), 1)["data"]["guild_id"], "3");
+        let global = command(r#"{"id":"5","application_id":"9","name":"aide"}"#);
+        assert!(slash_body(&global, t, "s", json!([]), 1)["data"].get("guild_id").is_none());
+    }
+
+    #[test]
+    fn localized_command_sends_registered_names() {
+        let c = command(
+            r#"{"id":"5","application_id":"9","name":"aide","name_default":"help","options":[
+                 {"type":2,"name":"réglages","name_default":"settings","options":[
+                   {"type":1,"name":"définir","name_default":"set","options":[
+                     {"type":3,"name":"valeur","name_default":"value"},
+                     {"type":3,"name":"raison"}]}]}]}"#,
+        );
+        let back: ApplicationCommand = serde_json::from_value(serde_json::to_value(&c).unwrap()).unwrap();
+        let sent = json!([{"type":2,"name":"réglages","options":[{"type":1,"name":"définir","options":[
+            {"type":3,"name":"valeur","value":"valeur","focused":true},
+            {"type":3,"name":"raison","value":"x"}]}]}]);
+        let expected = json!([{"type":2,"name":"settings","options":[{"type":1,"name":"set","options":[
+            {"type":3,"name":"value","value":"valeur","focused":true},
+            {"type":3,"name":"raison","value":"x"}]}]}]);
+        let t = InteractionTarget { guild: None, channel: Snowflake(4) };
+        for body in [slash_body(&back, t, "s", sent.clone(), 1), autocomplete_body(&back, t, "s", sent.clone(), 1)] {
+            assert_eq!(body["data"]["name"], "help");
+            assert_eq!(body["data"]["options"], expected);
+        }
+        assert_eq!(back.name, "aide");
+        assert_eq!(back.options[0].name, "réglages");
     }
 }

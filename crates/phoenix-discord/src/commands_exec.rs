@@ -29,6 +29,23 @@ fn e(err: phoenix_api::Error) -> BackendError {
     BackendError(err.to_string())
 }
 
+fn interaction_error(err: phoenix_api::Error) -> BackendError {
+    use phoenix_api::Error;
+    let (status, code) = match &err {
+        Error::Api { status, body, .. } => (Some(*status), Some(body.code)),
+        _ => (None, None),
+    };
+    tracing::warn!(status, code, "interaction request failed");
+    BackendError(match &err {
+        Error::Api { body, .. } if !body.message.is_empty() => body.message.clone(),
+        Error::CaptchaRequired { .. } => phoenix_i18n::t!("login.captcha_failed").to_string(),
+        Error::RateLimited { retry_after, .. } => phoenix_i18n::t!("login.rate_limited", secs = retry_after.as_secs().max(1)).to_string(),
+        Error::Http(_) => phoenix_i18n::t!("login.network_error").to_string(),
+        Error::WriteBlocked { .. } => err.to_string(),
+        _ => phoenix_i18n::t!("slash.interaction_failed").to_string(),
+    })
+}
+
 fn target(guild: Option<Id>, channel: Id) -> InteractionTarget {
     InteractionTarget { guild: guild.map(sf), channel: sf(channel) }
 }
@@ -107,17 +124,17 @@ pub async fn request_with(allowed: bool, rest: RestClient, req: ParityRequest, e
         }
         ParityRequest::RunCommand { guild, channel, command, options, nonce } => {
             let c = parse_command(&command)?;
-            rest.create_interaction(cmd::slash_body(&c, target(guild, channel), &session, options, nonce)).await.map_err(e)?;
+            rest.create_interaction(cmd::slash_body(&c, target(guild, channel), &session, options, nonce)).await.map_err(interaction_error)?;
             ParityReply::Done
         }
         ParityRequest::Autocomplete { guild, channel, command, options, nonce } => {
             let c = parse_command(&command)?;
-            rest.create_interaction(cmd::autocomplete_body(&c, target(guild, channel), &session, options, nonce)).await.map_err(e)?;
+            rest.create_interaction(cmd::autocomplete_body(&c, target(guild, channel), &session, options, nonce)).await.map_err(interaction_error)?;
             ParityReply::Done
         }
         ParityRequest::ContextCommand { guild, channel, command, target: t, nonce } => {
             let c = parse_command(&command)?;
-            rest.create_interaction(cmd::context_body(&c, target(guild, channel), &session, sf(t), nonce)).await.map_err(e)?;
+            rest.create_interaction(cmd::context_body(&c, target(guild, channel), &session, sf(t), nonce)).await.map_err(interaction_error)?;
             ParityReply::Done
         }
         ParityRequest::Component { guild, channel, message, app, flags, custom_id, kind, values } => {
@@ -131,7 +148,7 @@ pub async fn request_with(allowed: bool, rest: RestClient, req: ParityRequest, e
                 kind,
                 values.as_deref(),
             );
-            rest.create_interaction(body).await.map_err(e)?;
+            rest.create_interaction(body).await.map_err(interaction_error)?;
             ParityReply::Done
         }
         ParityRequest::ModalSubmit { guild, channel, app, modal, custom_id, fields } => {
@@ -140,7 +157,7 @@ pub async fn request_with(allowed: bool, rest: RestClient, req: ParityRequest, e
                 .map(|(id, v)| json!({ "type": 1, "components": [{ "type": 4, "custom_id": id, "value": v }] }))
                 .collect();
             let body = cmd::modal_body(sf(app), target(guild, channel), &session, sf(modal), &custom_id, json!(rows));
-            rest.create_interaction(body).await.map_err(e)?;
+            rest.create_interaction(body).await.map_err(interaction_error)?;
             ParityReply::Done
         }
         ParityRequest::Mentions { before, guild, everyone, roles } => {
@@ -383,6 +400,33 @@ mod tests {
         let m = merge_commands(&[a.clone(), a]);
         assert_eq!(m.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), ["Quote", "alpha", "zeta"]);
         assert_eq!(m[0].app_name, "Bot");
+    }
+
+    #[tokio::test]
+    async fn interaction_error_is_readable() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        tokio::spawn(async move {
+            while let Ok((mut sock, _)) = listener.accept().await {
+                let mut buf = vec![0u8; 16384];
+                let _ = sock.read(&mut buf).await;
+                let body = r#"{"message":"Unknown Integration","code":10005}"#;
+                let reply = format!("HTTP/1.1 400 Bad Request\r\ncontent-type: application/json\r\nconnection: close\r\ncontent-length: {}\r\n\r\n{body}", body.len());
+                let _ = sock.write_all(reply.as_bytes()).await;
+            }
+        });
+        let rest = RestClient::with_base(Some("test-token".into()), phoenix_api::ClientProperties::linux_desktop(), base);
+        let req = ParityRequest::RunCommand {
+            guild: Some(Id(1)),
+            channel: Id(2),
+            command: json!({"id":"5","application_id":"9","name":"aide"}),
+            options: json!([]),
+            nonce: 7,
+        };
+        let emit: EventSink = std::sync::Arc::new(|_| {});
+        let Err(err) = request_with(true, rest, req, emit).await else { panic!("the interaction must fail") };
+        assert_eq!(err.user_message(), "Unknown Integration");
     }
 
     #[test]
