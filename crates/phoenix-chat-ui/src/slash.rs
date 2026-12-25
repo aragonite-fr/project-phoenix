@@ -63,6 +63,7 @@ pub fn popup() -> gpui::Div {
     div()
         .tag(|| "autocomplete".into())
         .absolute()
+        .occlude()
         .left(z(8. + space::xs()))
         .right(z(16. + space::xs()))
         .bottom(z(8.))
