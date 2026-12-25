@@ -69,8 +69,12 @@ fn is_hardware(d: &Value) -> bool {
     HARDWARE_KEYS.iter().any(|k| prop(d, k).is_some()) || d.get("ports").and_then(Value::as_array).is_some_and(|p| !p.is_empty())
 }
 
-fn named<'a>(list: &'a Value, wanted: &str) -> Option<&'a Value> {
+pub(crate) fn named<'a>(list: &'a Value, wanted: &str) -> Option<&'a Value> {
     list.as_array()?.iter().find(|d| d.get("name").and_then(Value::as_str) == Some(wanted))
+}
+
+pub(crate) fn monitored_sink(source: &Value) -> Option<&str> {
+    ["monitor_source", "monitor_of_sink"].iter().find_map(|k| source.get(*k)?.as_str().filter(|m| !m.is_empty() && *m != "n/a"))
 }
 
 pub fn check(wanted: &str, sinks: &Value, sources: &Value) -> Result<(), Refusal> {
@@ -81,7 +85,7 @@ pub fn check(wanted: &str, sinks: &Value, sources: &Value) -> Result<(), Refusal
     if is_hardware(src) {
         return refuse(Refusal::Hardware);
     }
-    match src.get("monitor_of_sink").and_then(Value::as_str).filter(|m| !m.is_empty() && *m != "n/a") {
+    match monitored_sink(src) {
         Some(sink_name) => {
             let Some(sink) = named(sinks, sink_name) else {
                 return refuse(Refusal::Missing);
@@ -158,7 +162,7 @@ pub fn run_with_timeout(mut cmd: Command, timeout: Duration) -> Result<Vec<u8>, 
     Ok(out)
 }
 
-fn pactl_list(kind: &str) -> Result<Value, Refusal> {
+pub(crate) fn pactl_list(kind: &str) -> Result<Value, Refusal> {
     let mut cmd = Command::new("pactl");
     cmd.env("LC_ALL", "C").args(["-f", "json", "list", kind]);
     let out = run_with_timeout(cmd, PACTL_TIMEOUT)?;
@@ -369,6 +373,13 @@ mod tests {
         let (sinks, sources) = lists();
         assert_eq!(check("phoenix-qa-src.monitor", &sinks, &sources), Ok(()));
         assert_eq!(check("qa-virtual-mic", &sinks, &sources), Ok(()));
+    }
+
+    #[test]
+    fn the_monitor_key_of_pactl_16_is_understood() {
+        let (sinks, _) = lists();
+        let sources = json!([{ "name": "phoenix-qa-src.monitor", "monitor_source": "phoenix-qa-src", "ports": [], "properties": { "factory.name": NULL_SINK_FACTORY, "media.class": "Audio/Sink" } }]);
+        assert_eq!(check("phoenix-qa-src.monitor", &sinks, &sources), Ok(()));
     }
 
     #[test]

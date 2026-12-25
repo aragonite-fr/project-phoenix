@@ -340,6 +340,7 @@ fn build_input(dev: &Device, tx: std_mpsc::Sender<Vec<f32>>) -> Option<(InputStr
     Some((Box::new(stream) as InputStream, (cfg.sample_rate, ch)))
 }
 
+#[cfg(any(windows, target_os = "macos"))]
 pub fn open_loopback(tx: std_mpsc::Sender<Vec<f32>>) -> Option<(Stream, u32)> {
     let dev = host().default_output_device()?;
     let sc = dev.default_output_config().ok()?;

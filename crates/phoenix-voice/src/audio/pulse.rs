@@ -3,6 +3,11 @@ use std::time::Duration;
 
 use serde_json::Value;
 
+#[cfg(target_os = "linux")]
+use super::qa_capture::{PACTL_TIMEOUT, Refusal, monitored_sink, named, pactl_list, run_with_timeout};
+
+pub const STREAM_SOUND_NAME: &str = "phoenix-stream-sound";
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct PulseDevice {
     pub name: String,
@@ -32,6 +37,34 @@ pub fn parse_devices(v: &Value) -> Vec<PulseDevice> {
                 .collect()
         })
         .unwrap_or_default()
+}
+
+#[cfg(target_os = "linux")]
+pub fn monitor_of(sink: &str, sources: &Value) -> Option<(String, u32)> {
+    if sink.is_empty() {
+        return None;
+    }
+    let name = format!("{sink}.monitor");
+    let source = named(sources, &name)?;
+    if monitored_sink(source) != Some(sink) {
+        return None;
+    }
+    let index = u32::try_from(source.get("index")?.as_u64()?).ok()?;
+    Some((name, index))
+}
+
+#[cfg(target_os = "linux")]
+pub fn default_sink() -> Result<String, Refusal> {
+    let mut cmd = Command::new("pactl");
+    cmd.env("LC_ALL", "C").arg("get-default-sink");
+    let out = run_with_timeout(cmd, PACTL_TIMEOUT)?;
+    Ok(String::from_utf8_lossy(&out).trim().to_owned())
+}
+
+#[cfg(target_os = "linux")]
+pub fn default_monitor() -> Result<(String, u32), Refusal> {
+    let sink = default_sink()?;
+    monitor_of(&sink, &pactl_list("sources")?).ok_or_else(|| Refusal::Missing(format!("{sink}.monitor")))
 }
 
 pub fn parse_text_descriptions(text: &str) -> Vec<(String, String)> {
@@ -100,17 +133,7 @@ pub fn route_own_streams(input: bool, node: String) {
         for _ in 0..10 {
             std::thread::sleep(Duration::from_millis(150));
             let Some(list) = pactl_json(&["list", kind]) else { return };
-            let ids: Vec<String> = list
-                .as_array()
-                .map(|a| {
-                    a.iter()
-                        .filter(|s| {
-                            s.pointer("/properties/application.process.id").and_then(Value::as_str) == Some(pid.as_str())
-                        })
-                        .filter_map(|s| s.get("index").and_then(Value::as_u64).map(|i| i.to_string()))
-                        .collect()
-                })
-                .unwrap_or_default();
+            let ids = movable_streams(&list, &pid);
             if !ids.is_empty() {
                 for id in ids {
                     let _ = Command::new("pactl").args([cmd, &id, &node]).status();
@@ -119,6 +142,18 @@ pub fn route_own_streams(input: bool, node: String) {
             }
         }
     });
+}
+
+fn movable_streams(list: &Value, pid: &str) -> Vec<String> {
+    list.as_array()
+        .map(|a| {
+            a.iter()
+                .filter(|s| s.pointer("/properties/application.process.id").and_then(Value::as_str) == Some(pid))
+                .filter(|s| !s.pointer("/properties/media.name").and_then(Value::as_str).is_some_and(|n| n.starts_with(STREAM_SOUND_NAME)))
+                .filter_map(|s| s.get("index").and_then(Value::as_u64).map(|i| i.to_string()))
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 #[cfg(test)]
@@ -135,6 +170,33 @@ mod tests {
                 ("alsa_output.pci".to_owned(), "Audio interne".to_owned()),
             ]
         );
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn only_the_monitor_of_the_default_sink_is_designated() {
+        let v: Value = serde_json::from_str(
+            r#"[{"index":52,"name":"hp.monitor","monitor_source":"hp"},
+                {"index":66,"name":"micro","monitor_source":""},
+                {"index":70,"name":"odd.monitor","monitor_source":"hp"},
+                {"index":71,"name":"old.monitor","monitor_of_sink":"old"}]"#,
+        )
+        .unwrap();
+        assert_eq!(monitor_of("hp", &v), Some(("hp.monitor".to_owned(), 52)));
+        assert_eq!(monitor_of("old", &v), Some(("old.monitor".to_owned(), 71)));
+        for sink in ["micro", "", "@DEFAULT_SINK@", "gone", "odd"] {
+            assert_eq!(monitor_of(sink, &v), None, "{sink:?}");
+        }
+    }
+
+    #[test]
+    fn the_stream_sound_recorder_is_never_moved() {
+        let v = serde_json::json!([
+            { "index": 1, "properties": { "application.process.id": "7", "media.name": "mic" } },
+            { "index": 2, "properties": { "application.process.id": "7", "media.name": "phoenix-stream-sound-0" } },
+            { "index": 3, "properties": { "application.process.id": "8", "media.name": "mic" } }
+        ]);
+        assert_eq!(movable_streams(&v, "7"), ["1"]);
     }
 
     #[test]
