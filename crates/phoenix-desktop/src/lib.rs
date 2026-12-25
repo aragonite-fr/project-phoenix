@@ -12,6 +12,7 @@ pub mod message_keys;
 pub mod local_update;
 pub mod main_window;
 pub mod notify;
+pub mod overlay;
 pub mod sound_assets;
 pub mod shortcut_nav;
 pub mod shortcuts;

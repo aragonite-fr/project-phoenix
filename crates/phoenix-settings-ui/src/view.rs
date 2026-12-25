@@ -11,7 +11,7 @@ use phoenix_ui_kit::tag::Tag as _;
 
 use crate::blocks::query;
 use crate::nested::{self, NestedHost};
-use crate::state::{NAV, Nested, Page, SettingsState};
+use crate::state::{NAV, Nested, Page, SettingsState, listed};
 
 pub trait SettingsViewHost: NestedHost {
     fn settings_page(&self, page: Page, cx: &mut Context<Self>) -> Div;
@@ -505,7 +505,8 @@ fn subnav_keys(p: Page) -> &'static [&'static str] {
 }
 
 fn list_is_empty<H: SettingsViewHost>(q: &str) -> bool {
-    !NAV.iter().any(|(_, pages)| pages.iter().any(|p| H::page_matches(*p, q)))
+    let overlay = phoenix_desktop::overlay::available();
+    !NAV.iter().any(|(_, pages)| pages.iter().any(|p| listed(*p, overlay) && H::page_matches(*p, q)))
 }
 
 thread_local! {
@@ -680,10 +681,11 @@ fn nav<H: SettingsViewHost>(app: &H, inner: Option<f32>, cx: &mut Context<H>) ->
         .child(search);
 
     let searching = !query.is_empty();
+    let overlay = phoenix_desktop::overlay::available();
     let mut list = div().flex().flex_col().gap(z(phoenix_theme::space::xs()));
     let sections: Vec<(&str, Vec<Page>)> = NAV
         .iter()
-        .map(|(t, pages)| (*t, pages.iter().copied().filter(|p| H::page_matches(*p, &query)).collect::<Vec<_>>()))
+        .map(|(t, pages)| (*t, pages.iter().copied().filter(|p| listed(*p, overlay) && H::page_matches(*p, &query)).collect::<Vec<_>>()))
         .filter(|(_, v)| !v.is_empty() || !searching)
         .collect();
     let last = sections.len().saturating_sub(1);

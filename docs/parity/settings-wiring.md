@@ -47,7 +47,7 @@ where its value is stored and what it changes in the UI.
 | fr-members | Server members | settings-proto `privacy.friend_source_flags` (8, 11) | enforced by Discord (server-side: DMs, friend requests, pushes, presence) | ✅ |
 | fr-msg | Show custom messages | settings-proto `privacy.hide_friend_request_notes` (8, 33) | off: incoming friend request rows drop the note line (client module 420825 `z`: `hideFriendRequestNotes ?? !nsfwAllowed` → no note; Phoenix's default stays shown) (`ui/home/friends.rs`, test `friend_request_notes_hide_when_the_privacy_flag_is_set`) | ✅ |
 | game-dms | Allow game friends to send me DMs and invites | settings-proto `privacy.allow_game_friend_dms_in_discord` (8, 26) | enforced by Discord (server-side: DMs, friend requests, pushes, presence) | ✅ |
-| ingame | Show DMs in games | settings-proto `privacy.slayer_sdk_receive_dms_in_game` (8, 28) | read by the in-game overlay SDK only (`slayerSdkReceiveDmsInGame`, settings accessor `TA` in module 253932, no consumer in the web JS); Phoenix has no game overlay | ➖ out of scope (native overlay) |
+| ingame | Show DMs in games | settings-proto `privacy.slayer_sdk_receive_dms_in_game` (8, 28) | read by the in-game overlay SDK only (`slayerSdkReceiveDmsInGame`, settings accessor `TA` in module 253932, no consumer in the web JS); Phoenix's overlay (Windows, Linux X11) is a separate window without this SDK | ➖ out of scope (native overlay) |
 | desktop-notif | Enable Desktop Notifications | local prefs (settings.json) | notifications::set_enabled (existing) | ✅ |
 | n-stream | People I know start streaming live in small servers | settings-proto `voice_and_video.stream_notifications_enabled` (5, 7) (client `GO_LIVE_NOTIFICATIONS`) | enforced by Discord (pushes) | ✅ |
 | n-anniv | A friend and I celebrate a friendship anniversary | settings-proto `notifications.enable_friend_anniversary_notifications` (7, 14) | enforced by Discord (server-side: DMs, friend requests, pushes, presence) | ✅ |
@@ -160,12 +160,12 @@ The Discord web client stores volume as a fixed32 float inside `audioContext.sou
 
 The settings UI was exercised on Windows with the mock backend. Live playback and account synchronization remain to be checked in a real voice channel.
 
-## Windows Clips and Game Overlay
+## Clips and Game Overlay
 
 The [Clips guide](https://support.discord.com/hc/en-us/articles/16861982215703-Clips-and-Auto-Clips-FAQ) and the [Game Overlay guide](https://support.discord.com/hc/en-us/articles/217659737-Game-Overlay-101) describe the reference settings groups and interactions. The settings use Phoenix's existing section, dropdown, and switch controls.
 
 Clips store a bounded H.264 buffer in memory after a window is explicitly selected. The manual save produces a local MP4. The current implementation captures video on Windows and requires FFmpeg. The save length is aligned to an available keyframe.
 
-Game Overlay uses a movable, topmost Phoenix window for windowed and borderless games on Windows. Its voice widget reads the current channel roster and speaking flags. Windows registers the clip and overlay keybinds while their features are available.
+Game Overlay uses a topmost Phoenix window for windowed and borderless games. It runs on Windows, where the window is movable, and on Linux under X11 only, where it is an override-redirect window that cannot be dragged. It is unavailable on native Wayland. Clips remain Windows only. Its voice widget reads the current channel roster and speaking flags. Windows registers the clip and overlay keybinds while their features are available; on Linux, Ctrl+Shift+O is global only with the XDG portal `GlobalShortcuts`.
 
 - ✅ (30/11) Server settings > Roles, "Save changes": the bar now waits for every PATCH (roles, positions), closes on success with the saved values as the new baseline (name included) and the list updated from the replies; on error it stays, shows the API error and shakes. GUILD_ROLE_UPDATE refreshes the open roles list and a clean editor. Source: user report on the real client, behaviour of the official unsaved-changes notice.

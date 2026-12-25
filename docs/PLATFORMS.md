@@ -23,7 +23,8 @@ Status as of 2026-11-30. Legend: ✅ works, 🟡 partial or untested, ❌ missin
 | Voice audio | ✅ cpal (PipeWire/ALSA) | 🟡 cpal (WASAPI) | Same code. Device names and default device switching are untested. |
 | Camera | ✅ V4L2 / PipeWire | 🟡 | `phoenix-voice/src/media/camera.rs` has a Windows path; untested. |
 | Screen share (Go Live) | ✅ XDG portal ScreenCast | 🟡 `xcap` | Window and screen pickers in `ui/modals/go_live.rs`, cursor capture fixed in PR #19. |
-| Local clips, game overlay | n/a | 🟡 | Windows only (PR #39). |
+| Local clips | n/a | 🟡 | Windows only (PR #39). |
+| Game overlay | 🟡 X11 only | 🟡 | Unavailable on native Wayland. On Linux the window cannot be dragged, and Ctrl+Shift+O is global only with the XDG portal `GlobalShortcuts`. |
 | Streamer mode auto-detect (OBS) | ✅ `/proc` scan | ❌ | `streamer.rs` skips the scan off Linux. |
 | Deep links (`discord://`) | ✅ `.desktop` + `xdg-mime` | 🟡 | Registered under `HKCU\Software\Classes\discord` with `reg add`. This overrides the official client's handler, like on Linux. |
 | Single instance | ✅ Unix socket | 🟡 loopback TCP port file | `deeplink/ipc.rs`. |

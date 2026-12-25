@@ -302,7 +302,7 @@ fn storage<H: GameMediaHost>(app: &H, cx: &mut Context<H>) -> AnyElement {
 }
 
 fn overlay_settings<H: GameMediaHost>(app: &H, cx: &mut Context<H>) -> AnyElement {
-    if !cfg!(windows) {
+    if !phoenix_desktop::overlay::available() {
         return text(t!("game.windows_only")).into_any_element();
     }
     let enabled = app.local_prefs().flag(overlay::ENABLED, false);
@@ -311,7 +311,7 @@ fn overlay_settings<H: GameMediaHost>(app: &H, cx: &mut Context<H>) -> AnyElemen
         .flex_col()
         .items_start()
         .gap(z(12.))
-        .child(text(t!("game.overlay.overview_d")))
+        .child(text(t!(if cfg!(windows) { "game.overlay.overview_d" } else { "game.overlay.overview_linux_d" })))
         .child(
             div()
                 .flex()

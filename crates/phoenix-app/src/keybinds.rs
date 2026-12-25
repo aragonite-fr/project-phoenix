@@ -20,7 +20,7 @@ pub fn edit(app: &mut PhoenixApp, id: u64, f: impl FnOnce(&mut Keybind), cx: &mu
 fn available(app: &PhoenixApp, action: Action) -> bool {
     match action {
         Action::SaveClip => app.clips.active(),
-        Action::ToggleOverlay => cfg!(windows)
+        Action::ToggleOverlay => phoenix_desktop::overlay::available()
             && app.screen == crate::app::Screen::Main
             && app.prefs.local.flag(crate::ui::game_overlay::ENABLED, false),
         _ => true,

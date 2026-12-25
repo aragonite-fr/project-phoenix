@@ -39,7 +39,7 @@ pub fn close(cx: &mut App) {
 }
 
 fn widget_enabled<H: OverlayHost>(app: &H) -> bool {
-    cfg!(windows) && app.main_screen() && app.local_prefs().flag(ENABLED, false)
+    phoenix_desktop::overlay::available() && app.main_screen() && app.local_prefs().flag(ENABLED, false)
 }
 
 pub fn toggle<H: OverlayHost>(app: &mut H, cx: &mut Context<H>) {
@@ -153,7 +153,7 @@ impl<H: OverlayHost> gpui::Render for Overlay<H> {
                     .items_center()
                     .justify_between()
                     .gap(px(8.))
-                    .on_mouse_down(MouseButton::Left, |_, window, _| window.start_window_move())
+                    .when(cfg!(windows), |d| d.on_mouse_down(MouseButton::Left, |_, window, _| window.start_window_move()))
                     .child(
                         div()
                             .min_w_0()
