@@ -28,6 +28,14 @@ pub struct Local {
     pub afk_timeout: Option<u32>,
     pub idle_since: u64,
     pub afk: bool,
+    pub game: Option<Game>,
+    pub hide_game: bool,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Game {
+    pub name: String,
+    pub start: u64,
 }
 
 pub const IDLE_MS: u32 = 600_000;
@@ -37,6 +45,7 @@ static IDLE_SINCE: AtomicU64 = AtomicU64::new(0);
 static AFK: AtomicBool = AtomicBool::new(false);
 static LOCKED_SINCE: AtomicU64 = AtomicU64::new(0);
 static WATCH: Once = Once::new();
+static GAME: Mutex<Option<Game>> = Mutex::new(None);
 const PRESENCE_LIMIT: usize = 5;
 const PRESENCE_WINDOW: Duration = Duration::from_secs(20);
 
@@ -89,6 +98,10 @@ impl Local {
             return;
         }
         let st = st.unwrap_or_default();
+        let sharing = sub(st, 3);
+        if !partial || sharing.is_some() {
+            self.hide_game = sharing.is_some_and(|v| !fields(v).into_iter().rev().find(|f| f.0 == 1 && f.1 == 0).is_some_and(|f| f.3 != 0));
+        }
         let status = sub(st, 1).map(|v| text(v, 1));
         let cs = sub(st, 2).map(custom);
         if partial {
@@ -102,6 +115,11 @@ impl Local {
             self.status = status;
             self.custom = cs;
         }
+    }
+
+    fn sync(&mut self) {
+        (self.idle_since, self.afk) = effective_idle(IDLE_SINCE.load(Ordering::Relaxed), AFK.load(Ordering::Relaxed), LOCKED_SINCE.load(Ordering::Relaxed));
+        self.game = GAME.lock().clone();
     }
 
     pub fn set_status(&mut self, status: &str) {
@@ -121,12 +139,15 @@ impl Local {
             s => s,
         }
         .to_owned();
-        let activities = match &self.custom {
-            Some(c) if status != "invisible" && (c.proto.expires_at_ms == 0 || c.proto.expires_at_ms > now_ms) => {
-                vec![activity(c, &animated)]
+        let mut activities = Vec::new();
+        if status != "invisible" {
+            if let Some(c) = self.custom.as_ref().filter(|c| c.proto.expires_at_ms == 0 || c.proto.expires_at_ms > now_ms) {
+                activities.push(activity(c, &animated));
             }
-            _ => Vec::new(),
-        };
+            if let Some(g) = self.game.as_ref().filter(|_| !self.hide_game) {
+                activities.push(json!({"name": g.name, "type": 0, "timestamps": {"start": g.start}}));
+            }
+        }
         UpdatePresence { since: self.idle_since, activities, status, afk: self.afk }
     }
 }
@@ -155,6 +176,23 @@ fn activity(c: &Custom, animated: &dyn Fn(u64) -> bool) -> Value {
 
 fn emoji_animated(cache: &Cache, emoji: u64) -> bool {
     cache.guilds().iter().flat_map(|g| g.emojis.iter()).find(|e| e.id.map(|i| i.0) == Some(emoji)).is_some_and(|e| e.animated)
+}
+
+fn store_game(name: Option<String>, now: u64) -> bool {
+    let mut game = GAME.lock();
+    if game.as_ref().map(|g| &g.name) == name.as_ref() {
+        return false;
+    }
+    *game = name.map(|name| Game { name, start: now });
+    true
+}
+
+pub(super) fn set_game(inner: &super::Inner, name: Option<String>) {
+    if store_game(name, now_ms())
+        && let Some(s) = inner.session.lock().clone()
+    {
+        send(&s);
+    }
 }
 
 pub(super) fn now_ms() -> u64 {
@@ -207,7 +245,7 @@ pub(super) fn resend(s: &Arc<super::Session>) {
 fn send_with(s: &Arc<super::Session>, force: bool) {
     let p = {
         let mut l = s.presence.lock();
-        (l.idle_since, l.afk) = effective_idle(IDLE_SINCE.load(Ordering::Relaxed), AFK.load(Ordering::Relaxed), LOCKED_SINCE.load(Ordering::Relaxed));
+        l.sync();
         l.payload(now_ms(), |e| emoji_animated(&s.cache, e))
     };
     let gate = SENT.lock().gate(&p, force, Instant::now());
@@ -371,6 +409,65 @@ mod tests {
         );
         l.set_status("invisible");
         assert!(l.payload(0, |_| false).activities.is_empty());
+    }
+
+    fn sharing(value: &[u8]) -> Vec<u8> {
+        let mut st = Vec::new();
+        fb(3, value, &mut st);
+        let mut out = Vec::new();
+        fb(11, &st, &mut out);
+        out
+    }
+
+    fn playing() -> Game {
+        Game { name: "factorio".into(), start: 5_000 }
+    }
+
+    #[test]
+    fn a_running_game_is_broadcast_with_the_custom_status() {
+        let c = CustomStatusProto { text: "hi".into(), ..Default::default() };
+        let mut l = Local::from_proto(&settings(Some("online"), Some(&c)));
+        l.game = Some(playing());
+        assert_eq!(
+            l.payload(0, |_| false).activities,
+            vec![
+                json!({"name": "Custom Status", "type": 4, "state": "hi", "emoji": null, "metadata": {}}),
+                json!({"name": "factorio", "type": 0, "timestamps": {"start": 5_000}}),
+            ]
+        );
+    }
+
+    #[test]
+    fn sharing_off_or_invisible_hides_the_game() {
+        let mut l = Local::from_proto(&settings(Some("online"), None));
+        l.game = Some(playing());
+        let shown = |l: &Local| l.payload(0, |_| false).activities.len();
+        assert_eq!(shown(&l), 1);
+        l.apply(&sharing(&[]), true);
+        assert_eq!(shown(&l), 0);
+        l.apply(&settings(Some("dnd"), None), true);
+        assert_eq!(shown(&l), 0);
+        l.apply(&sharing(&[0x08, 0x01]), true);
+        assert_eq!(shown(&l), 1);
+        l.apply(&sharing(&[0x08, 0x00]), false);
+        assert_eq!(shown(&l), 0);
+        l.apply(&settings(Some("online"), None), false);
+        assert_eq!(shown(&l), 1);
+        l.set_status("invisible");
+        assert_eq!(shown(&l), 0);
+    }
+
+    #[test]
+    fn the_game_survives_a_new_ready() {
+        assert!(store_game(Some("factorio".into()), 5_000));
+        assert!(!store_game(Some("factorio".into()), 9_000));
+        let mut l = Local::from_base64(None);
+        l.sync();
+        assert_eq!(l.game, Some(playing()));
+        assert!(store_game(None, 9_000));
+        assert!(!store_game(None, 9_000));
+        l.sync();
+        assert_eq!(l.game, None);
     }
 
     #[test]

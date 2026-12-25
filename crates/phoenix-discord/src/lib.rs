@@ -2018,6 +2018,9 @@ impl Backend for DiscordBackend {
     fn set_status(&self, status: phoenix_model::Presence, custom: Option<String>) -> BoxFuture<()> {
         self.people_status(status, custom)
     }
+    fn set_game(&self, name: Option<String>) {
+        self_presence::set_game(&self.inner, name);
+    }
     fn save_custom_status(&self, status: phoenix_model::Presence, draft: Option<phoenix_backend::types::status::StatusDraft>) -> BoxFuture<()> {
         self.people_custom_status(status, draft)
     }

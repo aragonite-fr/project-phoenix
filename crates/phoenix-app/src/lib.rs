@@ -68,6 +68,7 @@ mod slices;
 pub mod sounds;
 pub use phoenix_spell as spell;
 pub mod streamer;
+mod games;
 pub mod theme;
 pub use phoenix_model::thread_recent;
 pub mod tts;
@@ -146,6 +147,7 @@ pub fn open_main_window(backend: Arc<dyn backend::Backend>, cx: &mut App) -> Opt
         tray::set_target(cx, view.downgrade());
         deeplink::set_target(view.downgrade(), cx);
         streamer::watch(view.downgrade(), cx);
+        games::watch(view.downgrade(), cx);
         ui::device_suggest::watch(view.downgrade(), cx);
         tts::enable_output();
         let weak = view.downgrade();

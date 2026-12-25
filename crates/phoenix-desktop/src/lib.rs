@@ -4,6 +4,7 @@ pub mod autostart;
 pub mod deeplink;
 pub mod diagnostics;
 pub mod escape;
+pub mod games;
 pub mod host;
 pub mod keybinds;
 pub mod keymap;

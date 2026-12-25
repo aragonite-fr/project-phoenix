@@ -2,38 +2,12 @@ use phoenix_ui_kit::a11y::A11yExt as _;
 use gpui::{AnyElement, Context, IntoElement, ParentElement, Styled, div, prelude::*};
 
 use phoenix_theme::{c, generated::idx, tok, z};
+use phoenix_desktop::games::running_apps;
 use phoenix_ui_kit::controls::{self, BtnKind};
 
 use crate::host::SettingsHost;
 
 const PICKER: &str = "registered-game-process";
-
-fn running_apps() -> std::io::Result<Vec<String>> {
-    #[cfg(windows)]
-    let output = {
-        use std::os::windows::process::CommandExt;
-        std::process::Command::new("powershell.exe")
-            .args(["-NoProfile", "-NonInteractive", "-Command",
-                "[Console]::OutputEncoding=[Text.Encoding]::UTF8; Get-Process | Where-Object { $_.MainWindowHandle -ne 0 -and $_.ProcessName -notlike 'Phoenix*' -and $_.ProcessName -ne 'discord-phoenix' } | Select-Object -ExpandProperty ProcessName"])
-            .creation_flags(0x0800_0000)
-            .output()?
-    };
-    #[cfg(not(windows))]
-    let output = {
-        let user = std::env::var_os("USER").ok_or_else(|| std::io::Error::other("User unavailable"))?;
-        std::process::Command::new("ps").args(["-U"]).arg(user).args(["-o", "comm="]).output()?
-    };
-    if !output.status.success() {
-        return Err(std::io::Error::other("Process list unavailable"));
-    }
-    let mut apps: Vec<_> = String::from_utf8_lossy(&output.stdout).lines().filter_map(|line| {
-        let name = line.trim().rsplit('/').next().unwrap_or_default().trim_start_matches('\u{feff}');
-        (!name.is_empty() && name.len() <= 128 && !name.chars().any(char::is_control)).then(|| name.to_owned())
-    }).collect();
-    apps.sort_unstable_by_key(|name| name.to_lowercase());
-    apps.dedup_by(|a, b| a.eq_ignore_ascii_case(b));
-    Ok(apps)
-}
 
 pub fn refresh<H: SettingsHost>(app: &mut H, cx: &mut Context<H>) {
     let Some(s) = app.settings_mut() else { return };
