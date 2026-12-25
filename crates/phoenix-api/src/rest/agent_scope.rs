@@ -303,6 +303,13 @@ mod tests {
     }
 
     #[test]
+    fn scheduled_events_cannot_be_edited_or_cancelled() {
+        let body = obj(&[("name", Value::String("n".into())), ("channel_id", Value::String(FIXTURE.voice.to_string()))]);
+        assert!(!allows(&Method::PATCH, "/guilds/1/scheduled-events/5", Some(&body)));
+        assert!(!allows(&Method::DELETE, "/guilds/1/scheduled-events/5", None));
+    }
+
+    #[test]
     fn fixture_channels_are_allowed() {
         let TestChannels { text, general, voice, voice2 } = FIXTURE;
         let voice2 = voice2.unwrap();

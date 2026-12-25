@@ -389,11 +389,37 @@ pub(crate) fn events(i: &mut Inner, guild: Id) -> Vec<GuildEvent> {
     i.writes.events.entry(guild).or_insert_with(seed_events).clone()
 }
 
+fn edit_event(ev: &mut GuildEvent, body: &Value) {
+    let text = |k: &str| body.get(k).map(|v| v.as_str().unwrap_or_default().to_owned());
+    let time = |k: &str| body.get(k).map(|v| v.as_str().and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok()).map(|d| d.timestamp()));
+    if let Some(v) = text("name") {
+        ev.name = v;
+    }
+    if let Some(v) = text("description") {
+        ev.description = v;
+    }
+    if let Some(Some(v)) = time("scheduled_start_time") {
+        ev.start = v;
+    }
+    if let Some(v) = time("scheduled_end_time") {
+        ev.end = v;
+    }
+    if let Some(v) = body.get("channel_id") {
+        ev.channel = v.as_str().and_then(|s| s.parse().ok()).or_else(|| v.as_u64()).map(Id);
+    }
+    if let Some(v) = body.get("entity_metadata") {
+        ev.location = v.get("location").and_then(Value::as_str).map(str::to_owned);
+    }
+    if let Some(v) = body.get("recurrence_rule") {
+        ev.recurrence = (!v.is_null()).then(|| v.clone());
+    }
+}
+
 pub(crate) fn action(i: &mut Inner, req: &ActionRequest) -> (Option<Value>, Vec<AppEvent>) {
     use AdminCall as C;
     let none = (None, Vec::new());
     match req {
-        ActionRequest::CreateEvent { guild, name, description, start_unix, end_unix, place, .. } => {
+        ActionRequest::CreateEvent { guild, name, description, start_unix, end_unix, place, recurrence, .. } => {
             let id = i.live_id();
             let (channel, location) = match place {
                 EventPlace::Voice(c) | EventPlace::Stage(c) => (Some(*c), None),
@@ -410,6 +436,7 @@ pub(crate) fn action(i: &mut Inner, req: &ActionRequest) -> (Option<Value>, Vec<
                 channel,
                 location,
                 creator: Some(ME),
+                recurrence: recurrence.clone(),
                 ..Default::default()
             });
             (Some(json!({ "id": id.0.to_string() })), Vec::new())
@@ -461,6 +488,23 @@ pub(crate) fn action(i: &mut Inner, req: &ActionRequest) -> (Option<Value>, Vec<
                 if changed && let Some(ev) = i.writes.events.get_mut(&g).and_then(|l| l.iter_mut().find(|x| x.id == e)) {
                     ev.user_count = if *interested { ev.user_count + 1 } else { ev.user_count.saturating_sub(1) };
                 }
+                (Some(Value::Null), Vec::new())
+            }
+            C::EditEvent { guild, event, body } => {
+                let g = Id(guild.0);
+                events(i, g);
+                if let Some(ev) = i.writes.events.get_mut(&g).and_then(|l| l.iter_mut().find(|x| x.id.0 == event.0)) {
+                    edit_event(ev, body);
+                }
+                (Some(Value::Null), Vec::new())
+            }
+            C::DeleteEvent { guild, event } => {
+                let g = Id(guild.0);
+                events(i, g);
+                if let Some(l) = i.writes.events.get_mut(&g) {
+                    l.retain(|x| x.id.0 != event.0);
+                }
+                i.writes.rsvps.remove(&Id(event.0));
                 (Some(Value::Null), Vec::new())
             }
             C::MyEventRsvps { guild } => {
@@ -665,6 +709,25 @@ mod tests {
         let ParityReply::Events(list) = futures::executor::block_on(b.parity(ParityRequest::ScheduledEvents { guild: G })).unwrap() else { panic!("no events") };
         assert!(list.iter().any(|e| e.id.0 == id && e.name == "Demo night" && e.user_count == 1));
         assert_eq!(admin(&b, AdminCall::MyEventRsvps { guild: SG })[0]["guild_scheduled_event_id"], id.to_string());
+    }
+
+    #[test]
+    fn events_are_edited_and_cancelled() {
+        let b = MockBackend::synchronous();
+        let list = || {
+            let ParityReply::Events(list) = futures::executor::block_on(b.parity(ParityRequest::ScheduledEvents { guild: G })).unwrap() else { panic!("no events") };
+            list
+        };
+        let first = list()[0].clone();
+        let body = json!({ "name": "Renamed", "description": "New", "scheduled_start_time": "2033-05-18T03:33:20.000Z", "entity_type": 3, "channel_id": null, "entity_metadata": { "location": "Paris" }, "recurrence_rule": { "frequency": 3 } });
+        admin(&b, AdminCall::EditEvent { guild: SG, event: Snowflake(first.id.0), body });
+        let got = list().into_iter().find(|e| e.id == first.id).unwrap();
+        assert_eq!((got.name.as_str(), got.description.as_str(), got.start, got.location.as_deref(), got.channel), ("Renamed", "New", 2_000_000_000, Some("Paris"), None));
+        assert_eq!((got.end, got.user_count), (first.end, first.user_count));
+        assert!(got.recurrence.is_some());
+        let before = list().len();
+        admin(&b, AdminCall::DeleteEvent { guild: SG, event: Snowflake(first.id.0) });
+        assert!(list().len() == before - 1 && list().iter().all(|e| e.id != first.id));
     }
 
     #[test]

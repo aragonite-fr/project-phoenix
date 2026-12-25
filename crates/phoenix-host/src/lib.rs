@@ -104,6 +104,7 @@ pub trait AppHost: phoenix_backend::state::Slices + Sized + 'static {
     fn own_stream_pending(&self) -> bool;
     fn join_voice(&mut self, channel: Option<Id>, cx: &mut Context<Self>);
     fn open_create_event(&mut self, guild: Id, cx: &mut Context<Self>);
+    fn open_edit_event(&mut self, guild: Id, event: &phoenix_backend::types::events::GuildEvent, cx: &mut Context<Self>);
     fn inline_markdown(&self, src: &str, base: gpui::Hsla, weight: gpui::FontWeight, font_px: f32, custom: bool) -> gpui::AnyElement;
 
     fn save_settings(&mut self, patch: SettingsPatch, cx: &mut Context<Self>);

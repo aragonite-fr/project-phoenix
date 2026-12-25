@@ -14,7 +14,7 @@ use phoenix_backend::{
 };
 use phoenix_host::{AppHost, Nav};
 use phoenix_model::{ChannelKind, Id};
-use phoenix_modals_ui::{host::sf, server_settings::kit};
+use phoenix_modals_ui::{create_event::event_rights, host::sf, server_settings::kit};
 use phoenix_theme::{c, generated::idx, tok, z};
 use phoenix_ui_kit::controls::BtnKind;
 use serde_json::Value;
@@ -30,6 +30,7 @@ struct Events {
     copied: Option<Id>,
     detail: Option<Detail>,
     menu: Option<(Id, gpui::Point<Pixels>)>,
+    confirm: Option<Id>,
 }
 
 struct Detail {
@@ -107,6 +108,10 @@ pub fn is_open(cx: &App) -> bool {
 }
 
 pub fn close(cx: &mut App) {
+    if cx.try_global::<Slot>().is_some_and(|s| s.0.as_ref().is_some_and(|e| e.confirm.is_some())) {
+        with(cx, keep_event);
+        return;
+    }
     let detail = cx.try_global::<Slot>().is_some_and(|s| s.0.as_ref().is_some_and(|e| e.detail.is_some()));
     if detail {
         with(cx, |e| e.detail = None);
@@ -159,7 +164,7 @@ pub fn not_shown(shown: usize, count: u32) -> u32 {
 }
 
 pub fn open<H: AppHost>(app: &mut H, guild: Id, cx: &mut Context<H>) {
-    cx.set_global(Slot(Some(Events { guild, list: None, error: None, copied: None, detail: None, menu: None })));
+    cx.set_global(Slot(Some(Events { guild, list: None, error: None, copied: None, detail: None, menu: None, confirm: None })));
     parity(app, ParityRequest::ScheduledEvents { guild }, cx, move |_, r, cx| {
         if guild_of(cx) != Some(guild) {
             return;
@@ -382,13 +387,30 @@ fn save_ics(text: String, cx: &mut App) {
     .detach();
 }
 
-fn event_menu<H: AppHost>(app: &H, guild: Id, e: &GuildEvent) -> Vec<phoenix_ui_kit::context_menu::MenuItem> {
+fn event_menu<H: AppHost>(app: &H, guild: Id, e: &GuildEvent, ent: Entity<H>) -> Vec<phoenix_ui_kit::context_menu::MenuItem> {
     use phoenix_ui_kit::context_menu::MenuItem;
     let id = e.id;
     let guild_name = app.guilds().iter().find(|g| g.id == guild).map(|g| g.name.to_string()).unwrap_or_default();
     let channel_name = e.channel.and_then(|c| app.channel(c)).map(|c| c.name.to_string());
     let location = event_location(e, &guild_name, channel_name.as_deref());
     let mut items = Vec::new();
+    let (edit, cancel) = event_rights(app.backend().guild_permissions(guild), app.me().id, e);
+    if edit {
+        let ev = e.clone();
+        items.push(MenuItem::action(phoenix_i18n::t!("events.edit_event"), None, move |_, _, cx| {
+            cx.set_global(Slot(None));
+            ent.update(cx, |a, cx| a.open_edit_event(guild, &ev, cx));
+        }));
+    }
+    if cancel {
+        items.push(MenuItem::action(phoenix_i18n::t!("events.cancel_event"), None, move |_, w, cx| {
+            with(cx, |s| ask_cancel(s, id));
+            w.refresh();
+        }));
+    }
+    if edit {
+        items.push(MenuItem::Separator);
+    }
     if e.status != 2 {
         let (g, y, o) = (google_calendar_url(e, &location), yahoo_calendar_url(e, &location), outlook_calendar_url(e, &location));
         let text = ics(e, &location, chrono::Utc::now().timestamp());
@@ -418,6 +440,62 @@ fn event_menu<H: AppHost>(app: &H, guild: Id, e: &GuildEvent) -> Vec<phoenix_ui_
         );
     }
     items
+}
+
+fn ask_cancel(e: &mut Events, event: Id) {
+    e.menu = None;
+    e.confirm = Some(event);
+}
+
+fn keep_event(e: &mut Events) {
+    e.confirm = None;
+}
+
+fn confirmed_cancel(e: &mut Events) -> Option<Id> {
+    e.confirm.take()
+}
+
+fn remove_event(e: &mut Events, event: Id) {
+    if let Some(list) = e.list.as_mut() {
+        list.retain(|x| x.id != event);
+    }
+    if e.detail.as_ref().is_some_and(|d| d.event == event) {
+        e.detail = None;
+    }
+}
+
+fn cancel_event<H: AppHost>(app: &mut H, cx: &mut Context<H>) {
+    let Some(guild) = guild_of(cx) else { return };
+    let mut event = None;
+    with(cx, |e| event = confirmed_cancel(e));
+    cx.notify();
+    let Some(event) = event else { return };
+    admin(app, AdminCall::DeleteEvent { guild: sf(guild), event: sf(event) }, cx, move |a, r, cx| match r {
+        Ok(_) => {
+            if guild_of(cx) == Some(guild) {
+                with(cx, |e| remove_event(e, event));
+            }
+            a.toast(phoenix_i18n::t!("events.cancelled"), cx);
+        }
+        Err(err) => a.toast(err.into(), cx),
+    });
+}
+
+fn cancel_dialog<H: AppHost>(name: &str, cx: &Context<H>) -> AnyElement {
+    let (keep, ok) = (cx.entity(), cx.entity());
+    let on_cancel: phoenix_ui_kit::modal::Action = std::rc::Rc::new(move |_: &mut Window, cx: &mut App| {
+        with(cx, keep_event);
+        keep.update(cx, |_, cx| cx.notify());
+    });
+    let m = phoenix_ui_kit::modal::Confirm {
+        title: phoenix_i18n::t!("events.cancel_event"),
+        body: vec![div().child(phoenix_i18n::t!("events.cancel_confirm", name = name)).into_any_element()],
+        confirm_label: phoenix_i18n::t!("events.cancel_event"),
+        danger: true,
+        on_confirm: std::rc::Rc::new(move |_: &mut Window, cx: &mut App| ok.update(cx, |a, cx| cancel_event(a, cx))),
+        on_cancel: on_cancel.clone(),
+    };
+    phoenix_ui_kit::modal::confirm_labeled(m, phoenix_i18n::t!("events.keep_event"), on_cancel)
 }
 
 fn when_label(e: &GuildEvent) -> String {
@@ -628,6 +706,9 @@ fn card_el<H: AppHost>(app: &H, guild: Id, e: &GuildEvent, st: Option<(&Events, 
 pub fn modal<H: AppHost>(app: &H, cx: &mut Context<H>) -> Option<AnyElement> {
     let s = cx.try_global::<Slot>()?.0.as_ref()?;
     let guild = s.guild;
+    if let Some(ev) = s.confirm.and_then(|id| s.list.iter().flatten().find(|e| e.id == id)) {
+        return Some(cancel_dialog(&ev.name, cx));
+    }
     if let Some((d, ev)) = s.detail.as_ref().and_then(|d| s.list.iter().flatten().find(|e| e.id == d.event).map(|ev| (d, ev))) {
         return Some(detail_modal(app, s, d, ev, cx));
     }
@@ -764,11 +845,11 @@ pub fn modal<H: AppHost>(app: &H, cx: &mut Context<H>) -> Option<AnyElement> {
     Some(phoenix_ui_kit::modal::frame("events-modal", on_close, card))
 }
 
-pub fn menu_layer<H: AppHost>(app: &H, cx: &App) -> Option<AnyElement> {
+pub fn menu_layer<H: AppHost>(app: &H, cx: &Context<H>) -> Option<AnyElement> {
     let s = cx.try_global::<Slot>()?.0.as_ref()?;
     let (id, pos) = s.menu?;
     let ev = s.list.iter().flatten().find(|e| e.id == id)?;
-    let items = event_menu(app, s.guild, ev);
+    let items = event_menu(app, s.guild, ev, cx.entity());
     let dismiss: phoenix_ui_kit::context_menu::Dismiss = std::rc::Rc::new(|w: &mut Window, cx: &mut App| {
         with(cx, |s| s.menu = None);
         w.refresh();
@@ -1105,9 +1186,37 @@ mod tests {
         assert_eq!(join_label(false, true, false), JoinLabel::Join);
     }
 
+    fn listed() -> Events {
+        let ev = |id| GuildEvent { id: Id(id), ..Default::default() };
+        Events { guild: Id(1), list: Some(vec![ev(5), ev(6)]), error: None, copied: None, detail: Some(Detail { event: Id(5), tab: TAB_INFO, users: Users::Idle }), menu: None, confirm: None }
+    }
+
+    #[test]
+    fn an_event_is_cancelled_only_after_confirmation() {
+        let mut e = listed();
+        assert_eq!(confirmed_cancel(&mut e), None);
+        ask_cancel(&mut e, Id(5));
+        assert_eq!(e.confirm, Some(Id(5)));
+        assert_eq!(e.list.as_ref().unwrap().len(), 2);
+        assert_eq!(confirmed_cancel(&mut e), Some(Id(5)));
+        assert_eq!(confirmed_cancel(&mut e), None);
+        remove_event(&mut e, Id(5));
+        assert_eq!(e.list.as_ref().unwrap().iter().map(|x| x.id).collect::<Vec<_>>(), [Id(6)]);
+        assert!(e.detail.is_none());
+    }
+
+    #[test]
+    fn keeping_the_event_changes_nothing() {
+        let mut e = listed();
+        ask_cancel(&mut e, Id(5));
+        keep_event(&mut e);
+        assert_eq!(confirmed_cancel(&mut e), None);
+        assert_eq!(e.list.as_ref().unwrap().len(), 2);
+    }
+
     #[test]
     fn rsvp_toggle_moves_the_count_once() {
-        let mut e = Events { guild: Id(1), list: Some(vec![GuildEvent { id: Id(5), user_count: 2, ..Default::default() }]), error: None, copied: None, detail: None, menu: None };
+        let mut e = Events { guild: Id(1), list: Some(vec![GuildEvent { id: Id(5), user_count: 2, ..Default::default() }]), error: None, copied: None, detail: None, menu: None, confirm: None };
         let mut set = HashSet::new();
         apply_rsvp(&mut set, Some(&mut e), Id(5), true);
         apply_rsvp(&mut set, Some(&mut e), Id(5), true);

@@ -153,6 +153,8 @@ pub enum AdminCall {
     EventUsers { guild: Snowflake, event: Snowflake },
     MyEventRsvps { guild: Snowflake },
     EventRsvp { guild: Snowflake, event: Snowflake, interested: bool },
+    EditEvent { guild: Snowflake, event: Snowflake, body: Value },
+    DeleteEvent { guild: Snowflake, event: Snowflake },
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -420,6 +422,8 @@ pub fn build(call: &AdminCall) -> ApiReq {
             let path = format!("/guilds/{guild}/scheduled-events/{event}/users/@me");
             if *interested { req(Method::PUT, path, Some(json!({ "response": 1 }))) } else { req(Method::DELETE, path, None) }
         }
+        C::EditEvent { guild, event, body } => req(Method::PATCH, format!("/guilds/{guild}/scheduled-events/{event}"), Some(body.clone())),
+        C::DeleteEvent { guild, event } => req(Method::DELETE, format!("/guilds/{guild}/scheduled-events/{event}"), None),
     }
 }
 
@@ -642,6 +646,15 @@ mod tests {
         assert_eq!((r.method, r.path.as_str(), r.body), (Method::PUT, "/guilds/1/scheduled-events/5/users/@me", Some(json!({ "response": 1 }))));
         let r = build(&AdminCall::EventRsvp { guild: G, event: e, interested: false });
         assert_eq!((r.method, r.path.as_str(), r.body), (Method::DELETE, "/guilds/1/scheduled-events/5/users/@me", None));
+    }
+
+    #[test]
+    fn event_edit_and_cancel_calls_match_the_client() {
+        let e = Snowflake(5);
+        let r = build(&AdminCall::EditEvent { guild: G, event: e, body: json!({ "name": "n" }) });
+        assert_eq!((r.method, r.path.as_str(), r.body), (Method::PATCH, "/guilds/1/scheduled-events/5", Some(json!({ "name": "n" }))));
+        let r = build(&AdminCall::DeleteEvent { guild: G, event: e });
+        assert_eq!((r.method, r.path.as_str(), r.body), (Method::DELETE, "/guilds/1/scheduled-events/5", None));
     }
 
     #[test]

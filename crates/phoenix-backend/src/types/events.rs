@@ -13,4 +13,5 @@ pub struct GuildEvent {
     pub user_count: u32,
     pub creator: Option<Id>,
     pub image: Option<String>,
+    pub recurrence: Option<serde_json::Value>,
 }

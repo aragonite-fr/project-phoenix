@@ -39,6 +39,7 @@ pub fn parse_event(v: &serde_json::Value) -> Option<GuildEvent> {
         user_count: v.get("user_count").and_then(|x| x.as_u64()).unwrap_or(0) as u32,
         creator: sid("creator_id"),
         image: s("image"),
+        recurrence: v.get("recurrence_rule").filter(|r| !r.is_null()).cloned(),
     })
 }
 
@@ -49,7 +50,8 @@ mod event_tests {
         let v = serde_json::json!({
             "id": "12", "name": "Game night", "description": "", "status": 1,
             "scheduled_start_time": "2026-11-30T20:00:00+00:00", "scheduled_end_time": null,
-            "channel_id": null, "entity_metadata": { "location": "Paris" }, "user_count": 3
+            "channel_id": null, "entity_metadata": { "location": "Paris" }, "user_count": 3,
+            "recurrence_rule": { "frequency": 3, "interval": 1 }
         });
         let ev = super::parse_event(&v).unwrap();
         assert_eq!(ev.id, super::Id(12));
@@ -57,6 +59,7 @@ mod event_tests {
         assert_eq!(ev.user_count, 3);
         assert_eq!(ev.start, 1_796_068_800);
         assert!(ev.end.is_none());
+        assert_eq!(ev.recurrence.unwrap()["frequency"], 3);
     }
 }
 

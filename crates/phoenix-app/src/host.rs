@@ -350,6 +350,10 @@ impl AppHost for PhoenixApp {
         PhoenixApp::open_create_event(self, guild, cx);
     }
 
+    fn open_edit_event(&mut self, guild: Id, event: &crate::commands::GuildEvent, cx: &mut Context<Self>) {
+        PhoenixApp::open_edit_event(self, guild, event, cx);
+    }
+
     fn inline_markdown(&self, src: &str, base: gpui::Hsla, weight: gpui::FontWeight, font_px: f32, custom: bool) -> gpui::AnyElement {
         ui::emoji_text::inline_markdown(self, src, base, weight, font_px, custom)
     }

@@ -9,7 +9,7 @@ use crate::{
     actions::{Modal, open_modal, with_modal},
     app::PhoenixApp,
     commands::GuildEvent,
-    model::Id,
+    model::{ChannelKind, Id},
 };
 
 impl PhoenixApp {
@@ -35,8 +35,61 @@ impl PhoenixApp {
             stage_upsell_dismissed: false,
             done: false,
             link: None,
+            edit: None,
         };
         open_modal(Modal::CreateEvent(Box::new(state)), None);
+        cx.notify();
+    }
+
+    pub fn open_edit_event(&mut self, guild: Id, event: &GuildEvent, cx: &mut Context<Self>) {
+        self.open_create_event(guild, cx);
+        let kind = match event.channel.and_then(|c| self.channels.get(&c)).map(|c| c.kind) {
+            Some(ChannelKind::Stage) => Kind::Stage,
+            _ if event.channel.is_some() => Kind::Voice,
+            _ => Kind::External,
+        };
+        let original = EventDraft::of(event, kind);
+        set_state(|s| {
+            s.kind = Some(kind);
+            s.channel = original.channel;
+            s.start = original.start;
+            s.end = original.end;
+            s.recur = original.recur;
+            s.edit = Some(Box::new(Editing { event: event.clone(), original }));
+        });
+        cx.notify();
+    }
+
+    fn save_event(&mut self, cx: &mut Context<Self>) {
+        let Some((guild, req)) = with_modal(|m| match m {
+            Some(Modal::CreateEvent(s)) => Some((s.guild, edit_request(s, cx))),
+            _ => None,
+        }) else {
+            return;
+        };
+        let Some(req) = req else {
+            crate::actions::close_modal();
+            crate::ui::events::open(self, guild, cx);
+            return;
+        };
+        set_state(|s| {
+            s.saving = true;
+            s.error = None;
+        });
+        self.action(req, cx, move |a, r, cx| {
+            match r {
+                Ok(_) => {
+                    crate::actions::close_modal();
+                    a.parity_toast(crate::t!("event.updated"), cx);
+                    crate::ui::events::open(a, guild, cx);
+                }
+                Err(e) => set_state(|s| {
+                    s.saving = false;
+                    s.error = Some(e.0.into());
+                }),
+            }
+            cx.notify();
+        });
         cx.notify();
     }
 }
@@ -52,6 +105,9 @@ impl EventHost for PhoenixApp {
             _ => None,
         });
         let Some(guild) = guild else { return };
+        if with_modal(|m| matches!(m, Some(Modal::CreateEvent(s)) if keeps_choice(s.edit.is_some(), s.kind, kind))) {
+            return;
+        }
         let first = kind_channel(kind).and_then(|k| voice_channels(self, guild, k).first().map(|(id, _)| *id));
         set_state(|s| {
             s.kind = Some(kind);
@@ -78,6 +134,10 @@ impl EventHost for PhoenixApp {
                 s.open = None;
             });
             cx.notify();
+            return;
+        }
+        if with_modal(|m| matches!(m, Some(Modal::CreateEvent(s)) if s.edit.is_some())) {
+            self.save_event(cx);
             return;
         }
         let Some(req) = with_modal(|m| match m {
