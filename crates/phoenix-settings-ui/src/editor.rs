@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use gpui::{Entity, SharedString};
 use gpui_component::input::{InputState, TextareaState};
 use phoenix_backend::types::{
-    collectibles::{Collectible, Kind as CollectibleKind, ShopCatalog},
+    collectibles::{Applied, Collectible, Kind as CollectibleKind, ShopCatalog},
     presence::Profile,
     profile_activity::RecentGame,
     profile_editor::ProfilePatch,
@@ -29,6 +29,7 @@ pub fn diff(orig: &Draft, cur: &Draft, avatar: Option<Option<&str>>, banner: Opt
         avatar: avatar.map(|a| a.map(str::to_string)),
         banner: banner.map(|b| b.map(str::to_string)),
         theme_colors: if orig.theme != cur.theme { cur.theme } else { None },
+        ..Default::default()
     }
 }
 
@@ -114,8 +115,13 @@ impl EditorState {
         }
     }
 
+    pub fn chosen(&self, kind: CollectibleKind) -> Option<u64> {
+        self.equipped.get(kind).unwrap_or_else(|| self.profile.as_ref().and_then(|p| p.applied.get(kind)))
+    }
+
     pub fn dirty(&self, cx: &gpui::App) -> bool {
-        self.avatar.is_some() || self.banner.is_some() || self.avatar_cleared || self.banner_cleared || !self.game_drafts.is_empty() || self.current(cx) != self.original
+        self.profile.as_ref().is_some_and(|p| self.equipped.changes(&p.applied))
+            || self.avatar.is_some() || self.banner.is_some() || self.avatar_cleared || self.banner_cleared || !self.game_drafts.is_empty() || self.current(cx) != self.original
     }
 }
 
@@ -134,6 +140,25 @@ pub struct Equipped {
 }
 
 impl Equipped {
+    pub fn fill(&self, applied: &Applied, patch: &mut ProfilePatch) {
+        let changed = |k| self.get(k).filter(|s| *s != applied.get(k));
+        patch.decoration = changed(CollectibleKind::Decoration);
+        patch.nameplate = changed(CollectibleKind::Nameplate);
+        let mut next = applied.clone();
+        for kind in [CollectibleKind::Effect, CollectibleKind::Frame] {
+            if let Some(sku) = changed(kind) {
+                next.set(kind, sku);
+            }
+        }
+        patch.collectibles = (!applied.partial && next != *applied).then(|| next.profile.iter().map(|(_, s)| *s).collect());
+    }
+
+    pub fn changes(&self, applied: &Applied) -> bool {
+        let mut patch = ProfilePatch::default();
+        self.fill(applied, &mut patch);
+        !patch.is_empty()
+    }
+
     pub fn get_mut(&mut self, k: CollectibleKind) -> &mut Option<Option<u64>> {
         match k {
             CollectibleKind::Decoration => &mut self.decoration,
@@ -206,6 +231,27 @@ mod tests {
         assert_eq!(p.bio, None);
         assert_eq!(p.theme_colors, Some((1, 2)));
         assert_eq!(p.avatar, Some(Some("data:x".into())));
+    }
+
+    #[test]
+    fn chosen_collectibles_are_sent_only_when_they_differ() {
+        let applied = Applied { decoration: Some(1), nameplate: None, profile: vec![(1, 2), (9, 7)], partial: false };
+        let fill = |e: &Equipped| {
+            let mut p = ProfilePatch::default();
+            e.fill(&applied, &mut p);
+            p
+        };
+        let same = Equipped { decoration: Some(Some(1)), effect: Some(Some(2)), frame: Some(None), nameplate: Some(None) };
+        assert!(!same.changes(&applied));
+        let p = fill(&Equipped { decoration: Some(None), ..Default::default() });
+        assert_eq!(p, ProfilePatch { decoration: Some(None), ..Default::default() });
+        let p = fill(&Equipped { frame: Some(Some(5)), nameplate: Some(Some(6)), ..Default::default() });
+        assert_eq!(p, ProfilePatch { nameplate: Some(Some(6)), collectibles: Some(vec![2, 7, 5]), ..Default::default() });
+        let p = fill(&Equipped { effect: Some(None), ..Default::default() });
+        assert_eq!(p.collectibles, Some(vec![7]));
+        let mut p = ProfilePatch::default();
+        Equipped { decoration: Some(None), effect: Some(None), ..Default::default() }.fill(&Applied { partial: true, ..applied.clone() }, &mut p);
+        assert_eq!(p, ProfilePatch { decoration: Some(None), ..Default::default() });
     }
 
     #[test]

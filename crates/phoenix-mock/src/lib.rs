@@ -1553,7 +1553,7 @@ impl Backend for MockBackend {
     fn user_profile(&self, user: Id, _guild: Option<Id>) -> BoxFuture<phoenix_backend::types::presence::Profile> {
         let private = user == Id(2) && dm_peer_state().as_deref() == Some("private");
         let users: Vec<User> = self.inner.lock().map(|i| i.users.clone()).unwrap_or_default();
-        let (bio, pronouns, banner_removed) = self.inner.lock().ok().filter(|_| user == ME).map(|i| (i.writes.bio.clone(), i.writes.pronouns.clone(), i.writes.banner_removed)).unwrap_or_default();
+        let (bio, pronouns, banner_removed, applied) = self.inner.lock().ok().filter(|_| user == ME).map(|i| (i.writes.bio.clone(), i.writes.pronouns.clone(), i.writes.banner_removed, i.writes.applied.clone())).unwrap_or_default();
         Box::pin(async move {
             if private {
                 Ok(phoenix_backend::types::presence::Profile { user, private: true, created: 1_600_000_000, ..Default::default() })
@@ -1568,6 +1568,9 @@ impl Backend for MockBackend {
                 if banner_removed {
                     p.banner = None;
                 }
+                p.effect_sku = applied.get(phoenix_backend::types::collectibles::Kind::Effect);
+                p.frame_sku = applied.get(phoenix_backend::types::collectibles::Kind::Frame);
+                p.applied = applied;
                 Ok(p)
             } else {
                 Err(BackendError(phoenix_i18n::t!("backend.profiles_unavailable").to_string()))
@@ -1640,6 +1643,13 @@ impl Backend for MockBackend {
     }
     fn premium_group_member(&self) -> bool {
         parity::boost_wanted()
+    }
+    fn owned_collectibles(&self) -> BoxFuture<Vec<phoenix_backend::types::collectibles::Collectible>> {
+        let on = std::env::var_os("PHX_MOCK_OWNED").is_some();
+        Box::pin(async move { Ok(if on { writes_mock::owned_collectibles() } else { Vec::new() }) })
+    }
+    fn collectible_product(&self, sku: u64) -> BoxFuture<Option<phoenix_backend::types::collectibles::Collectible>> {
+        Box::pin(async move { Ok(writes_mock::owned_collectibles().into_iter().find(|c| c.sku == sku)) })
     }
     fn has_premium(&self) -> bool {
         std::env::var_os("PHX_NO_PREMIUM").is_none()

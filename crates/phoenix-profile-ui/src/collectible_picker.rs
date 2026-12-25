@@ -38,7 +38,7 @@ fn tile_size(k: Kind) -> (f32, f32) {
 pub fn open<H: PickerHost>(app: &mut H, kind: Kind, cx: &mut Context<H>) {
     let Some(e) = app.editor_mut() else { return };
     let (need, need_shop) = (e.collectibles.is_none(), e.shop.is_none());
-    let sel = e.equipped.get(kind).flatten();
+    let sel = e.chosen(kind);
     e.picker = Some(PickerState { kind, sel });
     if need {
         e.collectibles = Some(Vec::new());
@@ -329,7 +329,7 @@ pub fn render<H: PickerHost>(app: &H, e: &EditorState, cx: &mut Context<H>) -> O
     let chosen = owned.iter().chain(&nitro).chain(&store).copied().find(|c| Some(c.sku) == p.sel);
     let premium = app.backend().has_premium();
     let owns_sel = p.sel.is_none_or(|s| owned.iter().any(|o| o.sku == s) || (premium && nitro.iter().any(|o| o.sku == s)));
-    let changed = e.equipped.get(kind).flatten() != p.sel && owns_sel;
+    let changed = e.chosen(kind) != p.sel && owns_sel;
     let pick = |sel: Option<u64>| move |a: &mut H, _: &gpui::ClickEvent, _: &mut gpui::Window, cx: &mut Context<H>| {
         with_picker(a, |e| {
             if let Some(p) = e.picker.as_mut() {

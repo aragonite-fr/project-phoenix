@@ -1,12 +1,13 @@
 use gpui::{Context, SharedString};
 use phoenix_backend::backend::Backend;
 use phoenix_backend::guard::GuardedWrite;
+use phoenix_backend::types::collectibles::Kind;
 use phoenix_backend::types::presence::Profile;
 use phoenix_model::Id;
-use phoenix_settings_ui::editor::{Draft, EditorState, diff};
+use phoenix_settings_ui::editor::{Draft, EditorState, Equipped, diff};
 use phoenix_settings_ui::state::{Page, SettingsState};
 
-use crate::editor_view::EditorHost;
+use crate::editor_view::{EditorHost, applied_item};
 
 pub trait EditorFlowHost: EditorHost + phoenix_host::AppHost<Settings = SettingsState> {
     fn set_my_display_name(&mut self, name: SharedString);
@@ -148,6 +149,7 @@ pub fn reset<H: EditorFlowHost>(app: &mut H, cx: &mut Context<H>) {
         e.avatar_cleared = false;
         e.banner_cleared = false;
         e.theme = e.original.theme;
+        e.equipped = Default::default();
         e.game_drafts.clear();
         e.error = None;
         e.rebuild = true;
@@ -160,13 +162,61 @@ fn data_uri(path: &std::path::Path) -> Option<String> {
     phoenix_modals_ui::file_pick::data_uri(path)
 }
 
+fn apply_equipped(e: &mut EditorState, equipped: &Equipped) {
+    let Some(applied) = e.profile.as_ref().map(|p| p.applied.clone()) else { return };
+    let mut next = applied.clone();
+    for kind in [Kind::Decoration, Kind::Effect, Kind::Frame, Kind::Nameplate] {
+        if applied.partial && matches!(kind, Kind::Effect | Kind::Frame) {
+            continue;
+        }
+        if let Some(sku) = equipped.get(kind).filter(|s| *s != applied.get(kind)) {
+            next.set(kind, sku);
+        }
+    }
+    let decoration = (next.decoration != applied.decoration)
+        .then(|| next.decoration.and_then(|s| applied_item(e, Kind::Decoration, s)?.preview.clone()));
+    let Some(p) = e.profile.as_mut() else { return };
+    if let Some(url) = decoration {
+        p.decoration = url;
+    }
+    if next.get(Kind::Effect) != applied.get(Kind::Effect) {
+        p.effect_sku = next.get(Kind::Effect);
+    }
+    if next.get(Kind::Frame) != applied.get(Kind::Frame) {
+        p.frame_sku = next.get(Kind::Frame);
+    }
+    p.applied = next;
+}
+
+fn settle(e: &mut EditorState, sent: (Option<Id>, u32), cur: Draft, equipped: &Equipped, res: Result<(), String>) -> Option<bool> {
+    if !e.saving || (e.scope, e.generation) != sent {
+        return None;
+    }
+    e.saving = false;
+    match res {
+        Ok(()) => {
+            e.original = cur;
+            apply_equipped(e, equipped);
+            e.avatar = None;
+            e.banner = None;
+            e.avatar_cleared = false;
+            e.banner_cleared = false;
+            Some(false)
+        }
+        Err(err) => {
+            e.error = Some(err.into());
+            Some(true)
+        }
+    }
+}
+
 pub fn save<H: EditorFlowHost>(app: &mut H, cx: &mut Context<H>) {
     let Some(e) = app.settings().and_then(|s| s.profile.as_ref()) else { return };
     if e.saving {
         return;
     }
     let cur = e.current(cx);
-    let scope = e.scope;
+    let (scope, generation) = (e.scope, e.generation);
     let avatar = e.avatar.as_deref().and_then(data_uri);
     let banner = e.banner.as_deref().and_then(data_uri);
     fn pick(data: &Option<String>, cleared: bool) -> Option<Option<&str>> {
@@ -175,7 +225,11 @@ pub fn save<H: EditorFlowHost>(app: &mut H, cx: &mut Context<H>) {
             None => cleared.then_some(None),
         }
     }
-    let patch = diff(&e.original, &cur, pick(&avatar, e.avatar_cleared), pick(&banner, e.banner_cleared));
+    let mut patch = diff(&e.original, &cur, pick(&avatar, e.avatar_cleared), pick(&banner, e.banner_cleared));
+    let equipped = e.equipped.clone();
+    if let Some(p) = e.profile.as_ref() {
+        equipped.fill(&p.applied, &mut patch);
+    }
     if e.game_drafts.iter().any(|d| !d.games.is_empty()) {
         let board = crate::board::get(app, app.me().id, cx);
         let w = phoenix_backend::guard::GuardedWrite::put_profile_widgets(crate::game_draft::body(&e.game_drafts, &board));
@@ -201,21 +255,11 @@ pub fn save<H: EditorFlowHost>(app: &mut H, cx: &mut Context<H>) {
             if res.is_ok() && scope.is_none() {
                 this.set_my_display_name(cur.name.clone().into());
             }
-            if let Some(e) = ed(this) {
-                e.saving = false;
-                match res {
-                    Ok(()) => {
-                        e.original = cur;
-                        e.avatar = None;
-                        e.banner = None;
-                        e.avatar_cleared = false;
-                        e.banner_cleared = false;
-                    }
-                    Err(err) => {
-                        e.error = Some(err.0.into());
-                        H::unsaved_block();
-                    }
-                }
+            if let Some(e) = ed(this)
+                && let Some(failed) = settle(e, (scope, generation), cur, &equipped, res.map_err(|err| err.0))
+                && failed
+            {
+                H::unsaved_block();
             }
             cx.notify();
         });
@@ -223,3 +267,34 @@ pub fn save<H: EditorFlowHost>(app: &mut H, cx: &mut Context<H>) {
     .detach();
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use phoenix_backend::types::collectibles::Applied;
+
+    fn editor(scope: Option<Id>, generation: u32) -> EditorState {
+        let mut e = EditorState::new(scope);
+        e.generation = generation;
+        e.profile = Some(Profile { applied: Applied { profile: vec![(3, 5)], ..Default::default() }, ..Default::default() });
+        e
+    }
+
+    #[test]
+    fn a_save_answer_is_dropped_after_a_scope_switch() {
+        let cur = Draft { bio: "main".into(), ..Default::default() };
+        let equipped = Equipped { effect: Some(Some(8)), ..Default::default() };
+        for (scope, generation) in [(Some(Id(9)), 1), (None, 2), (Some(Id(9)), 0)] {
+            let mut other = editor(scope, generation);
+            assert_eq!(settle(&mut other, (None, 0), cur.clone(), &equipped, Ok(())), None);
+            assert_eq!(other.original, Draft::default());
+            assert_eq!(other.profile.as_ref().and_then(|p| p.effect_sku), None);
+            assert!(!other.saving);
+        }
+        let mut same = editor(None, 0);
+        same.saving = true;
+        assert_eq!(settle(&mut same, (None, 0), cur.clone(), &equipped, Ok(())), Some(false));
+        assert_eq!(same.original, cur);
+        assert_eq!(same.profile.as_ref().and_then(|p| p.effect_sku), Some(8));
+        assert!(!same.saving);
+    }
+}

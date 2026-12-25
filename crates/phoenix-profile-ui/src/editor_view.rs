@@ -672,7 +672,7 @@ fn nameplate_url<H: EditorHost>(app: &H, e: &EditorState) -> Option<SharedString
     }
 }
 
-fn applied_item(e: &EditorState, kind: collectibles::Kind, sku: u64) -> Option<&collectibles::Collectible> {
+pub(crate) fn applied_item(e: &EditorState, kind: collectibles::Kind, sku: u64) -> Option<&collectibles::Collectible> {
     let shop = e.shop.as_ref().into_iter().flat_map(|s| s.nitro.iter().chain(&s.shop));
     e.collectibles.iter().flatten().chain(shop).find(|c| c.sku == sku && c.kind == kind)
 }

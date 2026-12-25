@@ -105,6 +105,7 @@ pub struct Profile {
     pub theme: Option<(u32, u32)>,
     pub effect_sku: Option<u64>,
     pub frame_sku: Option<u64>,
+    pub applied: crate::types::collectibles::Applied,
     pub look_skus: Vec<u64>,
     pub discriminator: Option<SharedString>,
     pub connections: Vec<Connection>,

@@ -6,6 +6,7 @@ use phoenix_backend::backend::AppEvent;
 use phoenix_backend::types::actions::{ActionRequest, EventPlace};
 use phoenix_backend::types::events::GuildEvent;
 use phoenix_backend::types::home::InvitePreview;
+use phoenix_backend::types::collectibles::{Applied, Collectible, EffectLayer, Kind};
 use phoenix_backend::types::profile_editor::ProfilePatch;
 use phoenix_model::{Channel, ChannelKind, Guild, Id, ImageRef, Member, Message, Presence, Role};
 use serde_json::{Value, json};
@@ -27,6 +28,7 @@ pub struct State {
     rsvps: HashSet<Id>,
     follows: Vec<(Id, Id)>,
     pub banner_removed: bool,
+    pub applied: Applied,
     pub bio: Option<String>,
     pub pronouns: Option<String>,
     pub authorizations: Vec<(u64, Value)>,
@@ -609,6 +611,32 @@ pub(crate) fn join(i: &mut Inner, code: &str) -> Option<(Value, Vec<AppEvent>)> 
     Some((reply, vec![AppEvent::GuildCreate { guild, channels: vec![channel], roles: Vec::new() }]))
 }
 
+pub(crate) fn owned_collectibles() -> Vec<Collectible> {
+    let item = |sku: u64, kind: Kind, name: &str, icon: &str| {
+        let art = phoenix_theme::icons::path(icon);
+        Collectible {
+            sku,
+            kind,
+            name: name.to_owned().into(),
+            preview: Some(art.clone()),
+            full: None,
+            effects: match kind {
+                Kind::Effect => vec![EffectLayer { src: art, looping: true, start: 0, duration: 4000, loop_delay: 0, z: 0, x: 0., y: 0. }],
+                _ => Vec::new(),
+            },
+            frame: None,
+            persistent: false,
+            static_frame: None,
+        }
+    };
+    vec![
+        item(9001, Kind::Decoration, "Demo decoration", "star"),
+        item(9002, Kind::Effect, "Demo effect", "star"),
+        item(9003, Kind::Frame, "Demo frame", "star"),
+        item(9004, Kind::Nameplate, "Demo nameplate", "star"),
+    ]
+}
+
 pub(crate) fn profile(i: &mut Inner, patch: &ProfilePatch) -> Vec<AppEvent> {
     if let Some(bio) = &patch.bio {
         i.writes.bio = Some(bio.clone());
@@ -619,15 +647,32 @@ pub(crate) fn profile(i: &mut Inner, patch: &ProfilePatch) -> Vec<AppEvent> {
     if patch.banner == Some(None) {
         i.writes.banner_removed = true;
     }
-    if patch.display_name.is_none() && patch.avatar != Some(None) {
+    let owned = owned_collectibles();
+    if let Some(sku) = patch.decoration {
+        i.writes.applied.decoration = sku;
+    }
+    if let Some(sku) = patch.nameplate {
+        i.writes.applied.nameplate = sku;
+    }
+    if let Some(skus) = &patch.collectibles {
+        i.writes.applied.profile = skus.iter().filter_map(|s| owned.iter().find(|c| c.sku == *s).map(|c| (c.kind.type_id(), *s))).collect();
+    }
+    if patch.display_name.is_none() && patch.avatar != Some(None) && patch.decoration.is_none() && patch.nameplate.is_none() {
         return Vec::new();
     }
+    let preview = |sku: Option<u64>| owned.iter().find(|c| Some(c.sku) == sku).and_then(|c| c.preview.clone());
     let Some(me) = i.users.iter_mut().find(|u| u.id == ME) else { return Vec::new() };
     if let Some(name) = &patch.display_name {
         me.display_name = if name.is_empty() { me.name.clone() } else { name.clone().into() };
     }
     if patch.avatar == Some(None) {
         me.avatar = ImageRef::Default(0);
+    }
+    if let Some(sku) = patch.decoration {
+        me.decoration = preview(sku);
+    }
+    if let Some(sku) = patch.nameplate {
+        me.nameplate = preview(sku).map(|u| (u, None));
     }
     vec![AppEvent::Users(vec![me.clone()]), AppEvent::MeUpdate(me.clone())]
 }
@@ -659,6 +704,21 @@ mod tests {
 
     fn role(b: &MockBackend, name: &str) -> Option<Value> {
         admin(b, AdminCall::Roles { guild: SG }).as_array().unwrap().iter().find(|r| r["name"] == name).cloned()
+    }
+
+    #[test]
+    fn a_saved_collectible_shows_on_the_profile() {
+        let b = MockBackend::new();
+        let patch = ProfilePatch { decoration: Some(Some(9001)), nameplate: Some(Some(9004)), collectibles: Some(vec![9002, 9003]), ..Default::default() };
+        futures::executor::block_on(b.update_profile(None, patch)).unwrap();
+        let p = futures::executor::block_on(b.user_profile(crate::ME, None)).unwrap();
+        assert_eq!((p.applied.decoration, p.applied.nameplate), (Some(9001), Some(9004)));
+        assert_eq!((p.effect_sku, p.frame_sku), (Some(9002), Some(9003)));
+        assert!(p.decoration.is_some());
+        let off = ProfilePatch { decoration: Some(None), collectibles: Some(Vec::new()), ..Default::default() };
+        futures::executor::block_on(b.update_profile(None, off)).unwrap();
+        let p = futures::executor::block_on(b.user_profile(crate::ME, None)).unwrap();
+        assert_eq!((p.decoration, p.effect_sku, p.applied.decoration), (None, None, None));
     }
 
     #[test]

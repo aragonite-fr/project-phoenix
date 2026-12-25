@@ -6,6 +6,9 @@ pub struct ProfilePatch {
     pub avatar: Option<Option<String>>,
     pub banner: Option<Option<String>>,
     pub theme_colors: Option<(u32, u32)>,
+    pub decoration: Option<Option<u64>>,
+    pub nameplate: Option<Option<u64>>,
+    pub collectibles: Option<Vec<u64>>,
 }
 
 impl ProfilePatch {

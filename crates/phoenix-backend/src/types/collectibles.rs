@@ -19,6 +19,44 @@ impl Kind {
             _ => return None,
         })
     }
+
+    pub fn type_id(self) -> u64 {
+        match self {
+            Self::Decoration => 0,
+            Self::Effect => 1,
+            Self::Nameplate => 2,
+            Self::Frame => 3,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Applied {
+    pub decoration: Option<u64>,
+    pub nameplate: Option<u64>,
+    pub profile: Vec<(u64, u64)>,
+    pub partial: bool,
+}
+
+impl Applied {
+    pub fn get(&self, kind: Kind) -> Option<u64> {
+        match kind {
+            Kind::Decoration => self.decoration,
+            Kind::Nameplate => self.nameplate,
+            Kind::Effect | Kind::Frame => self.profile.iter().find(|(t, _)| *t == kind.type_id()).map(|(_, s)| *s),
+        }
+    }
+
+    pub fn set(&mut self, kind: Kind, sku: Option<u64>) {
+        match kind {
+            Kind::Decoration => self.decoration = sku,
+            Kind::Nameplate => self.nameplate = sku,
+            Kind::Effect | Kind::Frame => {
+                self.profile.retain(|(t, _)| *t != kind.type_id());
+                self.profile.extend(sku.map(|s| (kind.type_id(), s)));
+            }
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]

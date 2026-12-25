@@ -305,6 +305,7 @@ pub fn profile_from_api(p: &phoenix_api::rest::profile::UserProfile, note: Strin
         .map(|m| phoenix_backend::types::collectibles::applied_skus(&m.collectibles))
         .find(|f| f.0.is_some() || f.1.is_some())
         .unwrap_or_default();
+    let applied = applied(p);
     Profile {
         user: Id(u.id.0),
         banner,
@@ -344,6 +345,7 @@ pub fn profile_from_api(p: &phoenix_api::rest::profile::UserProfile, note: Strin
             .and_then(|t| Some((*t.first()?, *t.get(1)?))),
         effect_sku: fx.0,
         frame_sku: fx.1,
+        applied,
         look_skus: look_skus(p, fx),
         discriminator: Some(u.discriminator.as_str()).filter(|d| !d.is_empty() && *d != "0").map(|d| d.to_owned().into()),
         connections: parse_connections(p.extra.get("connected_accounts")),
@@ -366,6 +368,33 @@ pub fn popular_commands(extra: &serde_json::Map<String, Value>) -> Vec<Id> {
 
 pub fn sku_of(v: Option<&Value>) -> Option<u64> {
     v?.get("sku_id")?.as_str()?.parse().ok()
+}
+
+pub fn applied(p: &phoenix_api::rest::profile::UserProfile) -> phoenix_backend::types::collectibles::Applied {
+    let now = chrono::Utc::now().timestamp();
+    let gm = p.guild_member.as_ref();
+    let scoped = gm.is_some() || p.guild_member_profile.is_some();
+    let (decoration, nameplate, profile) = if scoped {
+        (
+            gm.and_then(|m| m.avatar_decoration_data.as_ref()),
+            gm.and_then(|m| m.collectibles.as_ref()),
+            p.guild_member_profile.as_ref(),
+        )
+    } else {
+        (p.user.avatar_decoration_data.as_ref(), p.user.collectibles.as_deref(), p.user_profile.as_ref())
+    };
+    let live: Vec<Option<(u64, u64)>> = profile
+        .into_iter()
+        .flat_map(|m| &m.collectibles)
+        .filter(|c| c.get("expires_at").and_then(Value::as_str).and_then(iso_to_unix).is_none_or(|t| t > now))
+        .map(|c| Some((c.get("type")?.as_u64()?, sku_of(Some(c))?)))
+        .collect();
+    phoenix_backend::types::collectibles::Applied {
+        decoration: sku_of(decoration),
+        nameplate: sku_of(nameplate.and_then(|c| c.get("nameplate"))),
+        partial: live.iter().any(Option::is_none),
+        profile: live.into_iter().flatten().collect(),
+    }
 }
 
 pub fn look_skus(p: &phoenix_api::rest::profile::UserProfile, fx: (Option<u64>, Option<u64>)) -> Vec<u64> {
@@ -396,6 +425,24 @@ mod tests {
     use super::*;
     use phoenix_api::gateway::MemberListItem;
     use serde_json::json;
+
+    #[test]
+    fn applied_collectibles_follow_the_edited_scope() {
+        let read = |v: Value| applied(&serde_json::from_value(v).unwrap());
+        let user = json!({"id": "5", "username": "a", "avatar_decoration_data": {"asset": "x", "sku_id": "11"},
+            "collectibles": {"nameplate": {"asset": "n/", "sku_id": "22"}}});
+        let global = read(json!({"user": user, "user_profile": {"collectibles": [
+            {"sku_id": "33", "type": 1}, {"sku_id": "44", "type": 3, "expires_at": "2000-01-01T00:00:00+00:00"}]}}));
+        assert_eq!((global.decoration, global.nameplate, global.profile), (Some(11), Some(22), vec![(1, 33)]));
+        let server = read(json!({"user": user, "user_profile": {"collectibles": [{"sku_id": "33", "type": 1}]},
+            "guild_member": {"roles": []}, "guild_member_profile": {"collectibles": [{"sku_id": "55", "type": 3}]}}));
+        assert_eq!((server.decoration, server.nameplate, server.profile), (None, None, vec![(3, 55)]));
+        assert!(!global.partial && !server.partial);
+        let odd = read(json!({"user": user, "user_profile": {"collectibles": [{"sku_id": "33", "type": 1}, {"sku_id": 66, "type": 9}]}}));
+        assert!(odd.partial);
+        let gone = read(json!({"user": user, "user_profile": {"collectibles": [{"type": 9, "expires_at": "2000-01-01T00:00:00+00:00"}]}}));
+        assert!(!gone.partial);
+    }
 
     #[test]
     fn badge_catalog_gives_the_nitro_tier_title_and_info_label() {
