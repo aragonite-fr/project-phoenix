@@ -16,6 +16,7 @@ pub struct TestChannels {
     pub text: u64,
     pub general: u64,
     pub voice: u64,
+    pub voice2: Option<u64>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -33,8 +34,8 @@ pub enum ChannelsError {
 }
 
 pub fn parse(input: &str) -> Result<TestChannels, ChannelsError> {
-    const KEYS: [&str; 3] = ["TEXTE", "GENERAL", "VOCAL"];
-    let mut ids = [None; 3];
+    const KEYS: [&str; 4] = ["TEXTE", "GENERAL", "VOCAL", "VOCAL2"];
+    let mut ids = [None; 4];
     for (index, line) in input.lines().enumerate() {
         let line = line.trim();
         if line.is_empty() {
@@ -68,7 +69,7 @@ pub fn parse(input: &str) -> Result<TestChannels, ChannelsError> {
         key: KEYS[slot].to_owned(),
         reason: "missing key",
     });
-    Ok(TestChannels { text: required(0)?, general: required(1)?, voice: required(2)? })
+    Ok(TestChannels { text: required(0)?, general: required(1)?, voice: required(2)?, voice2: ids[3] })
 }
 
 pub fn load(path: &Path) -> Result<TestChannels, ChannelsError> {
@@ -94,7 +95,7 @@ fn channels_path() -> Option<PathBuf> {
     std::env::var_os("HOME").map(PathBuf::from).filter(|p| p.is_absolute()).map(|home| home.join(".config/phoenix-test/salons"))
 }
 
-pub(crate) const FIXTURE: TestChannels = TestChannels { text: 9000000000000000001, general: 9000000000000000002, voice: 9000000000000000003 };
+pub(crate) const FIXTURE: TestChannels = TestChannels { text: 9000000000000000001, general: 9000000000000000002, voice: 9000000000000000003, voice2: Some(9000000000000000004) };
 static CHANNELS: OnceLock<Option<TestChannels>> = OnceLock::new();
 
 pub fn channels() -> Option<TestChannels> {
@@ -303,8 +304,9 @@ mod tests {
 
     #[test]
     fn fixture_channels_are_allowed() {
-        let TestChannels { text, general, voice } = FIXTURE;
-        let input = format!(" VOCAL = {voice}\r\n\r\n GENERAL={general} \r\n TEXTE = {text}\r\n");
+        let TestChannels { text, general, voice, voice2 } = FIXTURE;
+        let voice2 = voice2.unwrap();
+        let input = format!(" VOCAL = {voice}\r\n\r\n GENERAL={general} \r\n VOCAL2 = {voice2}\r\n TEXTE = {text}\r\n");
         let c = parse(&input).unwrap();
         assert_eq!(channels(), Some(c));
         for (id, route) in [(text, "messages"), (general, "messages"), (voice, "send-soundboard-sound")] {
@@ -376,6 +378,13 @@ mod tests {
             ("TEXTE=1\nGENERAL=2\nVOCAL=3\nTEXTE mfa.fixture-secret", 4, "TEXTE"),
             ("TEXTE=1\nGENERAL=2", 3, "VOCAL"),
             ("mfa.fixture-secret", 1, "<unknown>"),
+            ("TEXTE=1\nGENERAL=2\nVOCAL=3\nVOCAL2=0", 4, "VOCAL2"),
+            ("TEXTE=1\nGENERAL=2\nVOCAL=3\nVOCAL2=mfa.fixture-secret", 4, "VOCAL2"),
+            ("TEXTE=1\nGENERAL=2\nVOCAL=3\nVOCAL2=4\nVOCAL2=5", 5, "VOCAL2"),
+            ("TEXTE=1\nGENERAL=2\nVOCAL=3\nVOCAL2=1", 4, "VOCAL2"),
+            ("TEXTE=1\nGENERAL=2\nVOCAL=3\nVOCAL2=2", 4, "VOCAL2"),
+            ("TEXTE=1\nGENERAL=2\nVOCAL=3\nVOCAL2=3", 4, "VOCAL2"),
+            ("TEXTE=1\nGENERAL=2\nVOCAL2=4", 4, "VOCAL"),
         ] {
             let result = parse(input);
             let message = result.as_ref().unwrap_err().to_string();
@@ -383,6 +392,41 @@ mod tests {
             assert!(!message.contains("mfa.fixture-secret"));
             assert!(!allows_in(result.ok().as_ref(), &Method::POST, "/channels/1/messages", None));
         }
+    }
+
+    #[test]
+    fn second_voice_channel_is_optional() {
+        let two = parse("TEXTE=1\nGENERAL=2\nVOCAL=3\nVOCAL2=4").unwrap();
+        assert_eq!(two, TestChannels { text: 1, general: 2, voice: 3, voice2: Some(4) });
+        let one = parse("TEXTE=1\nGENERAL=2\nVOCAL=3").unwrap();
+        assert_eq!(one.voice2, None);
+        assert!(!allows_in(Some(&one), &Method::POST, "/channels/4/messages", None));
+        assert!(!allows_in(Some(&one), &Method::POST, "/channels/4/send-soundboard-sound", None));
+    }
+
+    #[test]
+    fn second_voice_channel_takes_no_rest_write() {
+        let id = FIXTURE.voice2.unwrap();
+        let c = format!("/channels/{id}");
+        let body = json!({ "channel_id": id.to_string(), "topic": "t" });
+        for (method, path) in [
+            (Method::POST, format!("{c}/messages")),
+            (Method::POST, format!("{c}/typing")),
+            (Method::POST, format!("{c}/attachments")),
+            (Method::POST, format!("{c}/send-soundboard-sound")),
+            (Method::PATCH, c.clone()),
+            (Method::DELETE, c.clone()),
+            (Method::PATCH, format!("{c}/messages/42")),
+            (Method::DELETE, format!("{c}/messages/42")),
+            (Method::PUT, format!("{c}/voice-status")),
+            (Method::POST, format!("/streams/guild:1:{id}:3/preview")),
+            (Method::POST, "/interactions".into()),
+            (Method::POST, "/users/@me/scheduled-messages".into()),
+        ] {
+            assert!(!allows(&method, &path, Some(&body)), "{method} {path}");
+        }
+        assert!(!is_test_voice(id));
+        assert!(!is_sandbox(id));
     }
 
     #[test]
@@ -401,7 +445,7 @@ mod tests {
         let mut input = b"TEXTE=1\nGENERAL=2\nVOCAL=3\n".to_vec();
         input.resize(MAX_BYTES as usize, b'\n');
         std::fs::write(&path, &input).unwrap();
-        assert_eq!(load(&path).unwrap(), TestChannels { text: 1, general: 2, voice: 3 });
+        assert_eq!(load(&path).unwrap(), TestChannels { text: 1, general: 2, voice: 3, voice2: None });
         input.push(b'\n');
         std::fs::write(&path, input).unwrap();
         assert!(matches!(load(&path), Err(ChannelsError::TooLarge)));

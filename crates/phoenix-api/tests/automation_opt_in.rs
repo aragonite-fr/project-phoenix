@@ -6,7 +6,7 @@ const BASE: &str = "https://discord.com/api/v9";
 
 #[test]
 fn the_opt_in_only_guards_actions_driven_by_the_mcp_server() {
-    const FIX: TestChannels = TestChannels { text: 9000000000000000001, general: 9000000000000000002, voice: 9000000000000000003 };
+    const FIX: TestChannels = TestChannels { text: 9000000000000000001, general: 9000000000000000002, voice: 9000000000000000003, voice2: Some(9000000000000000004) };
     assert!(install(FIX));
     if env_agent_session() {
         return;

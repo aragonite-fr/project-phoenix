@@ -10,7 +10,7 @@ keystrokes through `window.dispatch_keystroke` (so key bindings and the text
 input handler both see them). Between steps it reads app state and compares.
 
 Set `GENERAL` in the shell to the ID configured under that key in `~/.config/phoenix-test/salons`
-(or the absolute path in `PHX_TEST_SALONS`). Scripts can use `$TEXTE`, `$GENERAL` and `$VOCAL` directly.
+(or the absolute path in `PHX_TEST_SALONS`). Scripts can use `$TEXTE`, `$GENERAL`, `$VOCAL` and `$VOCAL2` (only if the optional key is set) directly.
 
 ```sh
 cd /mnt/windata/project-phoenix/compare/qa-input
@@ -33,6 +33,8 @@ full app alike). The allow list is closed:
 - `GENERAL`: new messages and attachment slots only.
 - `VOCAL`: `send-soundboard-sound`, plus the stream preview of a
   stream in that channel.
+- `VOCAL2` (optional): joining it through the gateway, to test a voice channel
+  change. No REST write.
 - interactions and scheduled messages whose `channel_id` is `TEXTE`.
 - the POST routes that only read (member search, message search tabs).
 

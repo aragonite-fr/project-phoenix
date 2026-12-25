@@ -42,10 +42,22 @@ class Target(unittest.TestCase):
             path = Path(directory) / "salons"
             path.write_bytes(b" VOCAL = 003\r\n\r\nGENERAL=2\n TEXTE=1".ljust(4096))
             self.assertEqual(qa.load_channels(path), {"TEXTE": "1", "GENERAL": "2", "VOCAL": "3"})
+            path.write_text("TEXTE=1\nGENERAL=2\nVOCAL=3\nVOCAL2=4\n")
+            self.assertEqual(qa.load_channels(path), {"TEXTE": "1", "GENERAL": "2", "VOCAL": "3", "VOCAL2": "4"})
+            path.write_bytes(b"VOCAL=3\nGENERAL=2\nTEXTE=1".ljust(4096))
             with path.open("ab") as output:
                 output.write(b" ")
             with self.assertRaisesRegex(ValueError, "4 KiB"):
                 qa.load_channels(path)
+
+    def test_invalid_second_voice(self):
+        for value in ("0", "private-value", "1", "2", "3", "4\nVOCAL2=5"):
+            with self.subTest(value=value), tempfile.TemporaryDirectory() as directory:
+                path = Path(directory) / "salons"
+                path.write_text("TEXTE=1\nGENERAL=2\nVOCAL=3\nVOCAL2=" + value)
+                with self.assertRaisesRegex(ValueError, "key VOCAL2:") as error:
+                    qa.load_channels(path)
+                self.assertNotIn("private-value", str(error.exception))
 
     def test_invalid_lines(self):
         for line, key in [

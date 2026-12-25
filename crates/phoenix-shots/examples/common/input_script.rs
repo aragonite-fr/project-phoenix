@@ -41,6 +41,11 @@ fn script_lines(script: &str, channels: impl FnOnce() -> Option<TestChannels>) -
     let expanded;
     let script = if ["$TEXTE", "$GENERAL", "$VOCAL"].iter().any(|key| script.contains(key)) {
         let c = channels().ok_or_else(|| anyhow::anyhow!("script requires test channels: check PHX_TEST_SALONS or ~/.config/phoenix-test/salons"))?;
+        let script = match c.voice2 {
+            Some(id) => script.replace("$VOCAL2", &id.to_string()),
+            None if script.contains("$VOCAL2") => anyhow::bail!("script requires VOCAL2 in the test channel configuration"),
+            None => script.to_string(),
+        };
         expanded = script.replace("$TEXTE", &c.text.to_string()).replace("$GENERAL", &c.general.to_string()).replace("$VOCAL", &c.voice.to_string());
         &expanded
     } else {
@@ -759,10 +764,13 @@ mod tests {
 
     #[test]
     fn script_channel_substitution() {
-        let channels = TestChannels { text: 101, general: 102, voice: 103 };
+        let channels = TestChannels { text: 101, general: 102, voice: 103, voice2: Some(104) };
         let script = "click @chat; select $TEXTE\ntext $GENERAL;$VOCAL $TEXTE  ";
         assert_eq!(script_lines(script, || Some(channels)).unwrap(), ["click @chat", "select 101", "text 102;103 101  "]);
         assert!(script_lines(script, || None).is_err());
         assert_eq!(script_lines("click @chat", || None).unwrap(), ["click @chat"]);
+        assert_eq!(script_lines("select $VOCAL2;select $VOCAL", || Some(channels)).unwrap(), ["select 104", "select 103"]);
+        assert!(script_lines("select $VOCAL2", || Some(TestChannels { voice2: None, ..channels })).is_err());
+        assert!(script_lines("select $VOCAL", || Some(TestChannels { voice2: None, ..channels })).is_ok());
     }
 }

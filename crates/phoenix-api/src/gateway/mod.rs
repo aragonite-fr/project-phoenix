@@ -304,7 +304,7 @@ pub fn voice_allowed(automation: bool, channel: Option<ChannelId>) -> bool {
 }
 
 fn voice_allowed_in(channels: Option<&TestChannels>, automation: bool, channel: Option<ChannelId>) -> bool {
-    !automation || channel.is_none_or(|channel| channels.is_some_and(|c| channel.0 == c.voice))
+    !automation || channel.is_none_or(|channel| channels.is_some_and(|c| channel.0 == c.voice || c.voice2 == Some(channel.0)))
 }
 
 impl GatewayHandle {
@@ -1113,6 +1113,15 @@ mod tests {
         assert!(voice_allowed_in(Some(c), false, general));
         assert!(!voice_allowed_in(None, true, voice));
         assert!(voice_allowed_in(None, true, None));
+        let voice2 = c.voice2.map(crate::models::Snowflake);
+        assert!(voice_allowed(true, voice2));
+        assert!(!voice_allowed_in(None, true, voice2));
+        for id in [c.text, 1] {
+            assert!(!voice_allowed_in(Some(c), true, Some(crate::models::Snowflake(id))));
+        }
+        let single = TestChannels { voice2: None, ..*c };
+        assert!(voice_allowed_in(Some(&single), true, voice));
+        assert!(!voice_allowed_in(Some(&single), true, voice2));
     }
 
     #[test]

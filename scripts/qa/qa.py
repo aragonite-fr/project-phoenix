@@ -14,7 +14,8 @@ UNICODE_WHITESPACE = (
 
 
 def load_channels(path):
-    keys = ("TEXTE", "GENERAL", "VOCAL")
+    required = ("TEXTE", "GENERAL", "VOCAL")
+    keys = (*required, "VOCAL2")
     channels = {}
     with open(path, "rb") as source:
         data = source.read(4097)
@@ -47,7 +48,7 @@ def load_channels(path):
         if channel in channels.values():
             raise ValueError(f"line {number}, key {key}: channel ID already assigned")
         channels[key] = channel
-    for key in keys:
+    for key in required:
         if key not in channels:
             raise ValueError(f"line {len(lines) + 1}, key {key}: missing key")
     return channels

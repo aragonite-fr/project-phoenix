@@ -317,7 +317,7 @@ mod tests {
 
     #[test]
     fn picked_gif_message_is_built_and_kept_inside_the_test_channels() {
-        const FIX: agent_scope::TestChannels = agent_scope::TestChannels { text: 9000000000000000001, general: 9000000000000000002, voice: 9000000000000000003 };
+        const FIX: agent_scope::TestChannels = agent_scope::TestChannels { text: 9000000000000000001, general: 9000000000000000002, voice: 9000000000000000003, voice2: Some(9000000000000000004) };
         assert!(agent_scope::install(FIX));
         let gif = GifItem { url: "https://klipy.com/gifs/scuba-scuba-cat".into(), preview: "https://static.klipy.com/ii/k/4f/0f/x.gif".into(), width: 498, height: 280 };
         let content = picked_gif_content(&gif);
