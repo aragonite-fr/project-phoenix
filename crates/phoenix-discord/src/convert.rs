@@ -1853,6 +1853,10 @@ pub(super) fn premium_unix(m: &api::Member) -> Option<i64> {
     m.premium_since.as_deref().and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok()).map(|d| d.timestamp())
 }
 
+pub(crate) fn membership(me: api::UserId, m: &api::Member) -> phoenix_backend::types::home::Membership {
+    phoenix_backend::types::home::Membership { user: Id(me.0), pending: m.pending == Some(true), flags: m.flags, joined_at: joined_unix(m) }
+}
+
 pub(super) fn joined_unix(m: &api::Member) -> Option<i64> {
     m.joined_at.as_deref().and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok()).map(|d| d.timestamp())
 }

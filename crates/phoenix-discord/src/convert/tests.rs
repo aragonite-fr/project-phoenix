@@ -416,3 +416,11 @@ fn guild_unread_matches_the_full_guild_build() {
     prefs.mutes.guilds.insert(g0.0);
     check(&prefs);
 }
+
+#[test]
+fn membership_reads_pending_flags_and_join_date() {
+    let m: api::Member = serde_json::from_str(r#"{"roles":[],"pending":true,"flags":8,"joined_at":"2021-01-01T00:00:00+00:00"}"#).unwrap();
+    let got = membership(api::Snowflake(7), &m);
+    assert_eq!((got.user, got.pending, got.flags, got.joined_at), (Id(7), true, 8, Some(1_609_459_200)));
+    assert!(!membership(api::Snowflake(7), &api::Member::default()).pending);
+}

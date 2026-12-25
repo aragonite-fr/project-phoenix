@@ -1072,6 +1072,12 @@ impl Backend for DiscordBackend {
         Some((p.tag.filter(|t| !t.is_empty())?, p.badge))
     }
 
+    fn my_membership(&self, guild: Id) -> Option<phoenix_backend::types::home::Membership> {
+        let s = self.inner.session().ok()?;
+        let me = s.cache.current_user()?.id;
+        Some(convert::membership(me, &*s.cache.member(sf(guild), me)?))
+    }
+
     fn guild_incidents(&self, guild: Id) -> Option<phoenix_api::models::IncidentsData> {
         let s = self.inner.session().ok()?;
         s.cache.guild(sf(guild))?.properties.incidents_data.clone()

@@ -134,6 +134,14 @@ pub enum RelAction {
     ClearSpamAndIgnored,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Membership {
+    pub user: Id,
+    pub pending: bool,
+    pub flags: u64,
+    pub joined_at: Option<i64>,
+}
+
 #[derive(Clone, Debug)]
 pub enum NavRequest {
     FetchInvite(String),

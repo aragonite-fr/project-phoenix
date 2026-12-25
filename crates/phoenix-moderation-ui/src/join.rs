@@ -1,7 +1,7 @@
 use std::collections::{HashMap, HashSet};
 
 use gpui::SharedString;
-use phoenix_backend::types::connections::LinkedAccount;
+use phoenix_backend::types::{connections::LinkedAccount, home::Membership};
 use phoenix_model::Id;
 use serde_json::Value;
 
@@ -78,6 +78,25 @@ pub enum NextLabel {
     Skip,
     Next,
     Finish,
+}
+
+pub const COMPLETED_ONBOARDING: u64 = 1 << 1;
+pub const STARTED_ONBOARDING: u64 = 1 << 3;
+pub const ARRIVAL_WINDOW: i64 = 600;
+
+pub fn rules_due(features: &[String], member: Option<Membership>) -> bool {
+    member.is_some_and(|m| m.pending) && !features.iter().any(|f| f == "MEMBER_VERIFICATION_MANUAL_APPROVAL")
+}
+
+pub fn onboarding_due(features: &[String], member: Option<Membership>, now: i64) -> bool {
+    features.iter().any(|f| f == "GUILD_ONBOARDING")
+        && member.is_some_and(|m| {
+            m.flags & COMPLETED_ONBOARDING == 0 && (m.flags & STARTED_ONBOARDING != 0 || m.joined_at.is_some_and(|at| now - at < ARRIVAL_WINDOW))
+        })
+}
+
+pub fn has_choices(data: &OnboardingData) -> bool {
+    data.enabled && (!data.prompts.is_empty() || !data.connections.is_empty())
 }
 
 pub const COVER_DELAY: std::time::Duration = std::time::Duration::from_secs(3);
@@ -352,6 +371,37 @@ mod tests {
     use super::*;
     use phoenix_backend::rest::join_flow::{member_verification_submit_body, onboarding_response_body};
     use serde_json::json;
+
+    fn features(names: &[&str]) -> Vec<String> {
+        names.iter().map(|n| n.to_string()).collect()
+    }
+
+    #[test]
+    fn rules_open_only_for_pending_members() {
+        let pending = Some(Membership { pending: true, ..Default::default() });
+        assert!(rules_due(&features(&["MEMBER_VERIFICATION_GATE_ENABLED"]), pending));
+        assert!(!rules_due(&features(&[]), Some(Membership::default())));
+        assert!(!rules_due(&features(&[]), None));
+        assert!(!rules_due(&features(&["MEMBER_VERIFICATION_MANUAL_APPROVAL"]), pending));
+    }
+
+    #[test]
+    fn onboarding_opens_on_arrival_until_completed() {
+        let on = features(&["GUILD_ONBOARDING"]);
+        let now = 10_000;
+        let member = |flags, joined| Some(Membership { flags, joined_at: Some(joined), ..Default::default() });
+        assert!(onboarding_due(&on, member(0, now - 5), now));
+        assert!(onboarding_due(&on, member(STARTED_ONBOARDING, 0), now));
+        assert!(!onboarding_due(&on, member(0, now - ARRIVAL_WINDOW), now));
+        assert!(!onboarding_due(&on, member(STARTED_ONBOARDING | COMPLETED_ONBOARDING, now), now));
+        assert!(!onboarding_due(&features(&["COMMUNITY"]), member(0, now), now));
+        assert!(!onboarding_due(&on, None, now));
+        let empty = OnboardingData { enabled: true, ..Default::default() };
+        assert!(!has_choices(&empty));
+        let asked = OnboardingData { prompts: vec![OnboardingPrompt::default()], ..empty };
+        assert!(has_choices(&asked));
+        assert!(!has_choices(&OnboardingData { enabled: false, ..asked }));
+    }
 
     #[test]
     fn parses_onboarding_connections_like_the_client() {

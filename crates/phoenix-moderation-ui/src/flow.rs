@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet};
 use gpui::{AnyElement, Context, Div, FontWeight, IntoElement, ParentElement, SharedString, Styled, div, prelude::*, svg};
 use phoenix_backend::{
     backend::BackendError,
-    types::{connections::LinkedAccount, home::{NavReply, NavRequest}},
+    types::{connections::LinkedAccount, home::{Membership, NavReply, NavRequest}},
 };
 use phoenix_i18n::t;
 use phoenix_media::emoji::emoji_element;
@@ -31,6 +31,8 @@ pub trait JoinHost: ModalsHost {
     fn join_leave_nsfw(&mut self, cx: &mut Context<Self>);
     fn join_checkbox(on: bool) -> Div;
     fn join_splash_tint(url: &str, cx: &mut gpui::App) -> Option<[u8; 3]>;
+    fn join_membership(&self, guild: Id) -> Option<Membership>;
+    fn join_features(&self, guild: Id) -> Vec<String>;
 }
 
 const DROPDOWN_REOPEN_GUARD: std::time::Duration = std::time::Duration::from_millis(250);
@@ -59,6 +61,8 @@ struct JoinFlowState {
     dropdown_open: bool,
     dropdown_closed: Option<std::time::Instant>,
     applications: HashMap<String, (String, Option<String>)>,
+    rules_accepted: HashSet<(Id, Id)>,
+    onboarding_offered: HashSet<(Id, Id)>,
 }
 
 thread_local! {
@@ -168,6 +172,41 @@ pub fn is_preview() -> bool {
     STATE.with(|s| s.borrow().preview)
 }
 
+fn rules_pending<H: JoinHost>(app: &H, guild: Id) -> Option<Membership> {
+    if is_lurking(guild) {
+        return None;
+    }
+    let member = app.join_membership(guild);
+    if !rules_due(&app.join_features(guild), member) {
+        return None;
+    }
+    member.filter(|m| !STATE.with(|s| s.borrow().rules_accepted.contains(&(m.user, guild))))
+}
+
+pub fn offer_onboarding<H: JoinHost>(app: &mut H, cx: &mut Context<H>) {
+    let Some(guild) = app.selected_guild() else { return };
+    if is_lurking(guild) || STATE.with(|s| s.borrow().active_screen.is_some()) {
+        return;
+    }
+    let member = app.join_membership(guild);
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
+    let Some(m) = member.filter(|_| onboarding_due(&app.join_features(guild), member, now)) else { return };
+    if STATE.with(|s| s.borrow_mut().onboarding_offered.insert((m.user, guild))) {
+        open_onboarding(app, guild, cx);
+    }
+}
+
+pub fn forget_guild(guild: Id) {
+    STATE.with(|s| {
+        let mut st = s.borrow_mut();
+        st.rules_accepted.retain(|(_, g)| *g != guild);
+        st.onboarding_offered.retain(|(_, g)| *g != guild);
+        if matches!(st.active_screen, Some(ActiveScreen::Onboarding(g) | ActiveScreen::Rules(g)) if g == guild) {
+            st.active_screen = None;
+        }
+    });
+}
+
 pub fn open_onboarding<H: JoinHost>(app: &mut H, guild: Id, cx: &mut Context<H>) {
     STATE.with(|s| {
         let mut st = s.borrow_mut();
@@ -176,12 +215,17 @@ pub fn open_onboarding<H: JoinHost>(app: &mut H, guild: Id, cx: &mut Context<H>)
         st.cover_shown = None;
         st.rules_read = false;
         st.onboarding_selected.clear();
+        st.onboarding.remove(&guild);
+        st.verification.remove(&guild);
         st.error = None;
+        st.busy = false;
         st.preview = false;
         st.count_shown = None;
         st.dropdown_open = false;
     });
-    fetch_verification(app, guild, cx);
+    if rules_pending(app, guild).is_some() {
+        fetch_verification(app, guild, cx);
+    }
     app.join_nav(NavRequest::FetchRoleMemberCounts(guild), cx, move |_, res, cx| {
         if let Ok(NavReply::Json(v)) = res {
             STATE.with(|s| s.borrow_mut().member_counts.insert(guild, parse_role_member_counts(&v)));
@@ -190,17 +234,29 @@ pub fn open_onboarding<H: JoinHost>(app: &mut H, guild: Id, cx: &mut Context<H>)
     });
     app.join_fetch_connections(cx);
     app.join_nav(NavRequest::FetchOnboarding(guild), cx, move |a, res, cx| {
-        STATE.with(|s| {
+        let data = match res {
+            Ok(NavReply::Json(v)) => Some(parse_onboarding(&v)).filter(has_choices),
+            _ => None,
+        };
+        let shown = STATE.with(|s| {
             let mut st = s.borrow_mut();
-            match res {
-                Ok(NavReply::Json(v)) => {
-                    st.onboarding.insert(guild, parse_onboarding(&v));
+            if st.preview || st.active_screen != Some(ActiveScreen::Onboarding(guild)) {
+                return false;
+            }
+            match data {
+                Some(data) => {
+                    st.onboarding.insert(guild, data);
+                    true
                 }
-                Ok(_) => {}
-                Err(e) => st.error = Some(e.0.into()),
+                None => {
+                    st.active_screen = None;
+                    false
+                }
             }
         });
-        fetch_applications(a, guild, cx);
+        if shown {
+            fetch_applications(a, guild, cx);
+        }
         cx.notify();
     });
     cx.notify();
@@ -213,6 +269,8 @@ pub fn open_rules<H: JoinHost>(app: &mut H, guild: Id, cx: &mut Context<H>) {
         st.step = Step::Rules;
         st.rules_read = false;
         st.error = None;
+        st.busy = false;
+        st.preview = false;
     });
     fetch_verification(app, guild, cx);
     cx.notify();
@@ -244,6 +302,18 @@ pub fn close_screen<H: JoinHost>(cx: &mut Context<H>) {
         st.preview = false;
     });
     cx.notify();
+}
+
+pub fn escape_screen<H: JoinHost>(cx: &mut Context<H>) -> bool {
+    let open = STATE.with(|s| s.borrow().active_screen.is_some());
+    if open {
+        close_screen(cx);
+    }
+    open
+}
+
+fn showing(guild: Id) -> bool {
+    STATE.with(|s| matches!(s.borrow().active_screen, Some(ActiveScreen::Onboarding(g) | ActiveScreen::Rules(g)) if g == guild))
 }
 
 pub fn finish_lurking<H: JoinHost>(app: &mut H, guild: Id, join: bool, cx: &mut Context<H>) {
@@ -296,6 +366,33 @@ pub fn verification_banner<H: JoinHost>(app: &H, _cx: &mut Context<H>) -> Option
     Some(crate::gates::VerificationBanner { message }.into_any_element())
 }
 
+pub fn rules_banner<H: JoinHost>(app: &H, cx: &mut Context<H>) -> Option<AnyElement> {
+    let gid = app.selected_guild()?;
+    rules_pending(app, gid)?;
+    Some(
+        div()
+            .id("member-rules-banner")
+            .flex_none()
+            .mx(z(16.))
+            .mb(z(8.))
+            .px(z(16.))
+            .py(z(8.))
+            .rounded(z(8.))
+            .bg(c(tok(idx::BACKGROUND_BASE_LOWER)))
+            .flex()
+            .items_center()
+            .justify_between()
+            .gap(z(12.))
+            .child(txt(t!("join_flow.pending_notice"), 14., 18., FontWeight::MEDIUM, idx::TEXT_DEFAULT).min_w_0())
+            .child(
+                nav_button("member-rules-open", t!("join_flow.pending_button"), BtnKind::Primary, None, false)
+                    .flex_none()
+                    .on_click(cx.listener(move |a, _, _, cx| open_rules(a, gid, cx))),
+            )
+            .into_any_element(),
+    )
+}
+
 pub fn nsfw_gate<H: JoinHost>(app: &H, cx: &mut Context<H>) -> Option<AnyElement> {
     let ch_id = app.selected_channel()?;
     let is_nsfw = app.join_channel_nsfw(ch_id);
@@ -334,10 +431,15 @@ pub fn spoiler_gate<H: JoinHost>(app: &H, cx: &mut Context<H>) -> Option<AnyElem
 
 pub fn render_screen<H: JoinHost>(app: &H, cx: &mut Context<H>) -> Option<AnyElement> {
     let active = STATE.with(|s| s.borrow().active_screen)?;
-    match active {
-        ActiveScreen::Onboarding(guild) => Some(render_onboarding(app, guild, cx)),
-        ActiveScreen::Rules(guild) => Some(render_rules(app, guild, cx)),
+    let screen = match active {
+        ActiveScreen::Onboarding(guild) => render_onboarding(app, guild, cx),
+        ActiveScreen::Rules(guild) => render_rules(app, guild, cx),
+    };
+    if is_preview() {
+        return Some(screen);
     }
+    let close = nav_button("join-close", t!("common.close"), BtnKind::Secondary, None, false).on_click(cx.listener(|_, _, _, cx| close_screen(cx)));
+    Some(div().absolute().inset_0().child(screen).child(div().absolute().top(z(16.)).right(z(16.)).child(close)).into_any_element())
 }
 
 thread_local! {
@@ -412,6 +514,7 @@ fn page<H: JoinHost>(id: &'static str, splash: Option<SharedString>, content: im
         .id(id)
         .absolute()
         .inset_0()
+        .occlude()
         .overflow_hidden()
         .when(splash.is_none(), |d| d.bg(c(tok(idx::BG_ANIMATED_GRADIENT_BACKGROUND_NOT_BLACK))).rounded(z(16.)))
         .when_some(splash, |d, url| {
@@ -734,7 +837,9 @@ fn finish<H: JoinHost>(a: &mut H, guild: Id, cx: &mut Context<H>) {
         let rules = (st.step == Step::Rules).then(|| st.verification.get(&guild).cloned()).flatten();
         (opts, prm, rules)
     });
+    let accepted = a.join_membership(guild).is_some_and(|m| STATE.with(|s| s.borrow().rules_accepted.contains(&(m.user, guild))));
     let done = move |res: Result<NavReply, BackendError>, cx: &mut Context<H>| match res {
+        _ if !showing(guild) => {}
         Ok(_) => close_screen(cx),
         Err(e) => {
             STATE.with(|s| {
@@ -746,9 +851,18 @@ fn finish<H: JoinHost>(a: &mut H, guild: Id, cx: &mut Context<H>) {
         }
     };
     let onboarding = matches!(STATE.with(|s| s.borrow().active_screen), Some(ActiveScreen::Onboarding(_)));
-    match rules {
+    if accepted && !onboarding {
+        close_screen(cx);
+        return;
+    }
+    match rules.filter(|_| !accepted) {
         Some(v) => a.join_nav(NavRequest::SubmitMemberVerification { guild, version: v.version, rules: v.rules }, cx, move |a, res, cx| {
-            if onboarding {
+            if res.is_ok()
+                && let Some(m) = a.join_membership(guild)
+            {
+                STATE.with(|s| s.borrow_mut().rules_accepted.insert((m.user, guild)));
+            }
+            if onboarding && res.is_ok() {
                 a.join_nav(NavRequest::SubmitOnboarding { guild, options, prompts }, cx, move |_, res, cx| done(res, cx));
             } else {
                 done(res, cx);

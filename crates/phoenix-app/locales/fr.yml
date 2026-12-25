@@ -4866,6 +4866,8 @@ join_flow.verify_email: "Tu dois avoir une adresse e-mail vérifiée sur ton com
 join_flow.verify_5m: "Tu dois être inscrit sur Discord depuis plus de 5 minutes pour envoyer des messages sur ce serveur."
 join_flow.verify_10m: "Tu dois être membre de ce serveur depuis plus de 10 minutes pour envoyer des messages."
 join_flow.verify_phone: "Tu dois avoir un numéro de téléphone vérifié sur ton compte Discord pour envoyer des messages sur ce serveur."
+join_flow.pending_notice: "Acceptez le règlement du serveur avant de pouvoir discuter."
+join_flow.pending_button: "Accéder au règlement"
 join_flow.nsfw_title: "Salon soumis à une limite d'âge"
 join_flow.nsfw_desc: "Tu dois avoir au moins 18 ans pour consulter ce salon. As-tu plus de 18 ans et souhaites-tu voir du contenu pour adultes ?"
 join_flow.nsfw_nope: "Retour"

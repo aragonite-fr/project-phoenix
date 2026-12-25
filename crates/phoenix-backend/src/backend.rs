@@ -731,6 +731,9 @@ pub trait Backend: Send + Sync + 'static {
     fn guild_features(&self, _guild: Id) -> Vec<String> {
         Vec::new()
     }
+    fn my_membership(&self, _guild: Id) -> Option<crate::types::home::Membership> {
+        None
+    }
     fn channel_opted_in(&self, _channel: Id) -> Option<bool> {
         None
     }

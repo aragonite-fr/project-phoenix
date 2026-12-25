@@ -209,10 +209,14 @@ impl PhoenixApp {
                 self.set_guild_channels(gid, channels);
                 self.refresh_selected_guild_channels(gid, cx);
                 crate::ui::add_server::open_created(self, gid, cx);
+                if self.sel.guild == Some(gid) {
+                    ui::join_flow::offer_onboarding(self, cx);
+                }
             }
             AppEvent::GuildDelete(gid) => {
                 let was_preview = ui::join_flow::is_lurking(gid);
                 ui::join_flow::clear_lurking(gid);
+                ui::join_flow::forget_guild(gid);
                 self.guilds.retain(|g| g.id != gid);
                 self.lists.guild_list.reset(self.guilds.len() + 5);
                 self.set_guild_channels(gid, Vec::new());

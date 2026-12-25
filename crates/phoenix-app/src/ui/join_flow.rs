@@ -1,5 +1,7 @@
 use gpui::{Context, Div};
 
+use phoenix_backend::types::home::Membership;
+
 use crate::{
     app::PhoenixApp,
     backend::BackendError,
@@ -40,6 +42,14 @@ impl JoinHost for PhoenixApp {
 
     fn join_guild_left(&mut self, guild: Id, cx: &mut Context<Self>) {
         self.handle_event(crate::backend::AppEvent::GuildDelete(guild), cx);
+    }
+
+    fn join_membership(&self, guild: Id) -> Option<Membership> {
+        self.backend.my_membership(guild)
+    }
+
+    fn join_features(&self, guild: Id) -> Vec<String> {
+        self.backend.guild_features(guild)
     }
 
     fn join_channel_nsfw(&self, channel: Id) -> bool {

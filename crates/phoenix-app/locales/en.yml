@@ -4866,6 +4866,8 @@ join_flow.verify_email: "You must have a verified email on your Discord account 
 join_flow.verify_5m: "You must be registered on Discord for longer than 5 minutes before you can send messages in this server."
 join_flow.verify_10m: "You must be a member of this server for longer than 10 minutes before you can send messages."
 join_flow.verify_phone: "You must have a verified phone on your Discord account before you can send messages in this server."
+join_flow.pending_notice: "You need to accept the server rules before you can talk."
+join_flow.pending_button: "Complete"
 join_flow.nsfw_title: "Age-Restricted Channel"
 join_flow.nsfw_desc: "You must be at least 18 years old to view this channel. Are you over 18 and willing to see adult content?"
 join_flow.nsfw_nope: "Nope"

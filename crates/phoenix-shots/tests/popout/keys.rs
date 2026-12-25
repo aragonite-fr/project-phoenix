@@ -64,6 +64,20 @@ fn escape_from_the_composer_walks_the_client_stack(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn escape_closes_the_rules_screen_without_acking(cx: &mut TestAppContext) {
+    let mut h = keyed(cx);
+    h.make_unread();
+    let base = h.acks();
+    h.act(|a, _, cx| {
+        let guild = a.guilds[0].id;
+        phoenix_app::ui::join_flow::open_rules(a, guild, cx);
+    });
+    h.keys("escape");
+    assert!(!h.ask(|_, _, cx| phoenix_app::ui::join_flow::escape_screen(cx)), "Esc did not close the rules screen");
+    assert_eq!(h.acks(), base, "Esc marked the hidden channel read");
+}
+
+#[gpui::test]
 fn escape_closes_search_and_modals_without_acking(cx: &mut TestAppContext) {
     let mut h = keyed(cx);
     let here = h.channels[0];

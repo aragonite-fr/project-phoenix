@@ -168,6 +168,7 @@ pub fn render(app: &PhoenixApp, window: &mut Window, cx: &mut Context<PhoenixApp
                                 .children(panels::new_messages_bar(app, cx))
                                 .children(panels::jump_bar(app, cx)),
                         )
+                        .children(crate::ui::join_flow::rules_banner(app, cx))
                         .child(match app.regions.as_ref().filter(|_| !in_voice_panel) {
                             Some(r) => r.composer(),
                             None => composer::render(app, window, cx),

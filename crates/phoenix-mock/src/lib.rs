@@ -100,6 +100,7 @@ struct Inner {
     guilds: Vec<Guild>,
     channels: Vec<Channel>,
     members: HashMap<Id, Vec<Member>>,
+    arrivals: HashMap<Id, phoenix_backend::types::home::Membership>,
     roles: Vec<(Id, Vec<Role>)>,
     sent_uploads: Vec<Vec<Upload>>,
     group_dms: HashMap<Id, (Channel, phoenix_backend::types::home::ChannelExtra)>,
@@ -122,6 +123,14 @@ impl Inner {
         self.last_live = (self.last_live + 1).max(forum_mock::snowflake(now()));
         Id(self.last_live)
     }
+}
+
+fn demo_arrivals() -> HashMap<Id, phoenix_backend::types::home::Membership> {
+    let guild = |key: &str| std::env::var(key).ok().and_then(|v| v.parse::<u64>().ok()).map(Id);
+    let member = phoenix_backend::types::home::Membership { user: ME, ..Default::default() };
+    let rules = guild("PHOENIX_MOCK_RULES").map(|g| (g, phoenix_backend::types::home::Membership { pending: true, ..member }));
+    let onboarding = guild("PHOENIX_MOCK_ONBOARDING").map(|g| (g, phoenix_backend::types::home::Membership { flags: 1 << 3, joined_at: Some(now()), ..member }));
+    rules.into_iter().chain(onboarding).collect()
 }
 
 #[derive(Clone)]
@@ -453,6 +462,7 @@ impl MockBackend {
         Self {
             inner: Arc::new(Mutex::new(Inner {
                 sink: None,
+                arrivals: demo_arrivals(),
                 next_id: 10_000_000,
                 last_live: 0,
                 reminders: Vec::new(),
@@ -1237,6 +1247,28 @@ impl Backend for MockBackend {
         use phoenix_backend::types::home::NavReply;
         use phoenix_backend::types::home::NavRequest;
         match req {
+            NavRequest::FetchMemberVerification(_) => self.delayed(|| {
+                NavReply::Json(serde_json::json!({ "version": "2026-01-01T00:00:00+00:00", "form_fields": [
+                    { "field_type": "TERMS", "values": ["Restez courtois.", "Pas de publicité.", "Respectez le thème des salons."] }
+                ] }))
+            }),
+            NavRequest::FetchOnboarding(guild) => self.delayed(move || {
+                let mut v = crate::server_mock::reply(&phoenix_api::rest::guild_server::ServerCall::Onboarding { guild: phoenix_api::models::Snowflake(guild.0) });
+                v["enabled"] = true.into();
+                NavReply::Json(v)
+            }),
+            NavRequest::SubmitMemberVerification { guild, .. } => {
+                if let Some(m) = self.inner.lock().unwrap().arrivals.get_mut(&guild) {
+                    m.pending = false;
+                }
+                self.delayed(|| NavReply::Done)
+            }
+            NavRequest::SubmitOnboarding { guild, .. } => {
+                if let Some(m) = self.inner.lock().unwrap().arrivals.get_mut(&guild) {
+                    m.flags |= 1 << 1;
+                }
+                self.delayed(|| NavReply::Done)
+            }
             NavRequest::FetchInvite(code) if code == DEMO_INVITE => {
                 let inner = self.inner.clone();
                 self.delayed(move || {
@@ -2502,8 +2534,15 @@ impl Backend for MockBackend {
         (crate::stage::enabled() && self.stage_channel() == Some(channel)).then_some((phoenix_backend::stage::REQUEST_TO_SPEAK, phoenix_backend::stage::REQUEST_TO_SPEAK, 0))
     }
 
+    fn my_membership(&self, guild: Id) -> Option<phoenix_backend::types::home::Membership> {
+        self.inner.lock().ok()?.arrivals.get(&guild).copied()
+    }
+
     fn guild_features(&self, guild: Id) -> Vec<String> {
         let mut f = vec!["COMMUNITY".to_owned()];
+        if let Some(m) = self.my_membership(guild) {
+            f.push(if m.joined_at.is_some() { "GUILD_ONBOARDING" } else { "MEMBER_VERIFICATION_GATE_ENABLED" }.into());
+        }
         if self.inner.lock().is_ok_and(|i| i.channels.iter().any(|c| c.guild == Some(guild) && c.kind == ChannelKind::Announcement)) {
             f.push("NEWS".into());
         }
@@ -2886,6 +2925,22 @@ fn demo_directory_app(path: &str) -> Option<serde_json::Value> {
 mod tests {
     use super::*;
     use phoenix_backend::types::synced::SettingsPatch;
+
+    #[test]
+    fn accepting_rules_and_finishing_onboarding_update_the_membership() {
+        use phoenix_backend::types::home::{Membership, NavRequest};
+        let backend = MockBackend::synchronous();
+        let guild = Id(101);
+        let pending = Membership { user: ME, pending: true, ..Default::default() };
+        backend.inner.lock().unwrap().arrivals.insert(guild, pending);
+        assert_eq!(backend.my_membership(guild), Some(pending));
+        assert!(backend.guild_features(guild).iter().any(|f| f == "MEMBER_VERIFICATION_GATE_ENABLED"));
+        let send = |req| futures::executor::block_on(backend.nav(req)).unwrap();
+        send(NavRequest::SubmitMemberVerification { guild, version: "v".into(), rules: Vec::new() });
+        assert!(!backend.my_membership(guild).unwrap().pending);
+        send(NavRequest::SubmitOnboarding { guild, options: Vec::new(), prompts: Vec::new() });
+        assert_eq!(backend.my_membership(guild).unwrap().flags, 1 << 1);
+    }
 
     #[test]
     fn yuzu_relationship_changes_emit_events_and_update_snapshots() {

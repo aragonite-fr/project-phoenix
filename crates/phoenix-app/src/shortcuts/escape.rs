@@ -29,6 +29,7 @@ impl EscapeHost for PhoenixApp {
                     true
                 }) || ui::safety_detail::escape(app, cx)
             }
+            Step::JoinScreen => ui::join_flow::escape_screen(cx),
             Step::Fullscreen => ui::chat::video_player::exit_fullscreen(window, cx),
             Step::Viewer => crate::media::close_viewer(cx),
             Step::VoiceMessage => ui::chat::voice_message::close_modal(cx),

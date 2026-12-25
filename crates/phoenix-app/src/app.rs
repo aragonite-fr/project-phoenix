@@ -295,6 +295,7 @@ impl PhoenixApp {
             self.lists.message_list.reset(0);
             self.save_nav_prefs();
         }
+        ui::join_flow::offer_onboarding(self, cx);
         cx.notify();
     }
 
@@ -395,6 +396,7 @@ impl PhoenixApp {
             self.sel.guild = guild;
             self.rebuild_sidebar();
             self.rebuild_members();
+            ui::join_flow::offer_onboarding(self, cx);
         }
         if self.sel.channel != Some(id) {
             self.chat.create_thread = None;

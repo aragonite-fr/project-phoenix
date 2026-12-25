@@ -19,6 +19,7 @@ pub fn reset_quitting() {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Step {
     Captcha,
+    JoinScreen,
     Fullscreen,
     Viewer,
     VoiceMessage,
@@ -108,7 +109,7 @@ pub fn escape_stack<H: EscapeHost>(app: &mut H, window: &mut Window, cx: &mut Co
         }
         return;
     }
-    if run(app, POPOUTS, window, cx) || run(app, MODALS, window, cx) || run(app, CHAT, window, cx) {
+    if app.escape(Step::JoinScreen, window, cx) || run(app, POPOUTS, window, cx) || run(app, MODALS, window, cx) || run(app, CHAT, window, cx) {
         return;
     }
     let side = app.side_thread();
