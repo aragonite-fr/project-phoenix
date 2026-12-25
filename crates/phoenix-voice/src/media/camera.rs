@@ -1,4 +1,4 @@
-use std::io::Read;
+use std::io::{BufRead, BufReader, Read};
 use std::process::{Child, Stdio};
 #[cfg(unix)]
 use std::process::Command;
@@ -241,32 +241,41 @@ impl DeviceReader {
         let filter = format!("fps={fps},{fit}");
         #[cfg(not(windows))]
         let filter = fit;
-        let mut child = cmd
+        let child = cmd
             .args(["-vf", &filter])
             .args(["-f", "rawvideo", "-pix_fmt", "rgba", "-"])
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
-            .stderr(Stdio::null())
+            .stderr(Stdio::piped())
             .spawn()
             .map_err(|e| Error::Encoder(format!("ffmpeg capture: {e}")))?;
-        let stdout = child.stdout.take().ok_or(Error::Encoder("ffmpeg capture stdout".into()))?;
-        Ok(Self { child, stdout })
+        Self::attach(child, "ffmpeg capture")
     }
 
     #[cfg(unix)]
     fn pipewire(fd: &std::os::fd::OwnedFd, node: u32, width: u32, height: u32, fps: u32) -> Result<Self> {
         let dup = fd.try_clone().map_err(Error::Io)?;
-        let caps = format!("video/x-raw,format=RGBA,width={width},height={height},framerate={fps}/1,pixel-aspect-ratio=1/1");
-        let mut child = Command::new("gst-launch-1.0")
-            .args(["-q", "pipewiresrc", "fd=0", &format!("path={node}"), "do-timestamp=true", "keepalive-time=1000", "always-copy=true"])
-            .args(["!", "videoconvert", "!", "videoscale", "add-borders=true", "!", "videorate", "drop-only=true", "!", &caps, "!", "fdsink", "fd=1", "sync=false"])
+        let child = Command::new("gst-launch-1.0")
+            .args(pipewire_args(node, width, height, fps))
             .stdin(Stdio::from(dup))
             .stdout(Stdio::piped())
-            .stderr(Stdio::null())
+            .stderr(Stdio::piped())
             .spawn()
             .map_err(|e| Error::Encoder(format!("gst-launch pipewiresrc: {e}")))?;
-        let stdout = child.stdout.take().ok_or(Error::Encoder("pipewiresrc stdout".into()))?;
-        Ok(Self { child, stdout })
+        Self::attach(child, "pipewiresrc")
+    }
+
+    fn attach(mut child: Child, source: &'static str) -> Result<Self> {
+        let stdout = child.stdout.take().ok_or_else(|| Error::Encoder(format!("{source} stdout")))?;
+        let stderr = child.stderr.take();
+        let reader = Self { child, stdout };
+        if let Some(stderr) = stderr {
+            std::thread::Builder::new()
+                .name("phoenix-capture-log".into())
+                .spawn(move || drain_stderr(stderr, |line| tracing::warn!(source, "{line}")))
+                .map_err(Error::Io)?;
+        }
+        Ok(reader)
     }
 
     fn frame(&mut self, len: usize) -> Option<Vec<u8>> {
@@ -274,6 +283,49 @@ impl DeviceReader {
         self.stdout.read_exact(&mut buf).ok()?;
         Some(buf)
     }
+}
+
+const STDERR_LINES: usize = 20;
+const STDERR_LINE_BYTES: u64 = 4096;
+
+fn drain_stderr(reader: impl Read, mut report: impl FnMut(&str)) {
+    let mut reader = BufReader::new(reader);
+    let mut line = Vec::new();
+    let mut reported = 0;
+    loop {
+        line.clear();
+        match reader.by_ref().take(STDERR_LINE_BYTES).read_until(b'\n', &mut line) {
+            Ok(0) | Err(_) => break,
+            Ok(_) => {}
+        }
+        let text = String::from_utf8_lossy(&line);
+        let text = text.trim();
+        if text.is_empty() || reported > STDERR_LINES {
+            continue;
+        }
+        report(if reported < STDERR_LINES { text } else { "further output ignored" });
+        reported += 1;
+    }
+}
+
+#[cfg(unix)]
+fn pipewire_chain(width: u32, height: u32, fps: u32) -> Vec<String> {
+    let caps = format!("video/x-raw,format=RGBA,width={width},height={height},framerate={fps}/1,pixel-aspect-ratio=1/1");
+    [
+        "videoconvert", "!", "videoscale", "add-borders=true", "!", "videorate", "skip-to-first=true", "!", &caps, "!",
+        "queue", "leaky=downstream", "max-size-buffers=2", "max-size-bytes=0", "max-size-time=0", "!", "fdsink", "fd=1", "sync=false",
+    ]
+    .map(str::to_owned)
+    .to_vec()
+}
+
+#[cfg(unix)]
+fn pipewire_args(node: u32, width: u32, height: u32, fps: u32) -> Vec<String> {
+    let path = format!("path={node}");
+    let keepalive = format!("keepalive-time={}", (2000 / fps.max(1)).max(1));
+    let mut args = ["-q", "pipewiresrc", "fd=0", &path, "do-timestamp=true", &keepalive, "always-copy=true", "!"].map(str::to_owned).to_vec();
+    args.extend(pipewire_chain(width, height, fps));
+    args
 }
 
 impl Drop for DeviceReader {
@@ -380,7 +432,9 @@ impl Camera {
                                     pattern = TestPattern::new(target.width, target.height, target.fps);
                                     drop(device.take());
                                     if needs_reader {
-                                        device = DeviceReader::open(&input, target.width, target.height, target.fps).ok();
+                                        device = DeviceReader::open(&input, target.width, target.height, target.fps)
+                                            .inspect_err(|e| tracing::warn!(error = %e, "camera: capture reopen failed"))
+                                            .ok();
                                     }
                                     period = Duration::from_micros(1_000_000 / u64::from(target.fps.max(1)));
                                 }
@@ -394,7 +448,11 @@ impl Camera {
                     let frame = match (live, device.as_mut()) {
                         (true, Some(d)) => match d.frame((current.width * current.height * 4) as usize) {
                             Some(data) => VideoFrame { width: current.width, height: current.height, pts_us: super::clock_us(), data: Arc::from(data) },
-                            None => break,
+                            None => {
+                                let detail = if first { "no frame received" } else { "stream stopped" };
+                                tracing::warn!(width = current.width, height = current.height, fps = current.fps, detail, "camera: capture source ended");
+                                break;
+                            }
                         },
                         #[cfg(windows)]
                         (true, None) if selected.is_some() => {
@@ -716,5 +774,73 @@ mod tests {
         let keys = log.lock().unwrap().clone();
         assert!(keys[0]);
         assert_eq!(keys.iter().filter(|k| **k).count(), 2);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn pipewire_chain_accepts_a_variable_rate_source() {
+        let args = pipewire_args(42, 1280, 720, 30);
+        assert!(args.iter().any(|a| a == "path=42"));
+        assert!(args.iter().any(|a| a == "keepalive-time=66"));
+        assert!(!args.iter().any(|a| a == "drop-only=true"));
+        assert!(args.iter().any(|a| a.contains("framerate=30/1")));
+        let queue = args.iter().position(|a| a == "queue").unwrap();
+        let sink = args.iter().position(|a| a == "fdsink").unwrap();
+        assert!(queue < sink);
+        assert_eq!(args[queue + 1], "leaky=downstream");
+        assert!(pipewire_args(42, 1280, 720, 60).iter().any(|a| a == "keepalive-time=33"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn pipewire_chain_runs_in_gstreamer() {
+        if Command::new("gst-launch-1.0").arg("--version").output().is_err() {
+            eprintln!("gst-launch-1.0 not found, pipeline not checked");
+            return;
+        }
+        for rate in ["0/1", "10/1"] {
+            let caps = format!("video/x-raw,format=BGRx,width=1280,height=800,framerate={rate}");
+            let out = Command::new("gst-launch-1.0")
+                .args(["-q", "videotestsrc", "is-live=true", "num-buffers=5", "!", &caps, "!"])
+                .args(pipewire_chain(320, 180, 30))
+                .output()
+                .unwrap();
+            assert!(out.status.success(), "{rate}: {}", String::from_utf8_lossy(&out.stderr));
+            assert!(!out.stdout.is_empty(), "{rate}");
+            assert_eq!(out.stdout.len() % (320 * 180 * 4), 0, "{rate}");
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_noisy_capture_process_does_not_block_its_frames() {
+        let child = Command::new("sh")
+            .args(["-c", "head -c 300000 /dev/zero >&2; printf abcd"])
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut reader = DeviceReader::attach(child, "test").unwrap();
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || tx.send(reader.frame(4)));
+        assert_eq!(rx.recv_timeout(Duration::from_secs(5)).unwrap().as_deref(), Some(&b"abcd"[..]));
+    }
+
+    #[test]
+    fn capture_errors_are_reported_with_bounds() {
+        let mut input = vec![b'x'; 10_000];
+        input.extend_from_slice(b"\n\n\xff broken\n");
+        for i in 0..100 {
+            input.extend_from_slice(format!("line {i}\n").as_bytes());
+        }
+        let mut cursor = std::io::Cursor::new(input);
+        let mut lines = Vec::new();
+        drain_stderr(&mut cursor, |l| lines.push(l.to_owned()));
+        assert_eq!(lines.len(), STDERR_LINES + 1);
+        assert!(lines.iter().all(|l| l.len() <= STDERR_LINE_BYTES as usize));
+        assert_eq!(lines[3], "\u{fffd} broken");
+        assert_eq!(lines.last().map(String::as_str), Some("further output ignored"));
+        assert_eq!(cursor.position(), cursor.get_ref().len() as u64);
     }
 }
