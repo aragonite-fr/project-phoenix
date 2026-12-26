@@ -80,10 +80,13 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libvulkan-dev \
             libxcb1-dev libfontconfig-dev libssl-dev libasound2-dev libopus-dev \
-            cmake pkg-config libfuse2 file patchelf libwayland-egl1 libwayland-cursor0
+            cmake pkg-config libfuse2 file patchelf libwayland-egl1 libwayland-cursor0 \
+            libgtk-3-dev libwebkit2gtk-4.1-dev
       - uses: Swatinem/rust-cache@v2.9.3
       - name: Build release binary
         run: cargo build --release --locked -p phoenix-app --bin "${BIN}"
+      - name: Build activity helper
+        run: cargo build --release --locked -p phoenix-activity --features webview
       - name: Package tar.gz, .deb and AppImage
         run: packaging/linux/package.sh "${{ needs.prepare.outputs.version }}" "target/release/${BIN}" dist
       - uses: actions/upload-artifact@v7.0.2
