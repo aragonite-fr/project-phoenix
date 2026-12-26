@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 pub const MAX_MESSAGE: usize = 256 * 1024;
+pub const MAX_LINE: usize = 6 * MAX_MESSAGE;
 const BURST: f64 = 120.0;
 const PER_SECOND: f64 = 60.0;
 
@@ -66,10 +67,10 @@ pub fn parse_command(line: &str) -> Option<Command> {
 
 pub fn read_line(reader: &mut impl BufRead) -> io::Result<Option<String>> {
     let mut line = String::new();
-    if reader.take(MAX_MESSAGE as u64 + 1).read_line(&mut line)? == 0 {
+    if reader.take(MAX_LINE as u64 + 1).read_line(&mut line)? == 0 {
         return Ok(None);
     }
-    if line.len() > MAX_MESSAGE {
+    if line.len() > MAX_LINE {
         return Err(io::Error::new(io::ErrorKind::InvalidData, "line too long"));
     }
     Ok(Some(line))
@@ -117,8 +118,23 @@ mod tests {
         let mut short: &[u8] = b"abc\n";
         assert_eq!(read_line(&mut short).unwrap().as_deref(), Some("abc\n"));
         assert_eq!(read_line(&mut short).unwrap(), None);
-        let long = vec![b'a'; MAX_MESSAGE + 10];
+        let long = vec![b'a'; MAX_LINE + 10];
         assert!(read_line(&mut long.as_slice()).is_err());
+    }
+
+    #[test]
+    fn accepted_messages_fit_on_an_event_line() {
+        for item in ["\"a\"", "1e15", "9E15"] {
+            let count = (MAX_MESSAGE - 16) / (item.len() + 1);
+            let text = format!("[1,[{}]]", vec![item; count].join(","));
+            let message = parse_rpc(&text).unwrap();
+            let line = serde_json::to_string(&Event::Rpc { message }).unwrap() + "\n";
+            assert_eq!(read_line(&mut line.as_bytes()).unwrap(), Some(line));
+        }
+        let text = format!("[1,\"{}\"]", "a".repeat(MAX_MESSAGE - 6));
+        let line = serde_json::to_string(&Event::Rpc { message: parse_rpc(&text).unwrap() }).unwrap() + "\n";
+        assert!(line.len() > MAX_MESSAGE);
+        assert!(read_line(&mut line.as_bytes()).unwrap().is_some());
     }
 
     #[test]

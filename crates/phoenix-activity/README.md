@@ -4,7 +4,7 @@ Embedded activities (Discord Embedded App SDK) shown in a separate web view wind
 
 ## Contents
 
-`lib.rs`: the library, without any interface. `protocol.rs`: the JSON lines exchanged with the application and the RPC messages `[opcode, data]` (0 HANDSHAKE, 1 FRAME, 2 CLOSE, 3 HELLO), with size and rate limits. `url.rs`: `launch_url` and `navigation_allowed`. `host.rs`: the `Command` the application uses to start the window with a cleared environment and an allow list. `shim.js`: injected in the page, which is loaded at the top level, so `window.parent.postMessage` reaches the host. `main.rs` (feature `webview`, off by default): the window process, `tao` with `engine_webkit.rs` (Linux, `webkit2gtk`, because the sandbox has to be set before `wry` can give access to the web context) or `engine_wry.rs` (Windows and macOS).
+`lib.rs`: the library, without any interface. `protocol.rs`: the JSON lines exchanged with the application and the RPC messages `[opcode, data]` (0 HANDSHAKE, 1 FRAME, 2 CLOSE, 3 HELLO), with size and rate limits. `rpc.rs`: the state machine of the Embedded App SDK protocol; it takes the RPC messages of the page and the facts given by the application, and returns the messages to send back and the requests the application has to decide (authorize, authenticate, activity, external link). Each request carries a number given by the session, used to reply; a repeated or refused handshake and a close return the pending numbers as cancelled. Other commands are refused. It is not yet connected to the application. `url.rs`: `launch_url` and `navigation_allowed`. `host.rs`: the `Command` the application uses to start the window with a cleared environment and an allow list. `shim.js`: injected in the page, which is loaded at the top level, so `window.parent.postMessage` reaches the host. `main.rs` (feature `webview`, off by default): the window process, `tao` with `engine_webkit.rs` (Linux, `webkit2gtk`, because the sandbox has to be set before `wry` can give access to the web context) or `engine_wry.rs` (Windows and macOS).
 
 ## Protocol
 
@@ -12,7 +12,7 @@ The first line on stdin is `{"type":"open",...}` with the launch parameters. The
 
 ## Security
 
-No message carries the account token. Navigation is limited to `https://{application}.discordsays.com`; new windows, downloads, file choosers and permission requests (microphone, camera and the others) are refused; developer tools are off; each application has its own data directory; page messages need the per-session secret held by the injected script. On Linux the WebKit sandbox is enabled before anything is loaded and the window refuses to open without it. The sandbox step is Linux only.
+No message carries the account token. Navigation is limited to `https://{application}.discordsays.com`; new windows, downloads, file choosers and permission requests (microphone, camera and the others) are refused; developer tools are off; each application has its own data directory; page messages need the per-session secret held by the injected script. On Linux the WebKit sandbox setting is turned on before anything is loaded and the window refuses to open if reading the setting back shows it off. Only the setting is checked: this does not prove that the web process is confined. This step is Linux only.
 
 ## Testing
 

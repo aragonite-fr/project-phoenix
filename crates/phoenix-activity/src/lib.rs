@@ -1,5 +1,6 @@
 pub mod host;
 pub mod protocol;
+pub mod rpc;
 pub mod url;
 
 const SHIM: &str = include_str!("shim.js");

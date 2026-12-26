@@ -30,7 +30,11 @@ const ENV_ALLOWED: &[&str] = &[
 ];
 
 fn filtered(vars: impl Iterator<Item = (OsString, OsString)>) -> impl Iterator<Item = (OsString, OsString)> {
-    vars.filter(|(key, _)| key.to_str().is_some_and(|k| ENV_ALLOWED.contains(&k)))
+    vars.filter(|(key, _)| key.to_str().is_some_and(|k| allowed(k, cfg!(windows))))
+}
+
+fn allowed(name: &str, ignore_case: bool) -> bool {
+    ENV_ALLOWED.iter().any(|&a| if ignore_case { a.eq_ignore_ascii_case(name) } else { a == name })
 }
 
 pub fn command(program: &Path) -> Command {
@@ -48,5 +52,13 @@ mod tests {
         let vars = ["DISPLAY", "PHOENIX_TOKEN", "DISCORD_TOKEN", "LD_PRELOAD", "HOME"].map(|k| (OsString::from(k), OsString::from("x")));
         let kept: Vec<_> = filtered(vars.into_iter()).map(|(k, _)| k).collect();
         assert_eq!(kept, ["DISPLAY", "HOME"]);
+    }
+
+    #[test]
+    fn name_case_only_matters_outside_windows() {
+        assert!(allowed("Path", true));
+        assert!(allowed("SYSTEMROOT", true));
+        assert!(!allowed("Path", false));
+        assert!(!allowed("Discord_Token", true));
     }
 }
