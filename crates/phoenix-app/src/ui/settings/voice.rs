@@ -108,3 +108,51 @@ fn voice_sounds(app: &PhoenixApp, cx: &mut Cx) -> AnyElement {
     div().flex().flex_col().gap(z(10.)).children(notice).child(super::pages::render(app, super::pages::VOICE_SOUNDS, cx)).into_any_element()
 }
 
+
+#[cfg(test)]
+mod background_tests {
+    use std::sync::Arc;
+
+    use phoenix_voice::media::effects::Effect;
+    use phoenix_voice_session::prefs::{VideoBackground, prefs};
+
+    use crate::{
+        app::PhoenixApp,
+        backend::{Backend, Credentials},
+        mock::MockBackend,
+    };
+
+    fn click(cx: &mut gpui::VisualTestContext, selector: &'static str) {
+        cx.run_until_parked();
+        let bounds = cx.debug_bounds(selector).unwrap_or_else(|| panic!("{selector} is not on screen"));
+        cx.simulate_click(bounds.center(), gpui::Modifiers::default());
+        cx.run_until_parked();
+    }
+
+    #[gpui::test]
+    fn clicking_a_background_tile_saves_it_and_arms_the_effect(cx: &mut gpui::TestAppContext) {
+        let mock = MockBackend::synchronous();
+        let ready = futures::executor::block_on(mock.login(Credentials::Token("test".into()))).unwrap();
+        cx.update(gpui_component::init);
+        let window = cx.add_window(|w, cx| PhoenixApp::new(Arc::new(mock), w, cx));
+        window
+            .update(cx, |app, _, cx| {
+                app.apply_ready(ready, cx);
+                crate::ui::settings::open(app, cx);
+                app.settings.as_mut().unwrap().page = crate::ui::settings::Page::VoiceVideo;
+                cx.notify();
+            })
+            .unwrap();
+        let mut cx = gpui::VisualTestContext::from_window(window.into(), cx);
+        cx.simulate_resize(gpui::size(gpui::px(1600.), gpui::px(6000.)));
+        let effect = phoenix_voice_session::background::effect();
+        let chosen = || (prefs().lock().video_background, effect.lock().unwrap().clone());
+
+        click(&mut cx, "vo-bg-1");
+        assert!(matches!(chosen(), (VideoBackground::Blur, Effect::Blur)));
+        click(&mut cx, "vo-bg-3");
+        assert!(matches!(chosen(), (VideoBackground::Blur, Effect::Blur)));
+        click(&mut cx, "vo-bg-0");
+        assert!(matches!(chosen(), (VideoBackground::None, Effect::None)));
+    }
+}

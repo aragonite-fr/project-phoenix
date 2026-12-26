@@ -21,7 +21,7 @@ use phoenix_voice_session::prefs::{InputMode, PROFILE_CUSTOM, PROFILE_STUDIO, Vo
 use crate::host::SettingsHost;
 use crate::slider::{DB_MIN, TRACK, meter_bar, slider};
 use crate::state::Page;
-use crate::voice_video::{BLUR_IMG, NoiseMode, PRESETS, new_badge, top_rows};
+use crate::voice_video::{BLUR_IMG, NoiseMode, PRESETS, new_badge, tile_background, top_rows};
 
 pub trait VoicePageHost: SettingsHost + phoenix_host::SharedHost {
     fn voice_connected(&self) -> bool;
@@ -821,8 +821,8 @@ pub fn camera_preview<H: VoicePageHost>(_: &H, cx: &mut Context<H>) -> AnyElemen
         .into_any_element()
 }
 
-pub fn backgrounds<H: VoicePageHost>(app: &H, cx: &mut Context<H>) -> AnyElement {
-    let cur = app.settings().and_then(|s| s.picks.get("vo-bg").copied()).unwrap_or(0);
+pub fn backgrounds<H: VoicePageHost>(_: &H, cx: &mut Context<H>) -> AnyElement {
+    let cur = prefs().lock().video_background;
     let label = |icon: &'static str, t: SharedString| {
         div()
             .absolute()
@@ -834,35 +834,34 @@ pub fn backgrounds<H: VoicePageHost>(app: &H, cx: &mut Context<H>) -> AnyElement
             .child(div().h(z(24.)).flex().items_center().child(gpui::svg().path(phoenix_theme::icons::path(icon)).size(z(18.)).text_color(gpui::white())))
             .child(div().px(z(4.)).text_size(z(14.)).line_height(z(18.)).text_color(gpui::white()).child(t))
     };
-    let tile = |i: usize, inner: Div, badge: bool, selectable: bool, cx: &mut Context<H>| {
+    let tile = |i: usize, inner: Div, badge: bool, cx: &mut Context<H>| {
+        let choice = tile_background(i);
         div()
             .id(eid(format!("vo-bg-{i}")))
             .a11y_button(|| phoenix_i18n::t!("a11y.background_n", n = i + 1))
+            .debug_selector(move || format!("vo-bg-{i}"))
             .relative()
             .w(z(162.))
             .h(z(94.))
-            .when(selectable, |d| {
-                d.cursor_pointer().on_click(cx.listener(move |a, _, _, cx| {
-                    if let Some(s) = a.settings_mut() {
-                        s.picks.insert("vo-bg", i);
-                    }
+            .when_some(choice, |d, choice| {
+                d.cursor_pointer().on_click(cx.listener(move |_, _, _, cx| {
+                    update(|p| p.video_background = choice, true);
                     cx.notify();
                 }))
             })
             .child(inner.absolute().inset_0().rounded(z(4.)).overflow_hidden())
-            .when(cur == i, |d| {
+            .when(choice == Some(cur), |d| {
                 d.child(div().absolute().top(z(-4.)).left(z(-4.)).w(z(170.)).h(z(102.)).rounded(z(4.)).border_2().border_color(c(0x5865F2)))
             })
             .when(badge, |d| d.child(new_badge()))
     };
     let mut tiles: Vec<AnyElement> = Vec::new();
-    tiles.push(tile(0, div().bg(c(0x1E1F22)).child(label("deny", t!("sp.vo.bg_none"))), false, true, cx).into_any_element());
+    tiles.push(tile(0, div().bg(c(0x1E1F22)).child(label("deny", t!("sp.vo.bg_none"))), false, cx).into_any_element());
     tiles.push(
         tile(
             1,
             div().bg(c(0x1E1F22)).child(gpui::img(BLUR_IMG).absolute().inset_0().size_full().object_fit(gpui::ObjectFit::Cover)).child(label("blur", t!("sp.vo.bg_blur"))),
             false,
-            true,
             cx,
         )
         .into_any_element(),
@@ -888,7 +887,7 @@ pub fn backgrounds<H: VoicePageHost>(app: &H, cx: &mut Context<H>) -> AnyElement
                         .child(div().text_size(z(14.)).line_height(z(18.)).text_color(gpui::white()).child(t!("sp.vo.bg_custom"))),
                 ),
         );
-    tiles.push(tile(2, custom, true, false, cx).into_any_element());
+    tiles.push(tile(2, custom, true, cx).into_any_element());
     for (k, (_, img, badge)) in PRESETS.iter().enumerate() {
         let i = k + 3;
         let inner = match img {
@@ -899,7 +898,7 @@ pub fn backgrounds<H: VoicePageHost>(app: &H, cx: &mut Context<H>) -> AnyElement
                 ),
             ),
         };
-        tiles.push(tile(i, inner, *badge, true, cx).into_any_element());
+        tiles.push(tile(i, inner, *badge, cx).into_any_element());
     }
     div()
         .py(z(10.))

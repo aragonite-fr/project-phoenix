@@ -1,3 +1,4 @@
+pub mod background;
 pub mod call;
 pub mod hooks;
 pub mod prefs;

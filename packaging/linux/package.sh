@@ -30,6 +30,7 @@ fi
 for f in LICENSE-MIT LICENSE-APACHE README.md; do
   install -Dm644 "$ROOT/$f" "$FHS/share/doc/discord-phoenix/$f"
 done
+install -Dm644 "$ROOT/crates/phoenix-voice/assets/segmentation/README.md" "$FHS/share/doc/discord-phoenix/segmentation-model.md"
 
 mkdir -p "$WORK/$NAME"
 cp -r "$FHS/bin" "$FHS/share" "$WORK/$NAME/"

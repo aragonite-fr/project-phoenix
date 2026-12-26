@@ -2,6 +2,7 @@ pub mod background;
 pub mod camera;
 #[cfg(windows)]
 pub mod desktop;
+pub mod effects;
 pub mod ffmpeg;
 pub mod mock;
 pub mod testsrc;

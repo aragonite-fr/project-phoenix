@@ -435,7 +435,7 @@ pub fn start_video_test() {
     }
     let (width, height, fps) = CAMERA_SIZE;
     let params = phoenix_voice::media::camera::CaptureParams { width, height, fps, bitrate: 0 };
-    match phoenix_voice::media::camera::Camera::start_with_factory(input, params, false, |_| Ok(Box::new(PreviewOnly) as Box<dyn phoenix_voice::media::VideoEncoder>), |_| {}) {
+    match phoenix_voice::media::camera::Camera::start_composited_with_factory(input, params, super::background::compositor(), |_| Ok(Box::new(PreviewOnly) as Box<dyn phoenix_voice::media::VideoEncoder>), |_| {}) {
         Ok(camera) => {
             let now = std::time::Instant::now();
             *t = VideoTest::Running { camera, seen: now, started: now };
@@ -561,7 +561,7 @@ fn start_camera(st: &mut State) {
     let (w, h, fps) = CAMERA_SIZE;
     conn.video(phoenix_voice::connection::VideoOut::Start { width: w, height: h, fps, bitrate: phoenix_voice::connection::CAMERA_MAX_BITRATE });
     let sink = conn.clone();
-    match phoenix_voice::media::camera::Camera::start(input, w, h, fps, move |e| sink.video(phoenix_voice::connection::VideoOut::Frame(e))) {
+    match phoenix_voice::media::camera::Camera::start_composited(input, w, h, fps, super::background::compositor(), move |e| sink.video(phoenix_voice::connection::VideoOut::Frame(e))) {
         Ok(c) => {
             conn.forward_keyframe_requests(c.keyframe_flag());
             watch_first_frame(c.preview.clone());

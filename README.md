@@ -294,3 +294,7 @@ For a GIF, add an input script with a `record` step, then convert the frames. Se
 ## License
 
 Licensed under either of [Apache License 2.0](LICENSE-APACHE) or [MIT License](LICENSE-MIT), at your option.
+
+Camera backgrounds use the MediaPipe selfie segmentation model by Google, under the
+[Apache License 2.0](crates/phoenix-voice/assets/segmentation/LICENSE-APACHE-2.0.txt); see
+[its origin](crates/phoenix-voice/assets/segmentation/README.md).

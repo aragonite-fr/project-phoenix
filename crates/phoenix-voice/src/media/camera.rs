@@ -7,6 +7,7 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+use super::effects::Compositor;
 use super::ffmpeg::FfmpegH264;
 use super::testsrc::TestPattern;
 use super::{EncodedVideo, VideoEncoder, VideoFrame};
@@ -364,10 +365,54 @@ impl Camera {
         )
     }
 
+    pub fn start_composited(
+        input: Input,
+        width: u32,
+        height: u32,
+        fps: u32,
+        compositor: Compositor,
+        on_frame: impl FnMut(EncodedVideo) + Send + 'static,
+    ) -> Result<Self> {
+        Self::start_composited_with_factory(
+            input,
+            CaptureParams { width, height, fps, bitrate: 1_500_000 },
+            compositor,
+            |cfg| Ok(Box::new(FfmpegH264::spawn(cfg)?)),
+            on_frame,
+        )
+    }
+
+    pub fn start_composited_with_factory<F>(
+        input: Input,
+        params: CaptureParams,
+        compositor: Compositor,
+        factory: F,
+        on_frame: impl FnMut(EncodedVideo) + Send + 'static,
+    ) -> Result<Self>
+    where
+        F: Fn(&VideoEncoderConfig) -> Result<Box<dyn VideoEncoder>> + Send + 'static,
+    {
+        Self::run(input, params, false, Some(compositor), factory, on_frame)
+    }
+
     pub fn start_with_factory<F>(
         input: Input,
         params: CaptureParams,
         screen: bool,
+        factory: F,
+        on_frame: impl FnMut(EncodedVideo) + Send + 'static,
+    ) -> Result<Self>
+    where
+        F: Fn(&VideoEncoderConfig) -> Result<Box<dyn VideoEncoder>> + Send + 'static,
+    {
+        Self::run(input, params, screen, None, factory, on_frame)
+    }
+
+    fn run<F>(
+        input: Input,
+        params: CaptureParams,
+        screen: bool,
+        mut compositor: Option<Compositor>,
         factory: F,
         mut on_frame: impl FnMut(EncodedVideo) + Send + 'static,
     ) -> Result<Self>
@@ -420,6 +465,7 @@ impl Camera {
                 let mut warmup_key = true;
                 let trace = std::env::var_os("PHOENIX_VOICE_TRACE").is_some();
                 let mut meter = (Instant::now(), 0u32, 0u32, Duration::ZERO, 0u64, 0u32);
+                let mut composing = Duration::ZERO;
                 while !s2.load(Ordering::Relaxed) {
                     if let Some(target) = r2.lock().ok().and_then(|mut slot| slot.take())
                         && target != current
@@ -465,6 +511,15 @@ impl Camera {
                         (true, None) => break,
                         (false, _) => VideoFrame { pts_us: super::clock_us(), ..pattern.frame() },
                     };
+                    let frame = match compositor.as_mut() {
+                        Some(compositor) => {
+                            let start = Instant::now();
+                            let composed = compositor.apply(&frame);
+                            composing += start.elapsed();
+                            composed
+                        }
+                        None => frame,
+                    };
                     if let Ok(mut p) = p2.lock() {
                         *p = Some(frame.clone());
                     }
@@ -497,17 +552,19 @@ impl Camera {
                     if trace && meter.0.elapsed() >= Duration::from_secs(5) {
                         let secs = meter.0.elapsed().as_secs_f64();
                         eprintln!(
-                            "video-send: {}x{} target {} fps, captured {:.1} fps, sent {:.1} fps, encode {:.1} ms/frame, capture to send {:.1} ms, keyframe {}",
+                            "video-send: {}x{} target {} fps, captured {:.1} fps, sent {:.1} fps, effect {:.1} ms/frame, encode {:.1} ms/frame, capture to send {:.1} ms, keyframe {}",
                             current.width,
                             current.height,
                             current.fps,
                             f64::from(meter.1) / secs,
                             f64::from(meter.2) / secs,
+                            composing.as_secs_f64() * 1000.0 / f64::from(meter.1.max(1)),
                             meter.3.as_secs_f64() * 1000.0 / f64::from(meter.1.max(1)),
                             meter.4 as f64 / 1000.0 / f64::from(meter.2.max(1)),
                             meter.5 == 1
                         );
                         meter = (Instant::now(), 0, 0, Duration::ZERO, 0, 0);
+                        composing = Duration::ZERO;
                     }
                     first = false;
                     if !needs_reader {
@@ -700,6 +757,53 @@ mod tests {
         let fl = frames.lock().unwrap();
         let first_new = fl.iter().find(|&&(w, h, _)| (w, h) == (1280, 720)).copied();
         assert_eq!(first_new, Some((1280, 720, true)));
+    }
+
+    #[test]
+    fn preview_and_encoder_only_see_the_composed_image() {
+        use crate::media::effects::{Effect, tests::LeftHalf};
+        struct Frames(Arc<Mutex<Vec<VideoFrame>>>);
+        impl VideoEncoder for Frames {
+            fn codec(&self) -> Codec {
+                Codec::H264
+            }
+            fn encode(&mut self, frame: &VideoFrame, _: bool) -> Result<Option<EncodedVideo>> {
+                self.0.lock().unwrap().push(frame.clone());
+                Ok(None)
+            }
+            fn set_bitrate(&mut self, _bps: u32) -> Result<()> {
+                Ok(())
+            }
+        }
+        let green: Arc<[u8]> = [0, 255, 0, 255].repeat(4).into();
+        let handle = Arc::new(Mutex::new(Effect::Image(Arc::new(VideoFrame { width: 2, height: 2, pts_us: 0, data: green }))));
+        let log = Arc::new(Mutex::new(Vec::new()));
+        let l2 = log.clone();
+        let cam = Camera::start_composited_with_factory(
+            Input::TestPattern,
+            CaptureParams { width: 64, height: 36, fps: 50, bitrate: 500_000 },
+            Compositor::with_loader(handle, Box::new(|| Ok(Box::new(LeftHalf)))),
+            move |_| Ok(Box::new(Frames(l2.clone()))),
+            |_| {},
+        )
+        .unwrap();
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while log.lock().unwrap().len() < 3 && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        let preview = cam.preview.clone();
+        cam.stop();
+        let shown = preview.lock().unwrap().clone().unwrap();
+        let sent = log.lock().unwrap().clone();
+        let original = TestPattern::new(64, 36, 50).frame();
+        assert_eq!(shown.data, sent.last().unwrap().data);
+        for frame in &sent {
+            for y in 0..36 {
+                let row = y * 64 * 4;
+                assert!(frame.data[row + 48 * 4..row + 64 * 4].as_chunks::<4>().0.iter().all(|p| *p == [0, 255, 0, 255]));
+            }
+        }
+        assert_eq!(sent[0].data[..16 * 4], original.data[..16 * 4]);
     }
 
     #[test]

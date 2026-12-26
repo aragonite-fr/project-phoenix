@@ -14,7 +14,7 @@ Recount of 02/12: every "present, not verified" feature was checked against the 
 
 Update of 28/11 (overnight QA): the #phoenix test channel, deleted on 27/11, was recreated identically (`1576039645127385188`). The whole input QA in `docs/qa.md` passes again (39/39), and seven features move to "verified for real" through real writes in that channel, checked with GET: polls (creation and vote), GIFs, forwarding, threads, polls and scheduled messages, pins, voice message (generated tone) and keyboard shortcuts.
 
-<!-- real-progress {"score":95.8,"low":93.9,"high":97.7,"features":122,"verified":108,"unverified":13,"broken":0,"missing":1,"critical":26,"critical_verified":25,"critical_broken":0,"parity_rows":3303,"parity_done":3238,"at":"2026-12-26"} -->
+<!-- real-progress {"score":96.0,"low":94.0,"high":98.0,"features":122,"verified":108,"unverified":14,"broken":0,"missing":0,"critical":26,"critical_verified":25,"critical_broken":0,"parity_rows":3303,"parity_done":3238,"at":"2026-12-26"} -->
 
 ## Result
 
@@ -75,7 +75,7 @@ Sorted by impact (weight × distance to "verified for real"), from the table bel
 
 1. Long-session stability on the real account (measured in demo only; see row 118)
 2. QR, SMS, WebAuthn and backup-code login, and sending a DM on the real account: never traced
-3. Camera backgrounds (missing)
+3. Camera backgrounds: present, never seen on a real camera
 4. Camera and screen share sending: present, never seen working for real (mute and deafen passed in the 11/12 demo regression)
 
 The work backlog drawn from this list is kept outside the repository.
@@ -218,7 +218,7 @@ The work backlog drawn from this list is kept outside the repository.
 | 85 | DM call (place, receive, ringing) | important | verified for real | 25/12/2026, real test account, build 55c2dbb0, machine with no camera or microphone, one second human participant: incoming call with the "Incoming call" card then answered, encrypted connection (DAVE) established; outgoing call placed from Phoenix and answered by the other person. Limits: no sound sent or received (no audio device), and no ringing indicator seen on the caller side in the first 5 seconds |
 | 86 | Stage channels (speakers, audience, raise hand) | important | verified | demo 23/12/2026 with `PHX_MOCK_STAGE=1`: the Stage channel lists its speakers and audience in the channel list; joining shows the speaker tiles and the header "Stage, 2 speaking, 6 in audience, Phoenix office hours"; the raise-hand button lights up and the audience badge shows the 3 raised hands; lowering it and leaving work. Moderator actions (inviting someone to speak) were not exercised; no stage channel on a real server (call-view.md, Stage section) |
 | 87 | Activities (embedded apps) | important | verified for real | 26/12/2026, test account, Linux VM under sway: build `ed7ec980` plus the user-install fix: Watch Together launched from the test voice channel, consent shown then granted, activity loaded with the video list in a separate window (not embedded in the call view), hanging up closed the window and sent the leave. Limits: no video played; a single participant; the Join button not tried for real; the proxy ticket request answers 404; Windows and macOS not compiled; the releases do not build `phoenix-activity` yet (workflow unchanged); no other activity tried ([activities.md](parity/activities.md)) |
-| 88 | Camera backgrounds and effects | detail | missing | the settings page has a background picker (blur and presets) but the choice is neither saved nor applied to the camera |
+| 88 | Camera backgrounds and effects | detail | present, not verified | 26/12/2026: the choice (none, blur, four image presets) is saved and applied to the camera between capture and preview/encoder, not to screen sharing; MediaPipe selfie segmentation on the CPU, whole image blurred when the model fails. Covered by unit tests with a fake segmenter and a fake encoder and by a gpui click test. 720p in release: about 30 ms per frame for blur, 21 ms for an image. Limits: never run on a real camera or in a real call, preset images never downloaded and seen applied, the four animated backgrounds and the custom image are not implemented; on a slow machine the camera frame rate drops while an effect is on (no mask is reused between frames) |
 
 ### Profiles and members
 
