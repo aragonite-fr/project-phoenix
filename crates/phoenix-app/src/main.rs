@@ -8,6 +8,8 @@ use phoenix_app::{assets::Assets, backend::Backend, discord_backend::DiscordBack
 static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
 fn main() {
+    #[cfg(target_os = "linux")]
+    disable_transparent_huge_pages();
     phoenix_app::perf::start();
     phoenix_app::logging::init();
     let restarted = phoenix_desktop::updater::wait_for_restarted_instance();
@@ -98,6 +100,13 @@ fn main() {
         })
         .detach();
     });
+}
+
+#[cfg(target_os = "linux")]
+fn disable_transparent_huge_pages() {
+    let (on, unused): (libc::c_ulong, libc::c_ulong) = (1, 0);
+    // SAFETY: PR_SET_THP_DISABLE only takes integers and sets a flag on this process, no memory is passed.
+    unsafe { libc::prctl(libc::PR_SET_THP_DISABLE, on, unused, unused, unused) };
 }
 
 const SPLASH_MAX: std::time::Duration = std::time::Duration::from_secs(3);
