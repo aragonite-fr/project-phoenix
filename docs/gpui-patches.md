@@ -1026,3 +1026,8 @@ Rev: `5ca1e8fb8` (`gpui-svg-blur` branch of origin), on top of `e3a3b9087`.
 
 - **Cause.** `wl_keyboard::Event::Modifiers` and `Key` unwrapped `keymap_state`, which is only set once the compositor sends a keymap. A seat whose keyboard has none (left by a virtual keyboard) crashed the app at start.
 - **What.** Both events are ignored until a keymap arrives.
+
+## 35. Software rendering uses an opaque X11 visual (`vendor/gpui-pre-linux`, `src/linux/x11/window.rs`)
+
+- **Cause.** Every X11 window takes the depth 32 visual. Mesa 22.3 software Vulkan (llvmpipe) presents with `PutImage` at a hard-coded depth of 24 and discards the reply, so the server rejects each frame with `BadMatch` and the window stays black (Xvfb, virtual machines without 3D).
+- **What.** When the renderer of a depth 32 window is software, the window is destroyed and created again with the root visual. Transparent windows are opaque in that case. Hardware rendering is unchanged.

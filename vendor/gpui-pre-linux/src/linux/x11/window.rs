@@ -227,6 +227,17 @@ fn find_visuals(xcb: &XCBConnection, screen_index: usize) -> VisualSet {
     set
 }
 
+#[derive(Debug)]
+struct SoftwareAlphaVisual;
+
+impl Display for SoftwareAlphaVisual {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("software rendering cannot present to a transparent visual")
+    }
+}
+
+impl std::error::Error for SoftwareAlphaVisual {}
+
 #[derive(Debug, Clone, Copy)]
 struct RawWindow {
     connection: *mut c_void,
@@ -463,7 +474,7 @@ impl X11WindowState {
         executor: ForegroundExecutor,
         gpu_context: gpui_wgpu::GpuContext,
         compositor_gpu: Option<CompositorGpuHint>,
-        params: WindowParams,
+        params: &WindowParams,
         xcb: &Rc<XCBConnection>,
         client_side_decorations_supported: bool,
         x_main_screen_index: usize,
@@ -474,6 +485,7 @@ impl X11WindowState {
         parent_window: Option<X11WindowStatePtr>,
         supports_xinput_gestures: bool,
         is_bgr: bool,
+        opaque_visual: bool,
     ) -> anyhow::Result<Self> {
         // Native popups are not implemented on X11 yet. Rejecting lets callers fall back to
         // gpui's in-window popovers.
@@ -488,6 +500,7 @@ impl X11WindowState {
         let visual_set = find_visuals(xcb, x_screen_index);
 
         let visual = match visual_set.transparent {
+            _ if opaque_visual => visual_set.inherit,
             Some(visual) => visual,
             None => {
                 log::warn!("Unable to find a transparent visual",);
@@ -589,8 +602,8 @@ impl X11WindowState {
                     xcb.configure_window(x_window, &xproto::ConfigureWindowAux::new().x(x).y(y)),
                 )?;
             }
-            if let Some(titlebar) = params.titlebar
-                && let Some(title) = titlebar.title
+            if let Some(titlebar) = &params.titlebar
+                && let Some(title) = &titlebar.title
             {
                 check_reply(
                     || "X11 ChangeProperty8 on WM_NAME failed.",
@@ -780,6 +793,14 @@ impl X11WindowState {
                 WgpuRenderer::new(gpu_context, &raw_window, config, compositor_gpu)?
             };
 
+            if !opaque_visual && visual.depth == 32
+                && renderer
+                    .gpu_specs()
+                    .is_some_and(|gpu| gpu.is_software_emulated)
+            {
+                return Err(SoftwareAlphaVisual.into());
+            }
+
             renderer.set_subpixel_layout(is_bgr);
 
             // Set max window size hints based on the GPU's maximum texture dimension.
@@ -801,7 +822,7 @@ impl X11WindowState {
                 size_hints.set_normal_hints(xcb, x_window),
             )?;
 
-            if let Some(image) = params.icon {
+            if let Some(image) = &params.icon {
                 // https://specifications.freedesktop.org/wm-spec/1.4/ar01s05.html#id-1.6.13
                 let property_size = 2 + (image.width() * image.height()) as usize;
                 let mut property_data: Vec<u32> = Vec::with_capacity(property_size);
@@ -938,14 +959,14 @@ impl X11Window {
         supports_xinput_gestures: bool,
         is_bgr: bool,
     ) -> anyhow::Result<Self> {
-        let ptr = X11WindowStatePtr {
-            state: Rc::new(RefCell::new(X11WindowState::new(
+        let create_state = |opaque_visual| {
+            X11WindowState::new(
                 handle,
-                client,
-                executor,
-                gpu_context,
+                client.clone(),
+                executor.clone(),
+                gpu_context.clone(),
                 compositor_gpu,
-                params,
+                &params,
                 xcb,
                 client_side_decorations_supported,
                 x_main_screen_index,
@@ -953,10 +974,21 @@ impl X11Window {
                 atoms,
                 scale_factor,
                 appearance,
-                parent_window,
+                parent_window.clone(),
                 supports_xinput_gestures,
                 is_bgr,
-            )?)),
+                opaque_visual,
+            )
+        };
+        let state = match create_state(false) {
+            Err(error) if error.is::<SoftwareAlphaVisual>() => {
+                log::info!("x11: {error}, using the root visual");
+                create_state(true)
+            }
+            result => result,
+        }?;
+        let ptr = X11WindowStatePtr {
+            state: Rc::new(RefCell::new(state)),
             callbacks: Rc::new(RefCell::new(Callbacks::default())),
             xcb: xcb.clone(),
             x_window,
