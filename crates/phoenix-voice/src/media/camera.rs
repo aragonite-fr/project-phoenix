@@ -24,6 +24,9 @@ pub enum Input {
     Selected(super::desktop::Target),
     #[cfg(unix)]
     PipeWire { fd: std::os::fd::OwnedFd, node: u32 },
+    #[cfg(unix)]
+    #[doc(hidden)]
+    Command(Vec<String>),
 }
 
 impl PartialEq for Input {
@@ -35,6 +38,8 @@ impl PartialEq for Input {
             (Self::Selected(a), Self::Selected(b)) => a == b,
             #[cfg(unix)]
             (Self::PipeWire { node: a, .. }, Self::PipeWire { node: b, .. }) => a == b,
+            #[cfg(unix)]
+            (Self::Command(a), Self::Command(b)) => a == b,
             _ => false,
         }
     }
@@ -212,14 +217,38 @@ pub struct Camera {
 
 struct DeviceReader {
     child: Child,
-    stdout: std::process::ChildStdout,
+    stdout: Option<std::process::ChildStdout>,
+    held: Option<Held>,
+}
+
+#[cfg_attr(windows, allow(dead_code))]
+struct Held {
+    latest: Arc<Mutex<Latest>>,
+    shown: Option<Arc<[u8]>>,
+}
+
+#[cfg_attr(windows, allow(dead_code))]
+#[derive(Default)]
+struct Latest {
+    frame: Option<Vec<u8>>,
+    ended: bool,
+}
+
+enum Grab {
+    Frame(Arc<[u8]>),
+    Waiting,
+    Ended,
 }
 
 impl DeviceReader {
     fn open(input: &Input, width: u32, height: u32, fps: u32) -> Result<Self> {
         #[cfg(unix)]
         if let Input::PipeWire { fd, node } = input {
-            return Self::pipewire(fd, *node, width, height, fps);
+            return Self::pipewire(fd, *node, width, height, fps)?.hold((width * height * 4) as usize);
+        }
+        #[cfg(unix)]
+        if let Input::Command(command) = input {
+            return Self::command(command)?.hold((width * height * 4) as usize);
         }
         let mut cmd = super::ffmpeg::ffmpeg_command();
         cmd.args(["-hide_banner", "-loglevel", "error"]);
@@ -266,10 +295,47 @@ impl DeviceReader {
         Self::attach(child, "pipewiresrc")
     }
 
+    #[cfg(unix)]
+    fn command(command: &[String]) -> Result<Self> {
+        let (program, args) = command.split_first().ok_or_else(|| Error::Encoder("invalid capture source".into()))?;
+        let child = Command::new(program)
+            .args(args)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .map_err(|e| Error::Encoder(format!("capture command: {e}")))?;
+        Self::attach(child, "capture command")
+    }
+
+    #[cfg(unix)]
+    fn hold(mut self, len: usize) -> Result<Self> {
+        let mut stdout = self.stdout.take().ok_or_else(|| Error::Encoder("capture stdout".into()))?;
+        let latest = Arc::new(Mutex::new(Latest::default()));
+        let shared = latest.clone();
+        std::thread::Builder::new()
+            .name("phoenix-capture-read".into())
+            .spawn(move || {
+                let mut buf = vec![0u8; len];
+                while stdout.read_exact(&mut buf).is_ok() {
+                    let Ok(mut latest) = shared.lock() else { break };
+                    let spare = latest.frame.replace(buf);
+                    drop(latest);
+                    buf = spare.unwrap_or_else(|| vec![0u8; len]);
+                }
+                if let Ok(mut latest) = shared.lock() {
+                    latest.ended = true;
+                }
+            })
+            .map_err(Error::Io)?;
+        self.held = Some(Held { latest, shown: None });
+        Ok(self)
+    }
+
     fn attach(mut child: Child, source: &'static str) -> Result<Self> {
         let stdout = child.stdout.take().ok_or_else(|| Error::Encoder(format!("{source} stdout")))?;
         let stderr = child.stderr.take();
-        let reader = Self { child, stdout };
+        let reader = Self { child, stdout: Some(stdout), held: None };
         if let Some(stderr) = stderr {
             std::thread::Builder::new()
                 .name("phoenix-capture-log".into())
@@ -281,8 +347,24 @@ impl DeviceReader {
 
     fn frame(&mut self, len: usize) -> Option<Vec<u8>> {
         let mut buf = vec![0u8; len];
-        self.stdout.read_exact(&mut buf).ok()?;
+        self.stdout.as_mut()?.read_exact(&mut buf).ok()?;
         Some(buf)
+    }
+
+    fn grab(&mut self, len: usize) -> Grab {
+        let Some(held) = self.held.as_mut() else {
+            return self.frame(len).map_or(Grab::Ended, |data| Grab::Frame(Arc::from(data)));
+        };
+        let Ok(mut latest) = held.latest.lock() else { return Grab::Ended };
+        if latest.ended {
+            return Grab::Ended;
+        }
+        let fresh = latest.frame.take();
+        drop(latest);
+        if let Some(data) = fresh {
+            held.shown = Some(Arc::from(data));
+        }
+        held.shown.clone().map_or(Grab::Waiting, Grab::Frame)
     }
 }
 
@@ -310,10 +392,10 @@ fn drain_stderr(reader: impl Read, mut report: impl FnMut(&str)) {
 }
 
 #[cfg(unix)]
-fn pipewire_chain(width: u32, height: u32, fps: u32) -> Vec<String> {
-    let caps = format!("video/x-raw,format=RGBA,width={width},height={height},framerate={fps}/1,pixel-aspect-ratio=1/1");
+fn pipewire_chain(width: u32, height: u32) -> Vec<String> {
+    let caps = format!("video/x-raw,format=RGBA,width={width},height={height},pixel-aspect-ratio=1/1");
     [
-        "videoconvert", "!", "videoscale", "add-borders=true", "!", "videorate", "skip-to-first=true", "!", &caps, "!",
+        "videoconvert", "!", "videoscale", "add-borders=true", "!", &caps, "!",
         "queue", "leaky=downstream", "max-size-buffers=2", "max-size-bytes=0", "max-size-time=0", "!", "fdsink", "fd=1", "sync=false",
     ]
     .map(str::to_owned)
@@ -325,7 +407,7 @@ fn pipewire_args(node: u32, width: u32, height: u32, fps: u32) -> Vec<String> {
     let path = format!("path={node}");
     let keepalive = format!("keepalive-time={}", (2000 / fps.max(1)).max(1));
     let mut args = ["-q", "pipewiresrc", "fd=0", &path, "do-timestamp=true", &keepalive, "always-copy=true", "!"].map(str::to_owned).to_vec();
-    args.extend(pipewire_chain(width, height, fps));
+    args.extend(pipewire_chain(width, height));
     args
 }
 
@@ -492,9 +574,14 @@ impl Camera {
                         }
                     }
                     let frame = match (live, device.as_mut()) {
-                        (true, Some(d)) => match d.frame((current.width * current.height * 4) as usize) {
-                            Some(data) => VideoFrame { width: current.width, height: current.height, pts_us: super::clock_us(), data: Arc::from(data) },
-                            None => {
+                        (true, Some(d)) => match d.grab((current.width * current.height * 4) as usize) {
+                            Grab::Frame(data) => VideoFrame { width: current.width, height: current.height, pts_us: super::clock_us(), data },
+                            Grab::Waiting => {
+                                std::thread::sleep(Duration::from_millis(5));
+                                next = Instant::now();
+                                continue;
+                            }
+                            Grab::Ended => {
                                 let detail = if first { "no frame received" } else { "stream stopped" };
                                 tracing::warn!(width = current.width, height = current.height, fps = current.fps, detail, "camera: capture source ended");
                                 break;
@@ -567,7 +654,7 @@ impl Camera {
                         composing = Duration::ZERO;
                     }
                     first = false;
-                    if !needs_reader {
+                    if !needs_reader || device.as_ref().is_some_and(|d| d.held.is_some()) {
                         next += period;
                         let now = Instant::now();
                         if next > now {
@@ -886,8 +973,7 @@ mod tests {
         let args = pipewire_args(42, 1280, 720, 30);
         assert!(args.iter().any(|a| a == "path=42"));
         assert!(args.iter().any(|a| a == "keepalive-time=66"));
-        assert!(!args.iter().any(|a| a == "drop-only=true"));
-        assert!(args.iter().any(|a| a.contains("framerate=30/1")));
+        assert!(!args.iter().any(|a| a == "videorate" || a.contains("framerate=")));
         let queue = args.iter().position(|a| a == "queue").unwrap();
         let sink = args.iter().position(|a| a == "fdsink").unwrap();
         assert!(queue < sink);
@@ -906,7 +992,7 @@ mod tests {
             let caps = format!("video/x-raw,format=BGRx,width=1280,height=800,framerate={rate}");
             let out = Command::new("gst-launch-1.0")
                 .args(["-q", "videotestsrc", "is-live=true", "num-buffers=5", "!", &caps, "!"])
-                .args(pipewire_chain(320, 180, 30))
+                .args(pipewire_chain(320, 180))
                 .output()
                 .unwrap();
             assert!(out.status.success(), "{rate}: {}", String::from_utf8_lossy(&out.stderr));
@@ -929,6 +1015,46 @@ mod tests {
         let (tx, rx) = std::sync::mpsc::channel();
         std::thread::spawn(move || tx.send(reader.frame(4)));
         assert_eq!(rx.recv_timeout(Duration::from_secs(5)).unwrap().as_deref(), Some(&b"abcd"[..]));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_silent_held_source_repeats_its_last_frame_until_its_process_ends() {
+        struct Seen(Arc<Mutex<Vec<(u8, u64)>>>);
+        impl VideoEncoder for Seen {
+            fn codec(&self) -> Codec {
+                Codec::H264
+            }
+            fn encode(&mut self, frame: &VideoFrame, _: bool) -> Result<Option<EncodedVideo>> {
+                self.0.lock().unwrap().push((frame.data[0], frame.pts_us));
+                Ok(None)
+            }
+            fn set_bitrate(&mut self, _bps: u32) -> Result<()> {
+                Ok(())
+            }
+        }
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let log = seen.clone();
+        let (open, ended) = std::sync::mpsc::channel::<()>();
+        let script = "head -c 64 /dev/zero; sleep 1; head -c 64 /dev/zero | tr '\\000' '\\377'; sleep 1";
+        let cam = Camera::start_with_factory(
+            Input::Command(["sh", "-c", script].map(str::to_owned).to_vec()),
+            CaptureParams { width: 4, height: 4, fps: 50, bitrate: 500_000 },
+            true,
+            move |_| Ok(Box::new(Seen(log.clone()))),
+            move |_| {
+                let _ = &open;
+            },
+        )
+        .unwrap();
+        assert_eq!(ended.recv_timeout(Duration::from_secs(30)), Err(std::sync::mpsc::RecvTimeoutError::Disconnected));
+        cam.stop();
+        let seen = seen.lock().unwrap();
+        assert!(seen.len() > 20, "{}", seen.len());
+        assert_eq!(seen.first().map(|f| f.0), Some(0));
+        assert_eq!(seen.last().map(|f| f.0), Some(255));
+        assert!(seen.windows(2).all(|f| f[1].1 > f[0].1));
+        assert!(seen.last().unwrap().1 - seen[0].1 >= 1_800_000);
     }
 
     #[test]
