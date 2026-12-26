@@ -1431,10 +1431,6 @@ impl Backend for MockBackend {
         self.record_activity(format!("launch {} {}", channel.0, application.0));
         Box::pin(async move { Ok(phoenix_backend::backend::ActivityInstance { location, application, activity }) })
     }
-    fn activity_join(&self, application: Id, instance: String) -> BoxFuture<()> {
-        self.record_activity(format!("join {} {instance}", application.0));
-        Box::pin(async { Ok(()) })
-    }
     fn activity_leave(&self, application: Id, location: String, instance: String) -> BoxFuture<()> {
         self.record_activity(format!("leave {} {location} {instance}", application.0));
         Box::pin(async { Ok(()) })

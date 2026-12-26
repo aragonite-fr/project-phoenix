@@ -1901,9 +1901,6 @@ impl Backend for DiscordBackend {
             activities::launch(&s.rest, activities::updates(), &session, guild, channel, application, activities::LAUNCH_WAIT).await
         })
     }
-    fn activity_join(&self, application: Id, instance: String) -> BoxFuture<()> {
-        self.with_session(move |_, s| async move { activities::join(&s.rest, &phoenix_backend::session::session_id(), application, &instance).await })
-    }
     fn activity_leave(&self, application: Id, location: String, instance: String) -> BoxFuture<()> {
         self.with_session(move |_, s| async move { activities::leave(&s.rest, &phoenix_backend::session::session_id(), application, &location, &instance).await })
     }

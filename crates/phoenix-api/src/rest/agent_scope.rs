@@ -235,7 +235,6 @@ fn activity(test: &TestChannels, seg: &[&str], body: Option<&Value>) -> bool {
     let ours = |s: &str| id(s) == Some(app);
     match seg {
         ["activities", c, a] => id(c) == Some(test.voice) && ours(a) && keys_within(body, &["session_id", "guild_id"]),
-        ["activities", "applications", a, "activity-instances", instance, "join"] => ours(a) && voice_instance(instance, test.voice) && keys_within(body, &["session_id"]),
         ["applications", a, "activities", location, "instances", instance, "leave"] => {
             ours(a) && voice_location(location, test.voice) && voice_instance(instance, test.voice) && keys_within(body, &["session_id"])
         }
@@ -519,7 +518,6 @@ mod tests {
         let launch = json!({ "session_id": "s", "guild_id": "5" });
         let allowed = [
             ("/activities/3/42", Some(&launch)),
-            ("/activities/applications/42/activity-instances/i-7-gc-5-3/join", Some(&session)),
             ("/applications/42/activities/gc-5-3/instances/i-7-gc-5-3/leave", Some(&session)),
             ("/applications/42/proxy-tickets", None),
         ];
@@ -539,15 +537,10 @@ mod tests {
             "/activities/4/42",
             "/activities/9/42",
             "/activities/3/43",
+            "/activities/applications/42/activity-instances/i-7-gc-5-3/join",
             "/activities/3",
             "/activities/3/42/",
             "/activities/3/42/extra",
-            "/activities/applications/43/activity-instances/i-7-gc-5-3/join",
-            "/activities/applications/42/activity-instances/i-7-gc-5-4/join",
-            "/activities/applications/42/activity-instances/i-7-gc-5-33/join",
-            "/activities/applications/42/activity-instances/i-7-pc-3/join",
-            "/activities/applications/42/activity-instances/gc-5-3/join",
-            "/activities/applications/42/activity-instances/7/join",
             "/applications/42/activities/gc-5-4/instances/i-7-gc-5-3/leave",
             "/applications/42/activities/gc-5-3/instances/i-7-gc-5-4/leave",
             "/applications/43/activities/gc-5-3/instances/i-7-gc-5-3/leave",

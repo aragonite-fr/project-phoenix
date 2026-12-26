@@ -14,7 +14,7 @@ Recount of 02/12: every "present, not verified" feature was checked against the 
 
 Update of 28/11 (overnight QA): the #phoenix test channel, deleted on 27/11, was recreated identically (`1576039645127385188`). The whole input QA in `docs/qa.md` passes again (39/39), and seven features move to "verified for real" through real writes in that channel, checked with GET: polls (creation and vote), GIFs, forwarding, threads, polls and scheduled messages, pins, voice message (generated tone) and keyboard shortcuts.
 
-<!-- real-progress {"score":96.0,"low":94.0,"high":98.0,"features":122,"verified":108,"unverified":14,"broken":0,"missing":0,"critical":26,"critical_verified":25,"critical_broken":0,"parity_rows":3303,"parity_done":3238,"at":"2026-12-26"} -->
+<!-- real-progress {"score":96.7,"low":95.0,"high":98.3,"features":122,"verified":110,"unverified":12,"broken":0,"missing":0,"critical":26,"critical_verified":25,"critical_broken":0,"parity_rows":3303,"parity_done":3238,"at":"2026-12-26"} -->
 
 ## Result
 
@@ -63,7 +63,7 @@ On 10/12 the user dropped pixel-perfect work: the goal is a usable, stable and o
 | Voice: speak | critical | proven (use) | "they can hear me" (27/11 3 pm) |
 | Voice: switch channel | critical | proven (real test) | 25/12: A to B and back on one test server, connected both times (row 72) |
 | Mute, deafen | important | proven (demo) | voice join, mute and leave in the 11/12 demo regression |
-| Camera, stream, DM call | important | partly proven | 25/12: camera and stream received, DM call placed and answered; camera sending not tried (row 81); screen share sending tried, did not start (no desktop portal, row 83) |
+| Camera, stream, DM call | important | partly proven | 25/12: camera and stream received, DM call placed and answered; 26/12: camera sending and screen share sending with system sound seen by a second participant (rows 81 and 83) |
 | Main settings | important | opening proven, effects unproven | all 23 user settings pages opened in the 11/12 demo regression and release passes, My Account reopened without a panic (QA 27/11), local zoom proven, theme not testable |
 | Long-session stability | critical | unproven | 3 h and 2 h runs of 24/12 (demo): no ceiling shown on the 3 h run (row 118); not remeasured on the real account |
 
@@ -75,8 +75,7 @@ Sorted by impact (weight × distance to "verified for real"), from the table bel
 
 1. Long-session stability on the real account (measured in demo only; see row 118)
 2. QR, SMS, WebAuthn and backup-code login, and sending a DM on the real account: never traced
-3. Camera backgrounds: present, never seen on a real camera
-4. Camera and screen share sending: present, never seen working for real (mute and deafen passed in the 11/12 demo regression)
+3. Camera backgrounds: blur seen in a real call with a virtual camera; image presets untried, animated and custom backgrounds missing
 
 The work backlog drawn from this list is kept outside the repository.
 
@@ -211,14 +210,14 @@ The work backlog drawn from this list is kept outside the repository.
 
 | # | feature | weight | state | proof |
 |---|---|---|---|---|
-| 81 | Camera: send | important | present, not verified | `phoenix-voice/media/camera.rs`; only the official client's camera was measured |
+| 81 | Camera: send | important | verified for real | `phoenix-voice/media/camera.rs`; 26/12/2026, build `c33732d6`, real test account on Linux in a virtual machine (sway, desktop portal, virtual V4L2 camera and PipeWire devices), one second human participant on the official client: the viewer saw the moving test pattern sent by Phoenix, then the same image blurred. Not tried with a physical webcam |
 | 82 | Camera: receive | important | verified for real | 25/12/2026, real test account, build 55c2dbb0, machine with no camera or microphone, one second human participant: in a test voice channel a participant's camera is shown large and the picture changes between two captures |
-| 83 | Screen share: broadcast | important | present, not verified | packets accepted by the server (25/11), no viewer; 25/12/2026, real test account, build 55c2dbb0, machine with no camera or microphone, one second human participant: the share did not start on that server (no Linux desktop portal) and no error was shown on screen |
+| 83 | Screen share: broadcast | important | verified for real | 26/12/2026, build `c33732d6`, real test account on Linux in a virtual machine (sway, desktop portal, virtual V4L2 camera and PipeWire devices), one second human participant on the official client: the viewer saw the shared screen and heard the system sound. Without a desktop portal the share does not start and no error is shown on screen |
 | 84 | Watch a stream | important | verified for real | 25/12/2026, real test account, build 55c2dbb0, machine with no camera or microphone, one second human participant: "Watch Stream" on a screen share sent from a phone, the shared picture is shown in Phoenix; stream sound too: with the broadcaster muted, a video played on their phone came out of Phoenix (virtual PulseAudio speaker, -37 to -59 dB, 29 s measured); a music app that forbids capture gave silence |
 | 85 | DM call (place, receive, ringing) | important | verified for real | 25/12/2026, real test account, build 55c2dbb0, machine with no camera or microphone, one second human participant: incoming call with the "Incoming call" card then answered, encrypted connection (DAVE) established; outgoing call placed from Phoenix and answered by the other person. Limits: no sound sent or received (no audio device), and no ringing indicator seen on the caller side in the first 5 seconds |
 | 86 | Stage channels (speakers, audience, raise hand) | important | verified | demo 23/12/2026 with `PHX_MOCK_STAGE=1`: the Stage channel lists its speakers and audience in the channel list; joining shows the speaker tiles and the header "Stage, 2 speaking, 6 in audience, Phoenix office hours"; the raise-hand button lights up and the audience badge shows the 3 raised hands; lowering it and leaving work. Moderator actions (inviting someone to speak) were not exercised; no stage channel on a real server (call-view.md, Stage section) |
-| 87 | Activities (embedded apps) | important | verified for real | 26/12/2026, test account, Linux VM under sway: build `ed7ec980` plus the user-install fix: Watch Together launched from the test voice channel, consent shown then granted, activity loaded with the video list in a separate window (not embedded in the call view), hanging up closed the window and sent the leave. Limits: no video played; a single participant; the Join button not tried for real; the proxy ticket request answers 404; Windows and macOS not compiled; the releases do not build `phoenix-activity` yet (workflow unchanged); no other activity tried ([activities.md](parity/activities.md)) |
-| 88 | Camera backgrounds and effects | detail | present, not verified | 26/12/2026: the choice (none, blur, four image presets) is saved and applied to the camera between capture and preview/encoder, not to screen sharing; MediaPipe selfie segmentation on the CPU, whole image blurred when the model fails. Covered by unit tests with a fake segmenter and a fake encoder and by a gpui click test. 720p in release: about 30 ms per frame for blur, 21 ms for an image. Limits: never run on a real camera or in a real call, preset images never downloaded and seen applied, the four animated backgrounds and the custom image are not implemented; on a slow machine the camera frame rate drops while an effect is on (no mask is reused between frames) |
+| 87 | Activities (embedded apps) | important | verified for real | 26/12/2026, test account, Linux VM under sway: build `ed7ec980` plus the user-install fix: Watch Together launched from the test voice channel, consent shown then granted, activity loaded with the video list in a separate window (not embedded in the call view), hanging up closed the window and sent the leave. Joining an activity started by a second participant on the official client verified the same day, after switching the Join button to the launch request the official web client uses (the dedicated join route answered 404). Limits: no video played; the proxy ticket request answers 404; Windows and macOS not compiled; the releases do not build `phoenix-activity` yet (workflow unchanged); no other activity tried ([activities.md](parity/activities.md)) |
+| 88 | Camera backgrounds and effects | detail | present, not verified | 26/12/2026: the choice (none, blur, four image presets) is saved and applied to the camera between capture and preview/encoder, not to screen sharing; MediaPipe selfie segmentation on the CPU, whole image blurred when the model fails. Covered by unit tests with a fake segmenter and a fake encoder and by a gpui click test. 720p in release: about 30 ms per frame for blur, 21 ms for an image. Blur seen by a second participant in a real call on 26/12/2026 (virtual camera, no person in frame). Limits: image presets not tried live, preset images never downloaded and seen applied, the four animated backgrounds and the custom image are not implemented; on a slow machine the camera frame rate drops while an effect is on (no mask is reused between frames) |
 
 ### Profiles and members
 

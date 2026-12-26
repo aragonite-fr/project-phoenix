@@ -75,11 +75,6 @@ pub(crate) async fn launch(
     tokio::time::timeout(wait, event).await.ok().flatten().ok_or_else(|| BackendError("the activity did not start in time".into()))
 }
 
-pub(crate) async fn join(rest: &RestClient, session: &str, application: Id, instance: &str) -> Result<(), BackendError> {
-    let path = format!("/activities/applications/{}/activity-instances/{}/join", application.0, segment(instance)?);
-    post(rest, &path, session_body(session)?).await.map(|_| ())
-}
-
 pub(crate) async fn leave(rest: &RestClient, session: &str, application: Id, location: &str, instance: &str) -> Result<(), BackendError> {
     let path = format!("/applications/{}/activities/{}/instances/{}/leave", application.0, segment(location)?, segment(instance)?);
     post(rest, &path, session_body(session)?).await.map(|_| ())
@@ -237,19 +232,17 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn join_leave_and_ticket_requests() {
+    async fn leave_and_ticket_requests() {
         let (tx, _rx) = broadcast::channel(8);
         let (rest, seen) = server("200 OK", r#"{"ticket":"abc"}"#, tx, Vec::new()).await;
-        join(&rest, "s", Id(42), "i-7-gc-5-3").await.unwrap();
         leave(&rest, "s", Id(42), "gc-5-3", "i-7-gc-5-3").await.unwrap();
         assert_eq!(proxy_ticket(&rest, Id(42)).await.unwrap().as_deref(), Some("abc"));
-        assert!(join(&rest, "s", Id(42), "a/../b").await.is_err());
+        assert!(leave(&rest, "s", Id(42), "gc-5-3", "a/../b").await.is_err());
         assert!(leave(&rest, "s", Id(42), "gc-5-3?x", "i").await.is_err());
-        assert!(join(&rest, "", Id(42), "i-7-gc-5-3").await.is_err());
+        assert!(leave(&rest, "", Id(42), "gc-5-3", "i-7-gc-5-3").await.is_err());
         assert_eq!(
             *seen.lock(),
             [
-                r#"POST /activities/applications/42/activity-instances/i-7-gc-5-3/join {"session_id":"s"}"#,
                 r#"POST /applications/42/activities/gc-5-3/instances/i-7-gc-5-3/leave {"session_id":"s"}"#,
                 "POST /applications/42/proxy-tickets {}",
             ]

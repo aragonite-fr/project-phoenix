@@ -649,9 +649,6 @@ pub trait Backend: Send + Sync + 'static {
     fn activity_launch(&self, _guild: Option<Id>, _channel: Id, _application: Id) -> BoxFuture<ActivityInstance> {
         Box::pin(async { Err(BackendError("activities unavailable".into())) })
     }
-    fn activity_join(&self, _application: Id, _instance: String) -> BoxFuture<()> {
-        Box::pin(async { Err(BackendError("activities unavailable".into())) })
-    }
     fn activity_leave(&self, _application: Id, _location: String, _instance: String) -> BoxFuture<()> {
         Box::pin(async { Err(BackendError("activities unavailable".into())) })
     }

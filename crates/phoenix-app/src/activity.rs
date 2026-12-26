@@ -214,18 +214,13 @@ impl PhoenixApp {
                 .into_iter()
                 .find(|((_, app), activity)| *app == application.0 && activity.channel == Some(channel.0))
         });
-        let Some(((location, _), activity)) = found else {
+        if found.is_none() {
             self.parity_toast(crate::t!("activity.join_gone"), cx);
             return;
-        };
-        let Some(instance) = activity.composite_instance_id.clone() else {
-            self.parity_toast(crate::t!("activity.join_gone"), cx);
-            return;
-        };
+        }
         let name = phoenix_voice_ui::activity_view::info(application.0).name.unwrap_or_default();
         let generation = self.activity_begin(channel, application, name, cx);
-        let join = self.backend.activity_join(application, instance);
-        let launch = Box::pin(async move { join.await.map(|()| ActivityInstance { location, application, activity }) });
+        let launch = self.backend.activity_launch(guild, channel, application);
         self.activity_open(generation, channel, program, launch, cx);
     }
 
@@ -638,7 +633,7 @@ mod tests {
     }
 
     #[gpui::test]
-    fn joining_an_activity_of_the_channel_calls_join_without_opening_a_link(cx: &mut gpui::TestAppContext) {
+    fn joining_an_activity_of_the_channel_launches_it_without_opening_a_link(cx: &mut gpui::TestAppContext) {
         let (backend, window, voice) = in_voice(cx);
         window
             .update(cx, |app, _, cx| {
@@ -659,7 +654,9 @@ mod tests {
             })
             .unwrap();
         cx.run_until_parked();
-        assert_eq!(backend.activity_calls(), ["join 9002 i-1-gc", "leave 9002 gc i-1-gc"]);
+        let calls = backend.activity_calls();
+        assert_eq!(calls[0], format!("launch {} 9002", voice.0));
+        assert!(calls.len() == 2 && calls[1].starts_with("leave 9002 "), "{calls:?}");
         assert_eq!(cx.opened_url(), None);
     }
 
