@@ -1,3 +1,4 @@
+pub mod background;
 pub mod camera;
 #[cfg(windows)]
 pub mod desktop;

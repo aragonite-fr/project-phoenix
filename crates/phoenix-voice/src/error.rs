@@ -22,6 +22,8 @@ pub enum Error {
     Unsupported(String),
     #[error("encoder error: {0}")]
     Encoder(String),
+    #[error("segmentation: {0}")]
+    Segmentation(String),
     #[error("no usable codec left for stream")]
     NoCodecAvailable,
     #[error("mls: {0}")]

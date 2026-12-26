@@ -4,7 +4,7 @@ Voice and video transport: voice gateway v8, UDP and RTP, transport encryption, 
 
 ## Contents
 
-`gateway/`, `udp.rs`, `rtp/`, `crypto.rs`, `dave/`, `codec.rs`, `audio/`, `media/`, `screencast.rs`, `session.rs`, `hotkey.rs` / `win_hotkey.rs`. Also `connection.rs` (voice connection, audio and video in and out, stats), `video_rx.rs` (video receive, NACK and keyframes), `sink_wants.rs` (quality ladder sent to the server), `leb128.rs`, `capture_guard.rs`, `error.rs`.
+`gateway/`, `udp.rs`, `rtp/`, `crypto.rs`, `dave/`, `codec.rs`, `audio/`, `media/` (including `background.rs`, person segmentation with the model in `assets/segmentation/`), `screencast.rs`, `session.rs`, `hotkey.rs` / `win_hotkey.rs`. Also `connection.rs` (voice connection, audio and video in and out, stats), `video_rx.rs` (video receive, NACK and keyframes), `sink_wants.rs` (quality ladder sent to the server), `leb128.rs`, `capture_guard.rs`, `error.rs`.
 
 ## Dependencies
 

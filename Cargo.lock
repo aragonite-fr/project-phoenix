@@ -8275,6 +8275,7 @@ dependencies = [
  "openmls",
  "openmls_basic_credential",
  "openmls_rust_crypto",
+ "png 0.18.1",
  "pulseaudio",
  "rand 0.10.4",
  "serde",
@@ -8285,6 +8286,7 @@ dependencies = [
  "tokio",
  "tokio-tungstenite",
  "tracing",
+ "tract-onnx",
  "windows-sys 0.61.2",
  "xcap",
 ]
