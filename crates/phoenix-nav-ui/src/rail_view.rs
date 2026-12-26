@@ -299,7 +299,7 @@ pub fn unread_dm_items<H: RailHost>(app: &H, entity: &Entity<H>) -> Vec<AnyEleme
             let key = id.0;
             let hover = hovered(key);
             let extra = app.nav().extras.get(&id);
-            let is_group = extra.is_some_and(|e| e.recipients > 1 || e.group_icon.is_some());
+            let is_group = extra.is_some_and(|e| e.is_group_dm());
             let u = (!is_group).then(|| ch.voice_users.first().and_then(|u| app.user(*u))).flatten();
             let name = u.map(|u| u.display_name.clone()).unwrap_or_else(|| ch.name.clone());
             let kind = if is_group { phoenix_ui_kit::a11y::Kind::GroupDm } else { phoenix_ui_kit::a11y::Kind::Dm };

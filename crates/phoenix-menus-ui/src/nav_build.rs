@@ -377,7 +377,7 @@ fn dm_items<H: NavBuildHost>(app: &H, e: &Entity<H>, id: Id, dev: bool, items: &
     let muted = ch.muted;
     let peer = ch.voice_users.first().copied();
     let nav = app.nav();
-    let is_group = nav.extras.get(&id).is_some_and(|x| x.recipients > 1);
+    let is_group = nav.extras.get(&id).is_some_and(|x| x.is_group_dm());
     items.push(app.pin_item(e, id, true).with_icon("pin"));
     items.push(app.favorite_item(e, id));
     items.push(MenuItem::Separator);

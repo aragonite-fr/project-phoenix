@@ -43,7 +43,7 @@ pub fn channel_row_parts<H: ChannelRowHost>(app: &H, entity: &Entity<H>, id: Id)
     let voice = app.voice_channel();
     let connected = !is_dm && voice == Some(id);
     let extra = app.nav().extras.get(&id);
-    let is_group = extra.is_some_and(|e| e.recipients > 1 || e.group_icon.is_some());
+    let is_group = is_dm && extra.is_some_and(|e| e.is_group_dm());
     let unread = ch.unread && !ch.muted && (is_dm || app.backend().unreads_all(id));
     let guild_dim = !is_dm && ch.muted && !selected;
     let dm_dim = is_dm && ch.muted && !selected;

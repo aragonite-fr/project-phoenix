@@ -53,6 +53,12 @@ pub struct ChannelExtra {
     pub spoiler: bool,
 }
 
+impl ChannelExtra {
+    pub fn is_group_dm(&self) -> bool {
+        self.owner.is_some() || self.recipients > 1 || self.group_icon.is_some()
+    }
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct InvitePreview {
     pub code: SharedString,

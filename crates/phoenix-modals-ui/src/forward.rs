@@ -179,7 +179,7 @@ pub fn checkbox(on: bool, disabled: bool) -> gpui::Div {
         .border_1()
         .border_color(c(tok(border)))
         .bg(c(tok(bg)))
-        .when(disabled, |d| d.opacity(0.5))
+        .when(disabled, |d| d.opacity(0.5).cursor(gpui::CursorStyle::OperationNotAllowed))
         .flex()
         .items_center()
         .justify_center()
@@ -236,6 +236,16 @@ pub fn render<H: ForwardHost>(app: &H, f: &Forward, cx: &mut Context<H>) -> AnyE
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_disabled_checkbox_is_faded_and_not_allowed() {
+        let mut off = checkbox(false, true);
+        assert_eq!(off.style().opacity, Some(0.5));
+        assert_eq!(off.style().mouse_cursor, Some(gpui::CursorStyle::OperationNotAllowed));
+        let mut on = checkbox(false, false);
+        assert_eq!(on.style().opacity, None);
+        assert_eq!(on.style().mouse_cursor, None);
+    }
 
     #[test]
     fn caps_at_five() {

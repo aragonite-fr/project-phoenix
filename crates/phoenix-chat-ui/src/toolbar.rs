@@ -23,6 +23,10 @@ pub fn bar_button(id: impl Into<gpui::ElementId>) -> gpui::Stateful<Div> {
         .active(|s| s.bg(tk(idx::INTERACTIVE_BACKGROUND_ACTIVE)))
 }
 
+fn published_button(msg: u64) -> gpui::Stateful<Div> {
+    tool_button("tb-publish", msg, phoenix_theme::icons::path("megaphone"), 20.).opacity(0.5).cursor(gpui::CursorStyle::Arrow)
+}
+
 const ICON_EASE_MS: u64 = 400;
 
 trait NamedTip {
@@ -270,11 +274,7 @@ pub fn toolbar(p: ToolbarProps, on_event: impl Fn(ToolbarEvent, &mut Window, &mu
             B::Edit => tool_button("tb-edit", id.0, ChatIcon::Edit.path(), 18.).named_tip(phoenix_i18n::t!("tb.edit")).on_click(fire(|| ToolbarEvent::Edit)).into_any_element(),
             B::Forward => tool_button("tb-forward", id.0, phoenix_theme::icons::path("chat/forwarded"), 20.).named_tip(phoenix_i18n::t!("msg.forward")).on_click(fire(|| ToolbarEvent::Forward)).into_any_element(),
             B::ViewThread => tool_button("tb-view-thread", id.0, phoenix_theme::icons::path("chat/thread"), 20.).named_tip(phoenix_i18n::t!("tb.view_thread")).on_click(fire(|| ToolbarEvent::ViewThread)).into_any_element(),
-            B::Publish if p.crossposted => tool_button("tb-publish", id.0, phoenix_theme::icons::path("megaphone"), 20.)
-                .named_tip(phoenix_i18n::t!("tb.published"))
-                .opacity(0.5)
-                .cursor_not_allowed()
-                .into_any_element(),
+            B::Publish if p.crossposted => published_button(id.0).named_tip(phoenix_i18n::t!("tb.published")).into_any_element(),
             B::Publish => tool_button("tb-publish", id.0, phoenix_theme::icons::path("megaphone"), 20.).named_tip(phoenix_i18n::t!("tb.publish")).on_click(fire(|| ToolbarEvent::Publish)).into_any_element(),
             B::Delete => {
                 let on = on.clone();
@@ -297,6 +297,13 @@ pub fn toolbar(p: ToolbarProps, on_event: impl Fn(ToolbarEvent, &mut Window, &mu
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_disabled_bar_button_is_faded_with_the_default_cursor() {
+        let mut button = published_button(1);
+        assert_eq!(button.style().opacity, Some(0.5));
+        assert_eq!(button.style().mouse_cursor, Some(gpui::CursorStyle::Arrow));
+    }
 
     #[test]
     fn toolbar_follows_the_client_hover_bar() {

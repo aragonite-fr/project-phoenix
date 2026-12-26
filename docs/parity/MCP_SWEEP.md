@@ -12,7 +12,7 @@ Run on 30/11 against the official client at 1280x700, dpr 1.5, theme-dark midnig
 | GIF picker | 1.3 px | — | ✅ |
 | sticker picker | 1.3 px | — | ✅ |
 | user settings shell | 3 px by DOM rect (client frozen at its scale 0.9 open animation in CDP shots) | — | ✅ 40,40,1200x620 on both sides (offsetWidth/Height) |
-| channel context menu | dh 2.7 | dh ~0 expected | ❌ → fixed: separators and the menu inset are 1 device px in the client (0.667 CSS px at dpr 1.5, `separator_M3qk4j`, menu border 0.666667px), Phoenix used 1 CSS px (6 separators + inset = 2.67 px) |
+| channel context menu | dh 2.7 | dh ~0 expected | ✅ fixed: separators and the menu inset are 1 device px in the client (0.667 CSS px at dpr 1.5, `separator_M3qk4j`, menu border 0.666667px), Phoenix used 1 CSS px (6 separators + inset = 2.67 px). Checked 2026-12-26 on the demo at 1.5 (`ui_tree` bounds, no capture kept): separators 0.667 CSS px high and 16.667 px pitch, row x = menu x + 8.67, rows 34 / 36 / 52, the client values of context-menus.md (`vanilla-menu-channel.json`, live `guild-context` 2026-12-02) |
 | guild context menu | same as channel menu | — | same fix |
 | member context menu | content differs | — | needs `usermenu:<user id>` (added to real_shots in this lot) for a same-user rerun |
 | own profile popout (avatar in the user panel) | 0.7 px | — | ✅ |

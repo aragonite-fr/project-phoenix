@@ -80,7 +80,7 @@ pub fn row_shows(peer: &Peer, last_message: Option<Id>, loaded: Option<&[Message
 
 fn peer_of<H: WaveHost>(app: &H, ch: Id) -> Option<(Peer, gpui::SharedString)> {
     let chan = app.channel(ch).filter(|c| c.guild.is_none())?;
-    let group = app.nav().extras.get(&ch).is_some_and(|e| e.recipients > 1 || e.group_icon.is_some());
+    let group = app.nav().extras.get(&ch).is_some_and(|e| e.is_group_dm());
     let uid = *chan.voice_users.first()?;
     let user = app.user(uid);
     let rel = app.nav().relationships.iter().find(|r| r.user == uid);

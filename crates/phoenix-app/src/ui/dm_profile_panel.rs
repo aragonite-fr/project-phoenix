@@ -157,7 +157,7 @@ fn top_level_subcommands(raw: &serde_json::Value) -> bool {
 
 impl DmPanelHost for PhoenixApp {
     fn group_dm(&self, channel: Id) -> bool {
-        self.nav.extras.get(&channel).is_some_and(|e| e.recipients > 1 || e.group_icon.is_some())
+        self.channels.get(&channel).is_none_or(|c| c.guild.is_none()) && self.nav.extras.get(&channel).is_some_and(|e| e.is_group_dm())
     }
 
     fn friend_nick(&self, user: Id) -> Option<SharedString> {

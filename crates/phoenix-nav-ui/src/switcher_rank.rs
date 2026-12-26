@@ -46,7 +46,7 @@ fn dm_recipient<S: SwitcherSource + ?Sized>(app: &S, ch: Id) -> Option<Id> {
 }
 
 fn is_group<S: SwitcherSource + ?Sized>(app: &S, ch: Id) -> bool {
-    app.nav().extras.get(&ch).is_some_and(|e| e.recipients > 1)
+    app.nav().extras.get(&ch).is_some_and(|e| e.is_group_dm())
 }
 
 impl Boost {

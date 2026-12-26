@@ -27,7 +27,7 @@ impl ForwardHost for PhoenixApp {
     }
 
     fn is_group_dm(&self, channel: Id) -> bool {
-        self.nav.extras.get(&channel).is_some_and(|e| e.recipients > 1 || e.group_icon.is_some())
+        crate::ui::dm_profile_panel::is_group_dm(self, channel)
     }
 
     fn add_forward_favorites(&mut self, cx: &mut Context<Self>) {

@@ -29,6 +29,8 @@ fn cell(icon: &str, title: SharedString, description: SharedString, last: bool) 
             div()
                 .flex()
                 .flex_col()
+                .flex_1()
+                .min_w_0()
                 .gap(z(2.))
                 .child(text(16., 20., FontWeight::SEMIBOLD, idx::TEXT_STRONG, title))
                 .child(text(12., 16., FontWeight::MEDIUM, idx::TEXT_SUBTLE, description)),

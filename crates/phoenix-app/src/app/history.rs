@@ -269,7 +269,7 @@ impl PhoenixApp {
     pub(super) fn announce_mention(&self, channel: Id) {
         let Some(ch) = self.channels.get(&channel) else { return };
         let dm = ch.guild.is_none();
-        let group = self.nav.extras.get(&channel).is_some_and(|e| e.recipients > 1 || e.group_icon.is_some());
+        let group = dm && self.nav.extras.get(&channel).is_some_and(|e| e.is_group_dm());
         let info = ui::a11y::ChannelInfo { unread: ch.unread, mentions: ch.mentions.max(1), ..Default::default() };
         ui::a11y::announce(ui::a11y::channel(ui::a11y::Kind::of(ch.kind, dm, group), &ch.name, &info), false);
     }
