@@ -54,7 +54,7 @@ pub fn render(app: &PhoenixApp, cx: &mut Context<PhoenixApp>) -> AnyElement {
         .items_center()
         .justify_center()
         .children(image.map(|img| gpui::img(gpui::ImageSource::Render(img)).size_full().object_fit(gpui::ObjectFit::Contain)))
-        .when(running, |d| d.child(gpui::canvas(|_, _, _| {}, |_, _, w, _| w.request_animation_frame()).size_0()));
+        .when(running, |d| d.child(phoenix_settings_ui::voice_page::video_test_surface()));
     let cams = phoenix_settings_ui::voice_video::cameras();
     let picked = phoenix_voice_session::prefs::prefs().lock().camera_device.clone();
     let cur = phoenix_settings_ui::voice_sounds::picked_camera(&cams, picked.as_deref()).unwrap_or(0);

@@ -786,6 +786,21 @@ pub fn ptt_row<H: VoicePageHost>(_: &H, cx: &mut Context<H>) -> AnyElement {
         .into_any_element()
 }
 
+pub fn video_test_surface() -> impl IntoElement {
+    gpui::canvas(
+        |_, window, cx| {
+            window.use_keyed_state("video-test-surface", cx, |_, cx| {
+                cx.on_release(|_, _| {
+                    call::stop_video_test();
+                })
+                .detach();
+            });
+        },
+        |_, _, window, _| window.request_animation_frame(),
+    )
+    .size_0()
+}
+
 pub fn camera_preview<H: VoicePageHost>(_: &H, cx: &mut Context<H>) -> AnyElement {
     if let Some(f) = call::take_video_test_failure() {
         H::media_failure(&f);
@@ -796,13 +811,14 @@ pub fn camera_preview<H: VoicePageHost>(_: &H, cx: &mut Context<H>) -> AnyElemen
     let showing = testing || frame.is_some();
     let image = H::camera_image(frame);
     let body = match image {
-        Some(img) => gpui::img(gpui::ImageSource::Render(img)).size_full().object_fit(gpui::ObjectFit::Contain).into_any_element(),
+        Some(img) => gpui::img(gpui::ImageSource::Render(img)).size_full().object_fit(gpui::ObjectFit::Contain).debug_selector(|| "vo-preview".into()).into_any_element(),
         None if showing => div().into_any_element(),
         None => controls::button("vo-test-video", t!("sp.vo.test_video"), controls::BtnKind::Primary)
             .on_click(cx.listener(|_, _, _, cx| {
                 call::start_video_test();
                 cx.notify();
             }))
+            .debug_selector(|| "vo-test-video".into())
             .into_any_element(),
     };
     div()
@@ -819,7 +835,7 @@ pub fn camera_preview<H: VoicePageHost>(_: &H, cx: &mut Context<H>) -> AnyElemen
                 .items_center()
                 .justify_center()
                 .child(body)
-                .when(showing, |d| d.child(gpui::canvas(|_, _, _| {}, |_, _, w, _| w.request_animation_frame()).size_0())),
+                .when(showing, |d| d.child(video_test_surface())),
         )
         .into_any_element()
 }

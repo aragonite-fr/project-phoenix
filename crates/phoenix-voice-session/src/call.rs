@@ -413,7 +413,7 @@ fn video_test() -> &'static Mutex<VideoTest> {
     T.get_or_init(|| Mutex::new(VideoTest::Idle))
 }
 
-const VIDEO_TEST_IDLE: std::time::Duration = std::time::Duration::from_millis(1500);
+const VIDEO_TEST_IDLE: std::time::Duration = std::time::Duration::from_secs(10);
 
 pub fn start_video_test() {
     let mut t = video_test().lock();
@@ -473,21 +473,22 @@ fn watch_video_test() {
     }
 }
 
-pub fn restart_video_test() {
-    let running = {
-        let mut t = video_test().lock();
-        match std::mem::replace(&mut *t, VideoTest::Idle) {
-            VideoTest::Running { camera, .. } => {
-                std::thread::spawn(move || camera.stop());
-                true
-            }
-            other => {
-                *t = other;
-                false
-            }
+pub fn stop_video_test() -> bool {
+    let mut t = video_test().lock();
+    match std::mem::replace(&mut *t, VideoTest::Idle) {
+        VideoTest::Running { camera, .. } => {
+            std::thread::spawn(move || camera.stop());
+            true
         }
-    };
-    if running {
+        other => {
+            *t = other;
+            false
+        }
+    }
+}
+
+pub fn restart_video_test() {
+    if stop_video_test() {
         start_video_test();
     }
 }
