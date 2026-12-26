@@ -151,10 +151,15 @@ impl QuitHost for PhoenixApp {
     }
 
     fn leave_voice(&mut self) -> Option<phoenix_backend::backend::BoxFuture<()>> {
-        self.vc.voice_channel.take().map(|_| {
+        let activity = self.activity_take();
+        let voice = self.vc.voice_channel.take().map(|_| {
             crate::voice::soundboard::stop_all();
             self.backend.join_voice(None)
-        })
+        });
+        match (activity, voice) {
+            (Some(activity), Some(voice)) => Some(Box::pin(async move { futures::future::join(activity, voice).await.1 })),
+            (activity, voice) => activity.or(voice),
+        }
     }
 
     fn shutdown_backend(&self) {

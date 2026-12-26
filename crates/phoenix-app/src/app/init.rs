@@ -14,6 +14,7 @@ pub(super) fn wire(
     cx: &mut Context<PhoenixApp>,
 ) -> Wiring {
     let mut subs = Vec::new();
+    subs.push(cx.observe_self(PhoenixApp::activity_sync));
     subs.push(cx.observe_window_activation(window, |this, window, cx| {
         let active = window.is_window_active();
         this.profile_fx_clock.set_active(active);

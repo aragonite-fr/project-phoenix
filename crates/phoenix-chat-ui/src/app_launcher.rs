@@ -20,6 +20,7 @@ pub trait LauncherHost: AppHost + phoenix_home_ui::slices::UiSlices {
     fn launcher_prepare(&mut self, cx: &mut Context<Self>);
     fn launcher_commands(&self, cx: &gpui::App) -> Vec<SlashCommand>;
     fn launcher_stub(&mut self, what: &str, cx: &mut Context<Self>);
+    fn launcher_activity(&mut self, application: Id, name: SharedString, cx: &mut Context<Self>);
 }
 
 pub const W: f32 = 500.;
@@ -136,14 +137,16 @@ pub fn close<H: LauncherHost>(app: &mut H, window: &mut Window, cx: &mut Context
 fn pick<H: LauncherHost>(a: &LauncherApp, cx: &mut Context<H>) -> impl Fn(&gpui::ClickEvent, &mut Window, &mut gpui::App) + 'static {
     let name = a.name.clone();
     let id = a.id;
-    cx.listener(move |app, _, w, cx| {
-        if voice_open() {
-            close(app, w, cx);
-            cx.open_url(&activity_url(id));
-        } else {
-            app.launcher_stub(&name, cx)
-        }
-    })
+    cx.listener(move |app, _, w, cx| picked(app, Id(id), name.clone(), w, cx))
+}
+
+pub fn picked<H: LauncherHost>(app: &mut H, application: Id, name: SharedString, window: &mut Window, cx: &mut Context<H>) {
+    if voice_open() {
+        close(app, window, cx);
+        app.launcher_activity(application, name, cx);
+    } else {
+        app.launcher_stub(&name, cx)
+    }
 }
 
 fn app_label(a: &LauncherApp) -> SharedString {

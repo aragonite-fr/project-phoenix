@@ -1,6 +1,7 @@
 use std::sync::LazyLock;
 use std::time::Duration;
 
+use phoenix_api::Error as ApiError;
 use phoenix_api::rest::RestClient;
 use phoenix_backend::backend::{ActivityInstance, BackendError};
 use phoenix_model::Id;
@@ -83,9 +84,21 @@ pub(crate) async fn leave(rest: &RestClient, session: &str, application: Id, loc
     post(rest, &path, session_body(session)?).await.map(|_| ())
 }
 
-pub(crate) async fn proxy_ticket(rest: &RestClient, application: Id) -> Option<String> {
-    let reply = post(rest, &format!("/applications/{}/proxy-tickets", application.0), json!({})).await.ok()?;
-    reply.get("ticket")?.as_str().filter(|t| !t.is_empty()).map(str::to_owned)
+pub(crate) async fn proxy_ticket(rest: &RestClient, application: Id) -> Result<Option<String>, ApiError> {
+    let path = format!("/applications/{}/proxy-tickets", application.0);
+    match rest.request_json(Method::POST, &path, Some(json!({}))).await {
+        Ok(reply) => Ok(reply.get("ticket").and_then(Value::as_str).filter(|t| !t.is_empty()).map(str::to_owned)),
+        Err(e @ ApiError::CaptchaRequired { .. }) => Err(e),
+        Err(e) if e.is_unauthorized() => Err(e),
+        Err(e) => {
+            let (status, code) = match &e {
+                ApiError::Api { status, body, .. } => (Some(*status), Some(body.code)),
+                _ => (None, None),
+            };
+            tracing::warn!(application = application.0, ?status, ?code, "activity proxy ticket unavailable");
+            Ok(None)
+        }
+    }
 }
 
 #[cfg(test)]
@@ -176,7 +189,7 @@ mod tests {
         let (rest, seen) = server("200 OK", r#"{"ticket":"abc"}"#, tx, Vec::new()).await;
         join(&rest, "s", Id(42), "i-7-gc-5-3").await.unwrap();
         leave(&rest, "s", Id(42), "gc-5-3", "i-7-gc-5-3").await.unwrap();
-        assert_eq!(proxy_ticket(&rest, Id(42)).await.as_deref(), Some("abc"));
+        assert_eq!(proxy_ticket(&rest, Id(42)).await.unwrap().as_deref(), Some("abc"));
         assert!(join(&rest, "s", Id(42), "a/../b").await.is_err());
         assert!(leave(&rest, "s", Id(42), "gc-5-3?x", "i").await.is_err());
         assert!(join(&rest, "", Id(42), "i-7-gc-5-3").await.is_err());
@@ -194,6 +207,13 @@ mod tests {
     async fn a_missing_ticket_is_not_an_error() {
         let (tx, _rx) = broadcast::channel(8);
         let (rest, _) = server("404 Not Found", r#"{"message":"Unknown","code":0}"#, tx, Vec::new()).await;
-        assert_eq!(proxy_ticket(&rest, Id(42)).await, None);
+        assert_eq!(proxy_ticket(&rest, Id(42)).await.unwrap(), None);
+    }
+
+    #[tokio::test]
+    async fn a_refused_session_is_not_hidden_behind_the_ticket() {
+        let (tx, _rx) = broadcast::channel(8);
+        let (rest, _) = server("401 Unauthorized", r#"{"message":"401: Unauthorized","code":0}"#, tx, Vec::new()).await;
+        assert!(proxy_ticket(&rest, Id(42)).await.is_err());
     }
 }

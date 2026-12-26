@@ -35,6 +35,8 @@ full app alike). The allow list is closed:
   stream in that channel.
 - `VOCAL2` (optional): joining it through the gateway, to test a voice channel
   change. No REST write.
+- `ACTIVITE` (optional application ID): launch, join, leave and proxy ticket of
+  that activity only, in `VOCAL` only.
 - interactions and scheduled messages whose `channel_id` is `TEXTE`.
 - the POST routes that only read (member search, message search tabs).
 

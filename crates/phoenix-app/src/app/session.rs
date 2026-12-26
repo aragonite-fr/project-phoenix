@@ -120,6 +120,7 @@ impl PhoenixApp {
         crate::ui::game_overlay::close(cx);
         crate::ui::search::forget_all(cx);
         self.persist_chat_position();
+        self.activity_stop(cx);
         self.backend.set_game(None);
         let fut = self.backend.logout();
         cx.spawn(async move |_, _| {
@@ -157,6 +158,7 @@ impl PhoenixApp {
         crate::ui::game_overlay::close(cx);
         crate::ui::search::forget_all(cx);
         self.persist_chat_position();
+        self.activity_stop(cx);
         self.backend.set_game(None);
         let fut = self.backend.switch_account(id);
         cx.spawn(async move |this, cx| {

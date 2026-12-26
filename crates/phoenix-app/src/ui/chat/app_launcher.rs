@@ -1,4 +1,4 @@
-use gpui::{App, Context};
+use gpui::{App, Context, SharedString};
 
 pub use phoenix_chat_ui::app_launcher::*;
 
@@ -20,5 +20,9 @@ impl LauncherHost for PhoenixApp {
 
     fn launcher_stub(&mut self, what: &str, cx: &mut Context<Self>) {
         self.stub(what, cx);
+    }
+
+    fn launcher_activity(&mut self, application: Id, name: SharedString, cx: &mut Context<Self>) {
+        self.activity_launch(application, name, cx);
     }
 }

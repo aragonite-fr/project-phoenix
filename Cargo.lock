@@ -7496,6 +7496,7 @@ dependencies = [
  "notify-rust",
  "parking_lot 0.13.0",
  "phoenix-actions",
+ "phoenix-activity",
  "phoenix-api",
  "phoenix-automation",
  "phoenix-backend",

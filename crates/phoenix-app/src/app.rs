@@ -95,6 +95,7 @@ pub struct PhoenixApp {
 
     pub presence: Presence,
     pub vc: phoenix_backend::state::voice::VoiceSlice,
+    pub activity: crate::activity::Activities,
     pub clips: crate::clips::Clips,
     pub voice: crate::voice::VoiceUi,
     pub people: crate::presence::People,
@@ -173,6 +174,7 @@ impl PhoenixApp {
             clips: Default::default(),
             voice: Default::default(),
             people: Default::default(),
+            activity: Default::default(),
             switcher: None,
             chat: Default::default(),
             parity: Default::default(),

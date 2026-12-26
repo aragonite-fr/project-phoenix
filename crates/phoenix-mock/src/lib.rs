@@ -116,6 +116,7 @@ struct Inner {
     moderation: moderation_mock::State,
     automod: automod_mock::State,
     writes: writes_mock::State,
+    activity_calls: Vec<String>,
 }
 
 impl Inner {
@@ -142,6 +143,16 @@ pub struct MockBackend {
 impl MockBackend {
     pub fn authorizations(&self) -> Vec<(u64, serde_json::Value)> {
         self.inner.lock().map(|i| i.writes.authorizations.clone()).unwrap_or_default()
+    }
+
+    pub fn activity_calls(&self) -> Vec<String> {
+        self.inner.lock().map(|i| i.activity_calls.clone()).unwrap_or_default()
+    }
+
+    fn record_activity(&self, call: String) {
+        if let Ok(mut i) = self.inner.lock() {
+            i.activity_calls.push(call);
+        }
     }
 }
 
@@ -488,6 +499,7 @@ impl MockBackend {
                 moderation: Default::default(),
                 automod: Default::default(),
                 writes: Default::default(),
+                activity_calls: Vec::new(),
             })),
             latency: Duration::from_millis(120),
         }
@@ -1410,12 +1422,15 @@ impl Backend for MockBackend {
             launch_id: Some("1".into()),
             composite_instance_id: Some(format!("i-1-{location}")),
         };
+        self.record_activity(format!("launch {} {}", channel.0, application.0));
         Box::pin(async move { Ok(phoenix_backend::backend::ActivityInstance { location, application, activity }) })
     }
-    fn activity_join(&self, _application: Id, _instance: String) -> BoxFuture<()> {
+    fn activity_join(&self, application: Id, instance: String) -> BoxFuture<()> {
+        self.record_activity(format!("join {} {instance}", application.0));
         Box::pin(async { Ok(()) })
     }
-    fn activity_leave(&self, _application: Id, _location: String, _instance: String) -> BoxFuture<()> {
+    fn activity_leave(&self, application: Id, location: String, instance: String) -> BoxFuture<()> {
+        self.record_activity(format!("leave {} {location} {instance}", application.0));
         Box::pin(async { Ok(()) })
     }
     fn activity_shelf(&self, _guild: Option<Id>) -> BoxFuture<serde_json::Value> {

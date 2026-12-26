@@ -1908,7 +1908,7 @@ impl Backend for DiscordBackend {
         self.with_session(move |_, s| async move { activities::leave(&s.rest, &phoenix_backend::session::session_id(), application, &location, &instance).await })
     }
     fn activity_proxy_ticket(&self, application: Id) -> BoxFuture<Option<String>> {
-        self.with_session(move |_, s| async move { Ok(activities::proxy_ticket(&s.rest, application).await) })
+        self.with_session(move |_, s| async move { activities::proxy_ticket(&s.rest, application).await.map_err(api_err) })
     }
     fn activity_shelf(&self, guild: Option<Id>) -> BoxFuture<serde_json::Value> {
         self.with_session(move |_, s| async move {
