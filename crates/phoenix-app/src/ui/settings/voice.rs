@@ -112,6 +112,7 @@ fn voice_sounds(app: &PhoenixApp, cx: &mut Cx) -> AnyElement {
 #[cfg(test)]
 mod background_tests {
     use std::sync::Arc;
+    use std::time::{Duration, Instant};
 
     use phoenix_voice::media::effects::Effect;
     use phoenix_voice_session::prefs::{VideoBackground, prefs};
@@ -145,13 +146,39 @@ mod background_tests {
             .unwrap();
         let mut cx = gpui::VisualTestContext::from_window(window.into(), cx);
         cx.simulate_resize(gpui::size(gpui::px(1600.), gpui::px(6000.)));
-        let effect = phoenix_voice_session::background::effect();
-        let chosen = || (prefs().lock().video_background, effect.lock().unwrap().clone());
+        let chosen = || {
+            let effect = phoenix_voice_session::background::effect();
+            let effect = effect.lock().unwrap().clone();
+            (prefs().lock().video_background, effect)
+        };
+        let shows = |cx: &mut gpui::VisualTestContext, rgba: [u8; 4]| {
+            let deadline = Instant::now() + Duration::from_secs(10);
+            loop {
+                cx.run_until_parked();
+                if let (VideoBackground::Custom, Effect::Image(image)) = chosen()
+                    && image.data[..4] == rgba
+                {
+                    break;
+                }
+                assert!(Instant::now() < deadline, "the custom background never showed {rgba:?}");
+                std::thread::sleep(Duration::from_millis(20));
+            }
+        };
+        let picked = phoenix_api::paths::sandbox_root().unwrap().join("picked.png");
+        std::fs::create_dir_all(picked.parent().unwrap()).unwrap();
 
         click(&mut cx, "vo-bg-1");
         assert!(matches!(chosen(), (VideoBackground::Blur, Effect::Blur)));
+        for rgba in [[255, 0, 0, 255], [0, 0, 255, 255]] {
+            image::RgbaImage::from_pixel(64, 36, image::Rgba(rgba)).save(&picked).unwrap();
+            click(&mut cx, "vo-bg-2");
+            assert!(cx.did_prompt_for_paths());
+            let path = picked.clone();
+            cx.simulate_path_prompt_response(move |_| Some(vec![path]));
+            shows(&mut cx, rgba);
+        }
         click(&mut cx, "vo-bg-3");
-        assert!(matches!(chosen(), (VideoBackground::Blur, Effect::Blur)));
+        assert!(matches!(chosen(), (VideoBackground::Preset(1), Effect::Image(_))));
         click(&mut cx, "vo-bg-0");
         assert!(matches!(chosen(), (VideoBackground::None, Effect::None)));
     }

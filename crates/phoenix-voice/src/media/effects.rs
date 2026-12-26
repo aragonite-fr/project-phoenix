@@ -168,6 +168,9 @@ fn resample(source: &[u8], stride: usize, columns: &[(usize, usize, u32)], rows:
 
 fn cover(image: &VideoFrame, w: usize, h: usize) -> Vec<u8> {
     let (iw, ih) = (image.width as usize, image.height as usize);
+    if (iw, ih) == (w, h) {
+        return image.data[..w * h * 4].to_vec();
+    }
     let scale = (w as f32 / iw as f32).max(h as f32 / ih as f32);
     let columns = taps(w, iw, |x| (x as f32 + 0.5 - w as f32 / 2.0) / scale + iw as f32 / 2.0 - 0.5);
     let rows = taps(h, ih, |y| (y as f32 + 0.5 - h as f32 / 2.0) / scale + ih as f32 / 2.0 - 0.5);

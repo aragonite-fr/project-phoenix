@@ -8112,6 +8112,7 @@ dependencies = [
  "phoenix-voice",
  "phoenix-voice-session",
  "serde_json",
+ "tracing",
 ]
 
 [[package]]

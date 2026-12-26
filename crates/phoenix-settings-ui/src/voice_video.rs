@@ -76,7 +76,8 @@ pub fn tile_background(tile: usize) -> Option<VideoBackground> {
     match tile {
         0 => Some(VideoBackground::None),
         1 => Some(VideoBackground::Blur),
-        7..=10 => Some(VideoBackground::Preset(tile as u8 - 2)),
+        2 => Some(VideoBackground::Custom),
+        3..=10 => Some(VideoBackground::Preset(tile as u8 - 2)),
         _ => None,
     }
 }

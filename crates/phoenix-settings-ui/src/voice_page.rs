@@ -8,6 +8,8 @@ use gpui::{
     AnyElement, Context, Div, ElementId, FontWeight, IntoElement, MouseButton, ParentElement, RenderImage, SharedString, Stateful,
     Styled, deferred, div, prelude::*, relative,
 };
+use phoenix_backend::backend::Backend as _;
+use phoenix_backend::file_types;
 use phoenix_backend::types::voice::MediaFailure;
 use phoenix_i18n::t;
 use phoenix_theme::{Palette, c, generated::idx, tok, z};
@@ -15,8 +17,9 @@ use phoenix_ui_kit::controls;
 use phoenix_ui_kit::icon::{Icon, icon};
 use phoenix_voice::audio::device::MicTest;
 use phoenix_voice::media::VideoFrame;
+use phoenix_voice_session::background;
 use phoenix_voice_session::call::{self, PortalState, manager, portal_state};
-use phoenix_voice_session::prefs::{InputMode, PROFILE_CUSTOM, PROFILE_STUDIO, VoicePrefs, prefs, update};
+use phoenix_voice_session::prefs::{InputMode, PROFILE_CUSTOM, PROFILE_STUDIO, VideoBackground, VoicePrefs, choose_video_background, prefs, update};
 
 use crate::host::SettingsHost;
 use crate::slider::{DB_MIN, TRACK, meter_bar, slider};
@@ -844,9 +847,13 @@ pub fn backgrounds<H: VoicePageHost>(_: &H, cx: &mut Context<H>) -> AnyElement {
             .w(z(162.))
             .h(z(94.))
             .when_some(choice, |d, choice| {
-                d.cursor_pointer().on_click(cx.listener(move |_, _, _, cx| {
-                    update(|p| p.video_background = choice, true);
-                    cx.notify();
+                d.cursor_pointer().on_click(cx.listener(move |app, _, _, cx| {
+                    if choice == VideoBackground::Custom {
+                        pick_background(app, cx);
+                    } else {
+                        choose_video_background(choice);
+                        cx.notify();
+                    }
                 }))
             })
             .child(inner.absolute().inset_0().rounded(z(4.)).overflow_hidden())
@@ -888,15 +895,18 @@ pub fn backgrounds<H: VoicePageHost>(_: &H, cx: &mut Context<H>) -> AnyElement {
                 ),
         );
     tiles.push(tile(2, custom, true, cx).into_any_element());
-    for (k, (_, img, badge)) in PRESETS.iter().enumerate() {
+    for (k, (name, img, badge)) in PRESETS.iter().enumerate() {
         let i = k + 3;
         let inner = match img {
             Some(u) => div().bg(c(0x1E1F22)).child(gpui::img(*u).size_full().object_fit(gpui::ObjectFit::Cover)),
-            None => div().bg(c(0x1E1F22)).child(
-                div().absolute().top(z(4.)).right(z(4.)).size(z(16.)).flex().items_center().justify_center().child(
-                    gpui::svg().path(phoenix_theme::icons::path("play")).size(z(12.)).text_color(gpui::white()),
-                ),
-            ),
+            None => div()
+                .bg(c(0x1E1F22))
+                .child(
+                    div().absolute().top(z(4.)).right(z(4.)).size(z(16.)).flex().items_center().justify_center().child(
+                        gpui::svg().path(phoenix_theme::icons::path("play")).size(z(12.)).text_color(gpui::white()),
+                    ),
+                )
+                .child(div().absolute().inset_0().flex().items_center().justify_center().px(z(4.)).text_size(z(14.)).line_height(z(18.)).text_color(gpui::white()).child(t!(*name))),
         };
         tiles.push(tile(i, inner, *badge, cx).into_any_element());
     }
@@ -907,6 +917,31 @@ pub fn backgrounds<H: VoicePageHost>(_: &H, cx: &mut Context<H>) -> AnyElement {
         .child(h5(t!("sp.vo.bg")).pb_0())
         .child(div().pt(z(24.)).flex().flex_wrap().gap_x(z(16.)).gap_y(z(15.)).children(tiles))
         .into_any_element()
+}
+
+fn pick_background<H: VoicePageHost>(app: &mut H, cx: &mut Context<H>) {
+    if !app.backend().has_premium() {
+        app.open_nitro_settings(cx);
+        return;
+    }
+    let choice = cx.prompt_for_paths(gpui::PathPromptOptions { files: true, directories: false, multiple: false, prompt: None });
+    cx.spawn(async move |app, cx| {
+        let Ok(Ok(Some(paths))) = choice.await else { return };
+        let Some(path) = paths.into_iter().next() else { return };
+        let imported = cx
+            .background_executor()
+            .spawn(async move { file_types::accepts(&path, &file_types::IMAGES) && background::import_custom(&path).inspect_err(|error| tracing::warn!(%error, "could not import the camera background")).is_ok() })
+            .await;
+        let _ = app.update(cx, |app, cx| {
+            if imported {
+                update(|p| p.video_background = VideoBackground::Custom, true);
+            } else {
+                app.toast(t!("eu.unsupported"), cx);
+            }
+            cx.notify();
+        });
+    })
+    .detach();
 }
 
 pub fn stream_attenuation<H: VoicePageHost>(_: &H, cx: &mut Context<H>) -> AnyElement {

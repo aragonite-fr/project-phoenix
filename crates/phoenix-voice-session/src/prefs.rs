@@ -48,6 +48,7 @@ pub enum VideoBackground {
     #[default]
     None,
     Blur,
+    Custom,
     Preset(u8),
 }
 
@@ -55,6 +56,11 @@ impl VideoBackground {
     pub fn parse(s: &str) -> Self {
         match s {
             "blur" => Self::Blur,
+            "custom" => Self::Custom,
+            "preset:bg1" => Self::Preset(1),
+            "preset:bg2" => Self::Preset(2),
+            "preset:bg3" => Self::Preset(3),
+            "preset:bg4" => Self::Preset(4),
             "preset:bg5" => Self::Preset(5),
             "preset:bg6" => Self::Preset(6),
             "preset:bg7" => Self::Preset(7),
@@ -67,6 +73,7 @@ impl VideoBackground {
         match self {
             Self::None => "none".into(),
             Self::Blur => "blur".into(),
+            Self::Custom => "custom".into(),
             Self::Preset(n) => format!("preset:bg{n}"),
         }
     }
@@ -409,6 +416,11 @@ pub fn update(f: impl FnOnce(&mut VoicePrefs), save: bool) {
     }
 }
 
+pub fn choose_video_background(choice: VideoBackground) {
+    update(|p| p.video_background = choice, true);
+    crate::background::refresh();
+}
+
 pub fn stream_audio(owner: Id) -> StreamAudio {
     prefs().lock().stream(owner)
 }
@@ -554,11 +566,11 @@ mod tests {
 
     #[test]
     fn video_background_round_trips_and_unknown_means_none() {
-        for b in [VideoBackground::None, VideoBackground::Blur, VideoBackground::Preset(5), VideoBackground::Preset(8)] {
+        for b in [VideoBackground::None, VideoBackground::Blur, VideoBackground::Custom, VideoBackground::Preset(1), VideoBackground::Preset(4), VideoBackground::Preset(5), VideoBackground::Preset(8)] {
             let p = VoicePrefs { video_background: b, ..Default::default() };
             assert_eq!(VoicePrefs::from_json(&p.to_json()).video_background, b);
         }
-        for unknown in [json!({}), json!({"video_background": "preset:bg1"}), json!({"video_background": 3})] {
+        for unknown in [json!({}), json!({"video_background": "preset:bg9"}), json!({"video_background": 3})] {
             assert_eq!(VoicePrefs::from_json(&unknown).video_background, VideoBackground::None);
         }
     }
