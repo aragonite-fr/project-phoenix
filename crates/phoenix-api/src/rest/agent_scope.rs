@@ -17,6 +17,7 @@ pub struct TestChannels {
     pub general: u64,
     pub voice: u64,
     pub voice2: Option<u64>,
+    pub activity: Option<u64>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -34,8 +35,8 @@ pub enum ChannelsError {
 }
 
 pub fn parse(input: &str) -> Result<TestChannels, ChannelsError> {
-    const KEYS: [&str; 4] = ["TEXTE", "GENERAL", "VOCAL", "VOCAL2"];
-    let mut ids = [None; 4];
+    const KEYS: [&str; 5] = ["TEXTE", "GENERAL", "VOCAL", "VOCAL2", "ACTIVITE"];
+    let mut ids = [None; 5];
     for (index, line) in input.lines().enumerate() {
         let line = line.trim();
         if line.is_empty() {
@@ -69,7 +70,7 @@ pub fn parse(input: &str) -> Result<TestChannels, ChannelsError> {
         key: KEYS[slot].to_owned(),
         reason: "missing key",
     });
-    Ok(TestChannels { text: required(0)?, general: required(1)?, voice: required(2)?, voice2: ids[3] })
+    Ok(TestChannels { text: required(0)?, general: required(1)?, voice: required(2)?, voice2: ids[3], activity: ids[4] })
 }
 
 pub fn load(path: &Path) -> Result<TestChannels, ChannelsError> {
@@ -95,7 +96,7 @@ fn channels_path() -> Option<PathBuf> {
     std::env::var_os("HOME").map(PathBuf::from).filter(|p| p.is_absolute()).map(|home| home.join(".config/phoenix-test/salons"))
 }
 
-pub(crate) const FIXTURE: TestChannels = TestChannels { text: 9000000000000000001, general: 9000000000000000002, voice: 9000000000000000003, voice2: Some(9000000000000000004) };
+pub(crate) const FIXTURE: TestChannels = TestChannels { text: 9000000000000000001, general: 9000000000000000002, voice: 9000000000000000003, voice2: Some(9000000000000000004), activity: None };
 static CHANNELS: OnceLock<Option<TestChannels>> = OnceLock::new();
 
 pub fn channels() -> Option<TestChannels> {
@@ -217,6 +218,32 @@ fn channel(method: &Method, s: Scope, rest: &[&str], body: Option<&Value>) -> bo
     }
 }
 
+fn keys_within(body: Option<&Value>, allowed: &[&str]) -> bool {
+    body.is_none_or(|b| b.as_object().is_some_and(|o| o.keys().all(|k| allowed.contains(&k.as_str()))))
+}
+
+fn voice_location(location: &str, voice: u64) -> bool {
+    matches!(location.split('-').collect::<Vec<_>>().as_slice(), ["gc", g, c] if id(g).is_some() && id(c) == Some(voice))
+}
+
+fn voice_instance(instance: &str, voice: u64) -> bool {
+    instance.strip_prefix("i-").and_then(|r| r.split_once('-')).is_some_and(|(launch, location)| id(launch).is_some() && voice_location(location, voice))
+}
+
+fn activity(test: &TestChannels, seg: &[&str], body: Option<&Value>) -> bool {
+    let Some(app) = test.activity else { return false };
+    let ours = |s: &str| id(s) == Some(app);
+    match seg {
+        ["activities", c, a] => id(c) == Some(test.voice) && ours(a) && keys_within(body, &["session_id", "guild_id"]),
+        ["activities", "applications", a, "activity-instances", instance, "join"] => ours(a) && voice_instance(instance, test.voice) && keys_within(body, &["session_id"]),
+        ["applications", a, "activities", location, "instances", instance, "leave"] => {
+            ours(a) && voice_location(location, test.voice) && voice_instance(instance, test.voice) && keys_within(body, &["session_id"])
+        }
+        ["applications", a, "proxy-tickets"] => ours(a) && keys_within(body, &[]),
+        _ => false,
+    }
+}
+
 pub fn allows(method: &Method, path: &str, body: Option<&Value>) -> bool {
     allows_in(channels().as_ref(), method, path, body)
 }
@@ -245,6 +272,7 @@ fn allows_in(channels: Option<&TestChannels>, method: &Method, path: &str, body:
         ["users", "@me", "scheduled-messages", m, "send"] => post && known(&SCHEDULED, m),
         ["streams", key, "preview"] => post && key.split(':').any(|p| id(p) == Some(test.voice)),
         ["guilds", g, "members", "supplemental"] => post && id(g).is_some(),
+        ["activities" | "applications", ..] => post && activity(test, &seg, body),
         _ => false,
     }
 }
@@ -311,7 +339,7 @@ mod tests {
 
     #[test]
     fn fixture_channels_are_allowed() {
-        let TestChannels { text, general, voice, voice2 } = FIXTURE;
+        let TestChannels { text, general, voice, voice2, .. } = FIXTURE;
         let voice2 = voice2.unwrap();
         let input = format!(" VOCAL = {voice}\r\n\r\n GENERAL={general} \r\n VOCAL2 = {voice2}\r\n TEXTE = {text}\r\n");
         let c = parse(&input).unwrap();
@@ -404,7 +432,7 @@ mod tests {
     #[test]
     fn second_voice_channel_is_optional() {
         let two = parse("TEXTE=1\nGENERAL=2\nVOCAL=3\nVOCAL2=4").unwrap();
-        assert_eq!(two, TestChannels { text: 1, general: 2, voice: 3, voice2: Some(4) });
+        assert_eq!(two, TestChannels { text: 1, general: 2, voice: 3, voice2: Some(4), activity: None });
         let one = parse("TEXTE=1\nGENERAL=2\nVOCAL=3").unwrap();
         assert_eq!(one.voice2, None);
         assert!(!allows_in(Some(&one), &Method::POST, "/channels/4/messages", None));
@@ -437,6 +465,57 @@ mod tests {
     }
 
     #[test]
+    fn activity_writes_are_limited_to_the_test_voice_and_application() {
+        let c = parse("TEXTE=1\nGENERAL=2\nVOCAL=3\nVOCAL2=4\nACTIVITE=42").unwrap();
+        assert_eq!(c.activity, Some(42));
+        let session = json!({ "session_id": "s" });
+        let launch = json!({ "session_id": "s", "guild_id": "5" });
+        let allowed = [
+            ("/activities/3/42", Some(&launch)),
+            ("/activities/applications/42/activity-instances/i-7-gc-5-3/join", Some(&session)),
+            ("/applications/42/activities/gc-5-3/instances/i-7-gc-5-3/leave", Some(&session)),
+            ("/applications/42/proxy-tickets", None),
+        ];
+        for (path, body) in allowed {
+            assert!(allows_in(Some(&c), &Method::POST, path, body), "{path}");
+            assert!(!allows_in(None, &Method::POST, path, body), "{path}");
+            assert!(!allows_in(Some(&TestChannels { activity: None, ..c }), &Method::POST, path, body), "{path}");
+            assert!(!allows_in(Some(&TestChannels { activity: Some(43), ..c }), &Method::POST, path, body), "{path}");
+            assert!(!allows_in(Some(&c), &Method::POST, path, Some(&json!({ "session_id": "s", "other": 1 }))), "{path}");
+            for method in [Method::PUT, Method::PATCH, Method::DELETE] {
+                assert!(!allows_in(Some(&c), &method, path, body), "{method} {path}");
+            }
+        }
+        for path in [
+            "/activities/1/42",
+            "/activities/2/42",
+            "/activities/4/42",
+            "/activities/9/42",
+            "/activities/3/43",
+            "/activities/3",
+            "/activities/3/42/",
+            "/activities/3/42/extra",
+            "/activities/applications/43/activity-instances/i-7-gc-5-3/join",
+            "/activities/applications/42/activity-instances/i-7-gc-5-4/join",
+            "/activities/applications/42/activity-instances/i-7-gc-5-33/join",
+            "/activities/applications/42/activity-instances/i-7-pc-3/join",
+            "/activities/applications/42/activity-instances/gc-5-3/join",
+            "/activities/applications/42/activity-instances/7/join",
+            "/applications/42/activities/gc-5-4/instances/i-7-gc-5-3/leave",
+            "/applications/42/activities/gc-5-3/instances/i-7-gc-5-4/leave",
+            "/applications/43/activities/gc-5-3/instances/i-7-gc-5-3/leave",
+            "/applications/43/proxy-tickets",
+            "/applications/42/commands",
+            "/applications/42",
+        ] {
+            assert!(!allows_in(Some(&c), &Method::POST, path, None), "{path}");
+        }
+        assert!(!allows(&Method::POST, "/activities/9000000000000000003/42", None));
+        assert!(parse("TEXTE=1\nGENERAL=2\nVOCAL=3\nACTIVITE=0").is_err());
+        assert!(parse("TEXTE=1\nGENERAL=2\nVOCAL=3\nACTIVITE=4\nACTIVITE=5").is_err());
+    }
+
+    #[test]
     fn missing_file_is_refused() {
         let path = crate::paths::sandbox_root().unwrap().join("salons");
         let result = load(&path);
@@ -452,7 +531,7 @@ mod tests {
         let mut input = b"TEXTE=1\nGENERAL=2\nVOCAL=3\n".to_vec();
         input.resize(MAX_BYTES as usize, b'\n');
         std::fs::write(&path, &input).unwrap();
-        assert_eq!(load(&path).unwrap(), TestChannels { text: 1, general: 2, voice: 3, voice2: None });
+        assert_eq!(load(&path).unwrap(), TestChannels { text: 1, general: 2, voice: 3, voice2: None, activity: None });
         input.push(b'\n');
         std::fs::write(&path, input).unwrap();
         assert!(matches!(load(&path), Err(ChannelsError::TooLarge)));

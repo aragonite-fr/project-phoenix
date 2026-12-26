@@ -953,7 +953,7 @@ mod media_tests {
     #[test]
     fn activities_come_last_and_skip_blocked_players() {
         let mut live = phoenix_model::guild_live::Live::default();
-        live.activities.insert(("gc".into(), 9), phoenix_model::guild_live::Activity { channel: Some(50), users: vec![1, 2] });
+        live.activities.insert(("gc".into(), 9), phoenix_model::guild_live::Activity { channel: Some(50), users: vec![1, 2], ..Default::default() });
         let idle = MediaState::default();
         assert_eq!(idle.with_activities(&live, false, |_| false, |_| true).icon(), Some("apps"));
         assert_eq!(idle.with_activities(&live, false, |u| u == 2, |_| true).icon(), None);

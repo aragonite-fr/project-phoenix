@@ -1,3 +1,4 @@
+mod activities;
 pub mod actions_exec;
 pub mod commands_exec;
 pub mod convert;
@@ -1893,6 +1894,21 @@ impl Backend for DiscordBackend {
             let path = format!("/application-directory-static/collections?surface=1&active_state=1&platform=4&locale={locale}&cache=true");
             s.rest.request_json(reqwest::Method::GET, &path, None).await.map_err(api_err)
         })
+    }
+    fn activity_launch(&self, guild: Option<Id>, channel: Id, application: Id) -> BoxFuture<phoenix_backend::backend::ActivityInstance> {
+        self.with_session(move |_, s| async move {
+            let session = phoenix_backend::session::session_id();
+            activities::launch(&s.rest, activities::updates(), &session, guild, channel, application, activities::LAUNCH_WAIT).await
+        })
+    }
+    fn activity_join(&self, application: Id, instance: String) -> BoxFuture<()> {
+        self.with_session(move |_, s| async move { activities::join(&s.rest, &phoenix_backend::session::session_id(), application, &instance).await })
+    }
+    fn activity_leave(&self, application: Id, location: String, instance: String) -> BoxFuture<()> {
+        self.with_session(move |_, s| async move { activities::leave(&s.rest, &phoenix_backend::session::session_id(), application, &location, &instance).await })
+    }
+    fn activity_proxy_ticket(&self, application: Id) -> BoxFuture<Option<String>> {
+        self.with_session(move |_, s| async move { Ok(activities::proxy_ticket(&s.rest, application).await) })
     }
     fn activity_shelf(&self, guild: Option<Id>) -> BoxFuture<serde_json::Value> {
         self.with_session(move |_, s| async move {

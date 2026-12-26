@@ -20,9 +20,11 @@ pub struct Live {
 pub struct Activity {
     pub channel: Option<u64>,
     pub users: Vec<u64>,
+    pub launch_id: Option<String>,
+    pub composite_instance_id: Option<String>,
 }
 
-fn activity_entry(instance: &Value) -> Option<((String, u64), Activity)> {
+pub fn activity_entry(instance: &Value) -> Option<((String, u64), Activity)> {
     let location = instance.get("location")?;
     let key = (location.get("id")?.as_str()?.to_string(), id(instance.get("application_id"))?);
     let users = instance
@@ -30,7 +32,13 @@ fn activity_entry(instance: &Value) -> Option<((String, u64), Activity)> {
         .and_then(Value::as_array)
         .map(|p| p.iter().filter_map(|u| id(u.get("user_id"))).collect())
         .unwrap_or_default();
-    Some((key, Activity { channel: id(location.get("channel_id")), users }))
+    let activity = Activity {
+        channel: id(location.get("channel_id")),
+        users,
+        launch_id: text(instance.get("launch_id")),
+        composite_instance_id: text(instance.get("composite_instance_id")),
+    };
+    Some((key, activity))
 }
 
 fn upsert_activity(l: &mut Live, instance: &Value) -> bool {
@@ -56,6 +64,14 @@ fn id(v: Option<&Value>) -> Option<u64> {
     match v? {
         Value::String(s) => s.parse().ok(),
         Value::Number(n) => n.as_u64(),
+        _ => None,
+    }
+}
+
+fn text(v: Option<&Value>) -> Option<String> {
+    match v? {
+        Value::String(s) if !s.is_empty() => Some(s.clone()),
+        Value::Number(n) => Some(n.to_string()),
         _ => None,
     }
 }
@@ -181,13 +197,31 @@ mod tests {
         };
         let l = from_guild(&[], &[], &[inst(&["1", "2"]), json!({ "application_id": "9" })]);
         assert_eq!(l.activities.len(), 1);
-        assert_eq!(l.activities[&("gc-5-50".to_string(), 880218394199220334)], Activity { channel: Some(50), users: vec![1, 2] });
+        assert_eq!(l.activities[&("gc-5-50".to_string(), 880218394199220334)], Activity { channel: Some(50), users: vec![1, 2], ..Default::default() });
         let mut m = HashMap::new();
         assert!(apply(&mut m, "EMBEDDED_ACTIVITY_UPDATE_V2", &inst(&["1"])));
         assert!(!apply(&mut m, "EMBEDDED_ACTIVITY_UPDATE_V2", &inst(&["1"])));
         assert_eq!(m[&5].activities.len(), 1);
         assert!(apply(&mut m, "EMBEDDED_ACTIVITY_UPDATE_V2", &inst(&[])));
         assert!(m[&5].activities.is_empty());
+    }
+
+    #[test]
+    fn embedded_activities_keep_their_instance_identifiers() {
+        let l = from_guild(
+            &[],
+            &[],
+            &[json!({
+                "application_id": "9",
+                "launch_id": "123",
+                "composite_instance_id": "i-123-gc-5-50",
+                "location": { "id": "gc-5-50", "channel_id": "50" },
+                "participants": [{ "user_id": "1" }],
+            })],
+        );
+        let a = &l.activities[&("gc-5-50".to_string(), 9)];
+        assert_eq!(a.launch_id.as_deref(), Some("123"));
+        assert_eq!(a.composite_instance_id.as_deref(), Some("i-123-gc-5-50"));
     }
 
     #[test]

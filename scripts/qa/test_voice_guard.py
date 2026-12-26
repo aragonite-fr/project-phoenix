@@ -44,6 +44,8 @@ class Target(unittest.TestCase):
             self.assertEqual(qa.load_channels(path), {"TEXTE": "1", "GENERAL": "2", "VOCAL": "3"})
             path.write_text("TEXTE=1\nGENERAL=2\nVOCAL=3\nVOCAL2=4\n")
             self.assertEqual(qa.load_channels(path), {"TEXTE": "1", "GENERAL": "2", "VOCAL": "3", "VOCAL2": "4"})
+            path.write_text("TEXTE=1\nGENERAL=2\nVOCAL=3\nACTIVITE=42\n")
+            self.assertEqual(qa.load_channels(path)["ACTIVITE"], "42")
             path.write_bytes(b"VOCAL=3\nGENERAL=2\nTEXTE=1".ljust(4096))
             with path.open("ab") as output:
                 output.write(b" ")

@@ -380,6 +380,9 @@ pub(super) fn on_gateway(s: &Session, ev: &GatewayEvent) {
         && (name.starts_with("STAGE_INSTANCE_") || name.starts_with("GUILD_SCHEDULED_EVENT_") || name == "EMBEDDED_ACTIVITY_UPDATE_V2")
     {
         phoenix_model::guild_live::on_event(name, data);
+        if name == "EMBEDDED_ACTIVITY_UPDATE_V2" {
+            crate::activities::publish(data);
+        }
     }
     let me = s.adapter.lock().me;
     phoenix_backend::hooks::on_gateway(&s.notify.lock(), &s.cache, me, ev);

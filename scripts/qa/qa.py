@@ -15,7 +15,7 @@ UNICODE_WHITESPACE = (
 
 def load_channels(path):
     required = ("TEXTE", "GENERAL", "VOCAL")
-    keys = (*required, "VOCAL2")
+    keys = (*required, "VOCAL2", "ACTIVITE")
     channels = {}
     with open(path, "rb") as source:
         data = source.read(4097)

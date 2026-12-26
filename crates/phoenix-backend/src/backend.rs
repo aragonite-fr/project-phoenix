@@ -646,6 +646,18 @@ pub trait Backend: Send + Sync + 'static {
     fn activity_shelf(&self, _guild: Option<Id>) -> BoxFuture<serde_json::Value> {
         Box::pin(async { Ok(serde_json::Value::Null) })
     }
+    fn activity_launch(&self, _guild: Option<Id>, _channel: Id, _application: Id) -> BoxFuture<ActivityInstance> {
+        Box::pin(async { Err(BackendError("activities unavailable".into())) })
+    }
+    fn activity_join(&self, _application: Id, _instance: String) -> BoxFuture<()> {
+        Box::pin(async { Err(BackendError("activities unavailable".into())) })
+    }
+    fn activity_leave(&self, _application: Id, _location: String, _instance: String) -> BoxFuture<()> {
+        Box::pin(async { Err(BackendError("activities unavailable".into())) })
+    }
+    fn activity_proxy_ticket(&self, _application: Id) -> BoxFuture<Option<String>> {
+        Box::pin(async { Ok(None) })
+    }
     fn channel_summaries(&self, _channel: Id) -> BoxFuture<serde_json::Value> {
         Box::pin(async { Ok(serde_json::Value::Null) })
     }
@@ -800,6 +812,13 @@ pub trait Backend: Send + Sync + 'static {
     fn stream_preview(&self, _stream_key: String) -> BoxFuture<Option<String>> {
         Box::pin(async { Ok(None) })
     }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ActivityInstance {
+    pub location: String,
+    pub application: Id,
+    pub activity: phoenix_model::guild_live::Activity,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]

@@ -1399,6 +1399,25 @@ impl Backend for MockBackend {
         let regions = ["Atlanta", "Brazil", "Hong Kong", "India", "Japan", "Rotterdam", "Russia", "Singapore", "South Africa", "Sydney", "US Central", "US East", "US South", "US West"];
         Box::pin(async move { Ok(regions.iter().map(|n| (gpui::SharedString::from(n.to_lowercase().replace(' ', "-")), gpui::SharedString::from(*n))).collect()) })
     }
+    fn activity_launch(&self, guild: Option<Id>, channel: Id, application: Id) -> BoxFuture<phoenix_backend::backend::ActivityInstance> {
+        let location = match guild {
+            Some(g) => format!("gc-{}-{}", g.0, channel.0),
+            None => format!("pc-{}", channel.0),
+        };
+        let activity = phoenix_model::guild_live::Activity {
+            channel: Some(channel.0),
+            users: Vec::new(),
+            launch_id: Some("1".into()),
+            composite_instance_id: Some(format!("i-1-{location}")),
+        };
+        Box::pin(async move { Ok(phoenix_backend::backend::ActivityInstance { location, application, activity }) })
+    }
+    fn activity_join(&self, _application: Id, _instance: String) -> BoxFuture<()> {
+        Box::pin(async { Ok(()) })
+    }
+    fn activity_leave(&self, _application: Id, _location: String, _instance: String) -> BoxFuture<()> {
+        Box::pin(async { Ok(()) })
+    }
     fn activity_shelf(&self, _guild: Option<Id>) -> BoxFuture<serde_json::Value> {
         let act = |id: u64, rank: i64| serde_json::json!({"application_id": id.to_string(), "shelf_rank": rank});
         let app = |id: u64, name: &str, desc: &str, max: u64| serde_json::json!({"id": id.to_string(), "name": name, "description": desc, "max_participants": max});

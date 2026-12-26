@@ -764,7 +764,7 @@ mod tests {
 
     #[test]
     fn script_channel_substitution() {
-        let channels = TestChannels { text: 101, general: 102, voice: 103, voice2: Some(104) };
+        let channels = TestChannels { text: 101, general: 102, voice: 103, voice2: Some(104), activity: None };
         let script = "click @chat; select $TEXTE\ntext $GENERAL;$VOCAL $TEXTE  ";
         assert_eq!(script_lines(script, || Some(channels)).unwrap(), ["click @chat", "select 101", "text 102;103 101  "]);
         assert!(script_lines(script, || None).is_err());
