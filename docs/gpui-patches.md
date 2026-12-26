@@ -1021,3 +1021,8 @@ Rev: `5ca1e8fb8` (`gpui-svg-blur` branch of origin), on top of `e3a3b9087`.
 - **Measure** (demo backend, Xvfb and llvmpipe, 1280×800, 40 invisible presence updates a second, CPU of one core over 30 s). Debug build: 598 % before, 89 % after, all of it on the main thread. Release build after: 48 %. At rest without events: 0.4 % before and after (debug).
 - **Left.** The view is still laid out and painted on every event.
 - **Tests.** `crates/phoenix-ui-kit/tests/identical_frames.rs`.
+
+## 34. Wayland keyboard events before a keymap (`vendor/gpui-pre-linux`, `src/linux/wayland/client.rs`)
+
+- **Cause.** `wl_keyboard::Event::Modifiers` and `Key` unwrapped `keymap_state`, which is only set once the compositor sends a keymap. A seat whose keyboard has none (left by a virtual keyboard) crashed the app at start.
+- **What.** Both events are ignored until a keymap arrives.
