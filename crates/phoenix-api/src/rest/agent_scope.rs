@@ -348,6 +348,8 @@ mod tests {
         let post = |channels: &TestChannels, path: &str, body: &Value| allows_in(Some(channels), &Method::POST, path, Some(body));
         let path = "/oauth2/authorize?client_id=42&response_type=code&scope=identify&state=";
         assert!(post(&test, path, &body));
+        let installed = json!({ "permissions": "0", "authorize": true, "integration_type": 1, "location_context": {} });
+        assert!(post(&test, "/oauth2/authorize?client_id=42&response_type=code&scope=identify%20applications.commands&state=", &installed));
         assert!(!post(&FIXTURE, path, &body));
         assert!(!allows_in(None, &Method::POST, path, Some(&body)));
         for refused in [

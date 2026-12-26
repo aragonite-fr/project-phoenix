@@ -12,6 +12,12 @@ NAME="discord-phoenix-$VERSION-linux-$ARCH"
 
 FHS="$WORK/fhs/usr"
 install -Dm755 "$BIN" "$FHS/bin/discord-phoenix"
+HELPER="$(dirname "$BIN")/phoenix-activity"
+RECOMMENDS=""
+if [ -f "$HELPER" ]; then
+  install -Dm755 "$HELPER" "$FHS/bin/phoenix-activity"
+  RECOMMENDS=$'\nRecommends: libwebkit2gtk-4.1-0'
+fi
 install -Dm644 "$HERE/discord-phoenix.desktop" "$FHS/share/applications/discord-phoenix.desktop"
 if [ -f "$ICON" ]; then
   install -Dm644 "$ICON" "$FHS/share/icons/hicolor/512x512/apps/$ICON_NAME.png"
@@ -40,7 +46,7 @@ Maintainer: Discord Phoenix contributors <noreply@github.com>
 Homepage: https://github.com/RoxasYTB/project-phoenix
 Section: net
 Priority: optional
-Depends: libc6, libxkbcommon0, libxkbcommon-x11-0, libwayland-client0, libvulkan1, libxcb1, libfontconfig1, libasound2 | libasound2t64, libssl3 | libssl3t64
+Depends: libc6, libxkbcommon0, libxkbcommon-x11-0, libwayland-client0, libvulkan1, libxcb1, libfontconfig1, libasound2 | libasound2t64, libssl3 | libssl3t64$RECOMMENDS
 Description: Unofficial native Discord client
  GPU-accelerated desktop client written in Rust with GPUI.
  Not affiliated with or endorsed by Discord Inc.

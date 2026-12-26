@@ -117,6 +117,7 @@ struct Inner {
     automod: automod_mock::State,
     writes: writes_mock::State,
     activity_calls: Vec<String>,
+    activity_bodies: Vec<serde_json::Value>,
 }
 
 impl Inner {
@@ -147,6 +148,10 @@ impl MockBackend {
 
     pub fn activity_calls(&self) -> Vec<String> {
         self.inner.lock().map(|i| i.activity_calls.clone()).unwrap_or_default()
+    }
+
+    pub fn activity_bodies(&self) -> Vec<serde_json::Value> {
+        self.inner.lock().map(|i| i.activity_bodies.clone()).unwrap_or_default()
     }
 
     fn record_activity(&self, call: String) {
@@ -500,6 +505,7 @@ impl MockBackend {
                 automod: Default::default(),
                 writes: Default::default(),
                 activity_calls: Vec::new(),
+                activity_bodies: Vec::new(),
             })),
             latency: Duration::from_millis(120),
         }
@@ -1433,8 +1439,11 @@ impl Backend for MockBackend {
         self.record_activity(format!("leave {} {location} {instance}", application.0));
         Box::pin(async { Ok(()) })
     }
-    fn activity_authorize(&self, path: String, _body: serde_json::Value) -> BoxFuture<String> {
+    fn activity_authorize(&self, path: String, body: serde_json::Value) -> BoxFuture<String> {
         self.record_activity(format!("authorize {path}"));
+        if let Ok(mut i) = self.inner.lock() {
+            i.activity_bodies.push(body);
+        }
         Box::pin(async { Ok("mock-code".to_owned()) })
     }
     fn activity_authenticate(&self, _access_token: String) -> BoxFuture<serde_json::Value> {

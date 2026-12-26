@@ -252,8 +252,9 @@ A box is checked only after the full path below. No shortcuts.
   - [x] Playback (send, VOICE_CHANNEL_EFFECT_SEND, soundboard volume and per-user mute, tile ring and emoji effect)
 - [ ] 🔴 Embedded activities and voice effects (50%). Files: `ui/call_activity.rs`, `ui/chat/app_launcher.rs`. Parity: [docs/parity/activities.md](parity/activities.md)
   - [x] Activity shelf (launcher) from `GET /activities/shelf`
-  - [x] Running activity tile from the gateway, « Rejoindre » opens the channel in the browser
-  - [ ] Running an activity inside Phoenix (needs a web view, see activities.md)
+  - [x] Running activity tile from the gateway, « Rejoindre » joins it in the `phoenix-activity` window (browser without the helper)
+  - [x] Running an activity in a separate window (`phoenix-activity`, see activities.md)
+  - [ ] Shipping the helper in the releases
   - [ ] Voice effects (native media engine, no JS reference)
 
 ### Settings (78%)

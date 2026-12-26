@@ -142,7 +142,7 @@ red broken, grey missing.
 
 **Known gaps**
 - Receiving other people's camera and streams has not been checked with a second account yet.
-- Activities cannot run inside the client: there is no web view.
+- Activities open in a separate window run by the `phoenix-activity` helper (tried on Linux with one activity). The releases do not ship it yet: without it, activities open in the browser.
 - Account changes (email, phone, password, username, 2FA), moderation, server management and purchases are off by default.
   They only go through when "Allow protected actions" is turned on in Settings > Developer.
 

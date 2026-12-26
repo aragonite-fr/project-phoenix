@@ -413,7 +413,7 @@ impl PhoenixApp {
         let body = serde_json::json!({
             "permissions": "0",
             "authorize": true,
-            "integration_type": 0,
+            "integration_type": u8::from(scopes.iter().any(|s| s == "applications.commands")),
             "location_context": {
                 "guild_id": self.channel_guild(channel).map_or("10000".to_owned(), |g| g.0.to_string()),
                 "channel_id": channel.0.to_string(),
@@ -820,6 +820,31 @@ mod tests {
         let heard = page.heard();
         assert_eq!(heard, [serde_json::json!({"cmd": "AUTHORIZE", "data": {"code": "mock-code"}, "evt": null, "nonce": "a"})]);
         assert_eq!(activity_consent::shown(), None);
+    }
+
+    #[gpui::test]
+    fn the_commands_scope_authorizes_a_user_install(cx: &mut gpui::TestAppContext) {
+        let page = Page::open(cx);
+        let (guild, channel) = page
+            .window
+            .update(cx, |app, _, _| {
+                let channel = app.vc.voice_channel.unwrap();
+                (app.channel_guild(channel).unwrap().0.to_string(), channel.0.to_string())
+            })
+            .unwrap();
+        for frame in [AUTHORIZE.to_owned(), AUTHORIZE.replace("\"guilds\"", "\"applications.commands\"")] {
+            page.say(cx, &frame);
+            page.decide(cx, true);
+        }
+        let body = |integration: u8| {
+            serde_json::json!({
+                "permissions": "0",
+                "authorize": true,
+                "integration_type": integration,
+                "location_context": { "guild_id": guild, "channel_id": channel, "channel_type": 2 },
+            })
+        };
+        assert_eq!(page.backend.activity_bodies(), [body(0), body(1)]);
     }
 
     #[gpui::test]
