@@ -807,6 +807,27 @@ impl RestClient {
         Ok(serde_json::from_slice(&bytes)?)
     }
 
+    pub async fn application_authorization(&self, access_token: &str) -> Result<Value> {
+        const PATH: &str = "/oauth2/@me";
+        if let Some(err) = crate::offline::refusal(&Method::GET, PATH) {
+            return Err(err);
+        }
+        let mut bearer = HeaderValue::from_str(&format!("Bearer {access_token}")).map_err(|_| guard::blocked(&Method::GET, "/oauth2/@me (invalid token)"))?;
+        bearer.set_sensitive(true);
+        let client = net::builder().redirect(net::redirect::Policy::none()).build()?;
+        let response = client
+            .get(format!("{}{PATH}", self.inner.base))
+            .header(net::header::AUTHORIZATION, bearer)
+            .header(net::header::USER_AGENT, self.inner.props.user_agent())
+            .send()
+            .await?;
+        let status = response.status();
+        if !status.is_success() {
+            return Err(Error::Api { status: status.as_u16(), body: Box::default(), raw: String::new() });
+        }
+        Ok(serde_json::from_slice(&response.bytes().await?)?)
+    }
+
     pub async fn request_json_with(&self, method: Method, path: &str, body: Option<Value>, extra: &[(&'static str, String)]) -> Result<Value> {
         let body = body.map(Body::Json).unwrap_or(Body::None);
         let (_, bytes) = self.raw_with(method, path, body, 0, extra).await?;

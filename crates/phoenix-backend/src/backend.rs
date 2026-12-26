@@ -658,6 +658,12 @@ pub trait Backend: Send + Sync + 'static {
     fn activity_proxy_ticket(&self, _application: Id) -> BoxFuture<Option<String>> {
         Box::pin(async { Ok(None) })
     }
+    fn activity_authorize(&self, _path: String, _body: serde_json::Value) -> BoxFuture<String> {
+        Box::pin(async { Err(BackendError("activities unavailable".into())) })
+    }
+    fn activity_authenticate(&self, _access_token: String) -> BoxFuture<serde_json::Value> {
+        Box::pin(async { Err(BackendError("activities unavailable".into())) })
+    }
     fn channel_summaries(&self, _channel: Id) -> BoxFuture<serde_json::Value> {
         Box::pin(async { Ok(serde_json::Value::Null) })
     }

@@ -244,6 +244,24 @@ fn activity(test: &TestChannels, seg: &[&str], body: Option<&Value>) -> bool {
     }
 }
 
+const CONSENT_KEYS: &[&str] = &["client_id", "response_type", "scope", "state", "prompt", "code_challenge", "code_challenge_method"];
+
+fn consent(test: &TestChannels, query: &str, body: Option<&Value>) -> bool {
+    let Some(app) = test.activity else { return false };
+    let Some(body) = body else { return false };
+    let mut seen = Vec::new();
+    let mut ours = false;
+    for pair in query.split('&') {
+        let Some((key, value)) = pair.split_once('=') else { return false };
+        if !CONSENT_KEYS.contains(&key) || seen.contains(&key) || value.contains('#') {
+            return false;
+        }
+        seen.push(key);
+        ours |= key == "client_id" && id(value) == Some(app);
+    }
+    ours && keys_within(Some(body), &["permissions", "authorize", "integration_type", "location_context"]) && body.get("permissions").and_then(Value::as_str) == Some("0")
+}
+
 pub fn allows(method: &Method, path: &str, body: Option<&Value>) -> bool {
     allows_in(channels().as_ref(), method, path, body)
 }
@@ -252,6 +270,7 @@ fn allows_in(channels: Option<&TestChannels>, method: &Method, path: &str, body:
     if *method == Method::GET {
         return true;
     }
+    let query = path.split_once('?').map_or("", |(_, q)| q);
     let path = path.split(['?', '#']).next().unwrap_or_default();
     let seg: Vec<&str> = path.strip_prefix('/').unwrap_or(path).split('/').collect();
     if seg.iter().any(|s| s.is_empty() || *s == "." || *s == "..") {
@@ -273,6 +292,7 @@ fn allows_in(channels: Option<&TestChannels>, method: &Method, path: &str, body:
         ["streams", key, "preview"] => post && key.split(':').any(|p| id(p) == Some(test.voice)),
         ["guilds", g, "members", "supplemental"] => post && id(g).is_some(),
         ["activities" | "applications", ..] => post && activity(test, &seg, body),
+        ["oauth2", "authorize"] => post && consent(test, query, body),
         _ => false,
     }
 }
@@ -319,6 +339,31 @@ mod tests {
 
     fn obj(pairs: &[(&str, Value)]) -> Value {
         Value::Object(pairs.iter().map(|(k, v)| ((*k).to_owned(), v.clone())).collect())
+    }
+
+    #[test]
+    fn consent_is_only_allowed_for_the_test_activity() {
+        let test = TestChannels { activity: Some(42), ..FIXTURE };
+        let body = json!({ "permissions": "0", "authorize": true, "integration_type": 0, "location_context": {} });
+        let post = |channels: &TestChannels, path: &str, body: &Value| allows_in(Some(channels), &Method::POST, path, Some(body));
+        let path = "/oauth2/authorize?client_id=42&response_type=code&scope=identify&state=";
+        assert!(post(&test, path, &body));
+        assert!(!post(&FIXTURE, path, &body));
+        assert!(!allows_in(None, &Method::POST, path, Some(&body)));
+        for refused in [
+            "/oauth2/authorize",
+            "/oauth2/authorize?client_id=43&scope=identify",
+            "/oauth2/authorize?client_id=42&client_id=43",
+            "/oauth2/authorize?client_id=43&client_id=42",
+            "/oauth2/authorize?client_id=42&client%5Fid=43",
+            "/oauth2/authorize?client_id=42&guild_id=5",
+            "/oauth2/authorize/x?client_id=42",
+        ] {
+            assert!(!post(&test, refused, &body), "{refused}");
+        }
+        assert!(!post(&test, path, &json!({ "permissions": "8", "authorize": true })));
+        assert!(!post(&test, path, &json!({ "permissions": "0", "guild_id": "5" })));
+        assert!(!allows_in(Some(&test), &Method::DELETE, path, Some(&body)));
     }
 
     #[test]

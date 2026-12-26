@@ -1910,6 +1910,12 @@ impl Backend for DiscordBackend {
     fn activity_proxy_ticket(&self, application: Id) -> BoxFuture<Option<String>> {
         self.with_session(move |_, s| async move { activities::proxy_ticket(&s.rest, application).await.map_err(api_err) })
     }
+    fn activity_authorize(&self, path: String, body: serde_json::Value) -> BoxFuture<String> {
+        self.with_session(move |_, s| async move { activities::authorize(&s.rest, &path, body).await })
+    }
+    fn activity_authenticate(&self, access_token: String) -> BoxFuture<serde_json::Value> {
+        self.with_session(move |_, s| async move { s.rest.application_authorization(&access_token).await.map_err(api_err) })
+    }
     fn activity_shelf(&self, guild: Option<Id>) -> BoxFuture<serde_json::Value> {
         self.with_session(move |_, s| async move {
             let path = match guild {

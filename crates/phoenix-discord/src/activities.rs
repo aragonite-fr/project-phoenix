@@ -11,6 +11,7 @@ use serde_json::{Value, json};
 use tokio::sync::broadcast::{self, error::RecvError};
 
 pub(crate) const LAUNCH_WAIT: Duration = Duration::from_secs(10);
+const MAX_CODE: usize = 2048;
 
 static UPDATES: LazyLock<broadcast::Sender<Value>> = LazyLock::new(|| broadcast::channel(64).0);
 
@@ -101,6 +102,20 @@ pub(crate) async fn proxy_ticket(rest: &RestClient, application: Id) -> Result<O
     }
 }
 
+fn redirect_code(location: &str) -> Option<String> {
+    let url = reqwest::Url::parse(location).ok()?;
+    let code = url.query_pairs().find(|(key, _)| key == "code")?.1.into_owned();
+    (!code.is_empty() && code.len() <= MAX_CODE).then_some(code)
+}
+
+pub(crate) async fn authorize(rest: &RestClient, path: &str, body: Value) -> Result<String, BackendError> {
+    if !path.starts_with("/oauth2/authorize?client_id=") {
+        return Err(BackendError("invalid authorization request".into()));
+    }
+    let reply = post(rest, path, body).await?;
+    reply.get("location").and_then(Value::as_str).and_then(redirect_code).ok_or_else(|| BackendError("the authorization returned no code".into()))
+}
+
 #[cfg(test)]
 mod tests {
     use std::sync::Arc;
@@ -181,6 +196,44 @@ mod tests {
         let (tx, rx) = broadcast::channel(8);
         let (rest, _) = server("403 Forbidden", r#"{"message":"Missing Permissions","code":50013}"#, tx.clone(), vec![event("s", "42", "3")]).await;
         assert!(launch(&rest, rx, "s", None, Id(3), Id(42), LAUNCH_WAIT).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn authorization_returns_only_the_code_of_the_redirect() {
+        let (tx, _rx) = broadcast::channel(8);
+        let (rest, seen) = server("200 OK", r#"{"location":"https://app.example/cb?code=c0de&state=s&access_token=other"}"#, tx.clone(), Vec::new()).await;
+        let path = "/oauth2/authorize?client_id=42&response_type=code&scope=identify";
+        assert_eq!(authorize(&rest, path, json!({"authorize": true})).await.unwrap(), "c0de");
+        assert_eq!(*seen.lock(), [format!(r#"POST {path} {{"authorize":true}}"#)]);
+        assert!(authorize(&rest, "/users/@me", json!({})).await.is_err());
+        for reply in [r#"{}"#, r#"{"location":"https://app.example/cb?error=access_denied"}"#, r#"{"location":"nonsense"}"#] {
+            let (rest, _) = server("200 OK", reply, tx.clone(), Vec::new()).await;
+            assert!(authorize(&rest, path, json!({})).await.is_err(), "{reply}");
+        }
+    }
+
+    #[tokio::test]
+    async fn authentication_never_sends_the_account_credentials() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let head = tokio::spawn(async move {
+            let (mut sock, _) = listener.accept().await.unwrap();
+            let mut chunk = [0u8; 4096];
+            let n = sock.read(&mut chunk).await.unwrap();
+            let reply = r#"{"scopes":["identify"]}"#;
+            let response = format!("HTTP/1.1 200 OK\r\ncontent-type: application/json\r\nconnection: close\r\ncontent-length: {}\r\n\r\n{reply}", reply.len());
+            sock.write_all(response.as_bytes()).await.unwrap();
+            String::from_utf8_lossy(&chunk[..n]).to_ascii_lowercase()
+        });
+        let rest = RestClient::with_base(Some("account-token".into()), phoenix_api::ClientProperties::linux_desktop(), base);
+        let reply = rest.application_authorization("app-token").await.unwrap();
+        assert_eq!(reply["scopes"][0], "identify");
+        let head = head.await.unwrap();
+        assert!(head.starts_with("get /oauth2/@me "), "{head}");
+        assert!(head.contains("authorization: bearer app-token"), "{head}");
+        for secret in ["account-token", "cookie:", "x-super-properties", "x-fingerprint"] {
+            assert!(!head.contains(secret), "{secret}: {head}");
+        }
     }
 
     #[tokio::test]

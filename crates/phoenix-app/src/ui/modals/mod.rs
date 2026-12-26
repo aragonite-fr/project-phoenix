@@ -1,6 +1,7 @@
 pub mod accept_invite;
 pub mod add_account;
 pub mod account_edit;
+pub mod activity_consent;
 pub mod accounts;
 pub mod app_install;
 #[cfg(test)]

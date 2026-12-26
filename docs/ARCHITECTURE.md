@@ -36,43 +36,6 @@ graph BT
   phoenix_actions --> phoenix_host
   phoenix_actions --> phoenix_i18n
   phoenix_actions --> phoenix_model
-  phoenix_app --> phoenix_actions
-  phoenix_app --> phoenix_api
-  phoenix_app --> phoenix_automation
-  phoenix_app --> phoenix_backend
-  phoenix_app --> phoenix_base
-  phoenix_app --> phoenix_captcha
-  phoenix_app --> phoenix_chat_ui
-  phoenix_app --> phoenix_desktop
-  phoenix_app --> phoenix_discord
-  phoenix_app --> phoenix_forum_ui
-  phoenix_app --> phoenix_home_ui
-  phoenix_app --> phoenix_host
-  phoenix_app --> phoenix_i18n
-  phoenix_app --> phoenix_inbox_ui
-  phoenix_app --> phoenix_login_ui
-  phoenix_app --> phoenix_media
-  phoenix_app --> phoenix_members_ui
-  phoenix_app --> phoenix_menus_ui
-  phoenix_app --> phoenix_mock
-  phoenix_app --> phoenix_modals_ui
-  phoenix_app --> phoenix_model
-  phoenix_app --> phoenix_moderation_ui
-  phoenix_app --> phoenix_nav_ui
-  phoenix_app --> phoenix_pickers_ui
-  phoenix_app --> phoenix_profile_ui
-  phoenix_app --> phoenix_search_ui
-  phoenix_app --> phoenix_server_pages_ui
-  phoenix_app --> phoenix_settings_ui
-  phoenix_app --> phoenix_shell_ui
-  phoenix_app --> phoenix_shop_ui
-  phoenix_app --> phoenix_spell
-  phoenix_app --> phoenix_text
-  phoenix_app --> phoenix_theme
-  phoenix_app --> phoenix_ui_kit
-  phoenix_app --> phoenix_voice
-  phoenix_app --> phoenix_voice_session
-  phoenix_app --> phoenix_voice_ui
   phoenix_automation --> phoenix_api
   phoenix_automation --> phoenix_ui_kit
   phoenix_backend --> phoenix_api
@@ -372,7 +335,10 @@ graph BT
   phoenix_voice_ui --> phoenix_ui_kit
   phoenix_voice_ui --> phoenix_voice
   phoenix_voice_ui --> phoenix_voice_session
+  phoenix_app --> everything["every other crate"]
 ```
+
+`phoenix-app` depends on every other crate below it, so its edges are left out of the diagram.
 
 ## Crates
 
@@ -382,19 +348,19 @@ Line counts are lines of Rust under each crate's `src/` (or the whole crate when
 
 Embedded activities (Discord Embedded App SDK) shown in a separate web view window, run as its own process.
 
-About 1,210 lines.
+About 1,228 lines.
 
 **Contents**
 
-`lib.rs`: the library, without any interface. `protocol.rs`: the JSON lines exchanged with the application and the RPC messages `[opcode, data]` (0 HANDSHAKE, 1 FRAME, 2 CLOSE, 3 HELLO), with size and rate limits. `rpc.rs`: the state machine of the Embedded App SDK protocol; it takes the RPC messages of the page and the facts given by the application, and returns the messages to send back and the requests the application has to decide (authorize, authenticate, activity, external link). Each request carries a number given by the session, used to reply; a repeated or refused handshake and a close return the pending numbers as cancelled. Other commands are refused. It is not yet connected to the application. `url.rs`: `launch_url` and `navigation_allowed`. `host.rs`: the `Command` the application uses to start the window with a cleared environment and an allow list. `shim.js`: injected in the page, which is loaded at the top level, so `window.parent.postMessage` reaches the host. `main.rs` (feature `webview`, off by default): the window process, `tao` with `engine_webkit.rs` (Linux, `webkit2gtk`, because the sandbox has to be set before `wry` can give access to the web context) or `engine_wry.rs` (Windows and macOS).
+`lib.rs`: the library, without any interface. `protocol.rs`: the JSON lines exchanged with the application and the RPC messages `[opcode, data]` (0 HANDSHAKE, 1 FRAME, 2 CLOSE, 3 HELLO), with size and rate limits. `rpc.rs`: the state machine of the Embedded App SDK protocol; it takes the RPC messages of the page and the facts given by the application, and returns the messages to send back and the requests the application has to decide (authorize, authenticate, activity, external link). Each request carries a number given by the session, used to reply; a repeated or refused handshake and a close return the pending numbers as cancelled. Other commands are refused. The application (`phoenix-app/src/activity.rs`) runs one window at a time, answers the read commands, shows a consent dialog before any authorization (only the returned code goes back to the page), checks the application token of `AUTHENTICATE` with a separate HTTP client, and refuses external links. `SEND_ANALYTICS_EVENT` and `CAPTURE_LOG` succeed without sending anything. `url.rs`: `launch_url` and `navigation_allowed`. `host.rs`: the `Command` the application uses to start the window with a cleared environment and an allow list. `shim.js`: injected in the page, which is loaded at the top level, so `window.parent.postMessage` reaches the host. `main.rs` (feature `webview`, off by default): the window process, `tao` with `engine_webkit.rs` (Linux, `webkit2gtk`, because the sandbox has to be set before `wry` can give access to the web context) or `engine_wry.rs` (Windows and macOS).
 
-Depends on: no Phoenix crate. Used by: nothing. [README](../crates/phoenix-activity/README.md)
+Depends on: no Phoenix crate. Used by: `phoenix-app`. [README](../crates/phoenix-activity/README.md)
 
 ### `phoenix-api`
 
 Talks to Discord as a user account: REST client with per-route rate limiting and backoff, the main gateway (zlib/zstd transport, events, commands), the wire models and an in-memory cache. Knows nothing about GPUI.
 
-About 21,499 lines.
+About 21,565 lines.
 
 **Contents**
 
@@ -478,7 +444,7 @@ Depends on: `phoenix-api`, `phoenix-base`, `phoenix-i18n`, `phoenix-model`, `pho
 
 The contract between the UI and Discord: the `Backend` trait and `AppEvent` enum, state slices kept by the app, pure reducers, and the shared data types used as component props.
 
-About 9,209 lines.
+About 9,215 lines.
 
 **Contents**
 
@@ -502,7 +468,7 @@ Depends on: `phoenix-api`, `phoenix-base`, `phoenix-model`, `phoenix-text`, `pho
 
 The real Discord implementation of `Backend`: drives phoenix-api and phoenix-voice, keeps the message store and caches, converts gateway events into `AppEvent`s and executes UI actions and commands.
 
-About 12,870 lines.
+About 12,949 lines.
 
 **Contents**
 
@@ -606,7 +572,7 @@ Depends on: `phoenix-api`, `phoenix-backend`, `phoenix-base`, `phoenix-i18n`, `p
 
 Offline demo backend and demo data (the "Phoenix Démo" account): a `Backend` that answers from local fixtures, used for screenshots, tests and the shared MCP instance.
 
-About 7,387 lines.
+About 7,415 lines.
 
 **Contents**
 
@@ -789,7 +755,7 @@ Depends on: `phoenix-api`, `phoenix-backend`, `phoenix-base`, `phoenix-host`, `p
 
 Voice and call UI components: call view layout, call toasts, activities, Go Live, voice effects and the voice panel pieces (icons, layout box, speaking rings, connection and privacy popout bodies).
 
-About 12,407 lines.
+About 12,405 lines.
 
 **Contents**
 
@@ -827,7 +793,7 @@ Depends on: `phoenix-api`, `phoenix-backend`, `phoenix-base`, `phoenix-desktop`,
 
 Chat view components: message rows, reactions and burst reactions, replies, forwards, spoilers, files and upload previews, video player, voice messages, composer pieces, skeletons, the chat state and the unread and mention pills of the channel list (`channel_unread_bar.rs`, generic over `host::UnreadBarHost`).
 
-About 38,563 lines.
+About 38,566 lines.
 
 **Contents**
 
@@ -1003,13 +969,13 @@ Depends on: `phoenix-backend`, `phoenix-base`, `phoenix-chat-ui`, `phoenix-home-
 
 The desktop application and the only binary: `PhoenixApp`, the window, `AppHost` implementation, event handling and render root, plus every UI module not yet moved to a feature crate (see docs/REFACTOR_PLAN.md).
 
-About 27,017 lines.
+About 28,052 lines.
 
 **Contents**
 
 `app.rs` (`PhoenixApp`, `handle_event`), `app/render.rs`, `host.rs` (`impl AppHost`), `ui/` (remaining views), `actions/`, `commands/`, `automation.rs` (`impl AutomationHost`, tools in `phoenix-automation`), `voice/`, `notifications/`, `tray/`, `deeplink/`, `updater.rs`, `tools/` (render examples are in `phoenix-shots`). Also `slices.rs` (`impl Slices` and `UiSlices`), `host/` (rail, forum, keybind and shared host impls), `auth/` (login gate, QR and MFA flow), `shortcuts.rs` and `shortcuts/` (key bindings, Escape and message shortcuts, help overlay), `desktop_host.rs` (`impl DesktopHost`), `clips.rs`, `streamer.rs` and `sounds.rs` (host impls and re-exports from `phoenix-voice-ui` and `phoenix-desktop`), `app_menu.rs` (macOS app menu), `assets.rs` (app icon and asset source), `fonts.rs` (name and role name text with gradients), `presence.rs` (profile popout requests), `history_ui.rs` (inline layout choice), `keybinds.rs` (keybind editing), `tts.rs` (text to speech of messages), `demo_account.rs` (offline demo account), `diagnostics.rs` (version line and diagnostics), `hwaccel.rs` (hardware acceleration pref and GPU selection at startup), `local_update.rs`.
 
-Depends on: `phoenix-actions`, `phoenix-api`, `phoenix-automation`, `phoenix-backend`, `phoenix-base`, `phoenix-captcha`, `phoenix-chat-ui`, `phoenix-desktop`, `phoenix-discord`, `phoenix-forum-ui`, `phoenix-home-ui`, `phoenix-host`, `phoenix-i18n`, `phoenix-inbox-ui`, `phoenix-login-ui`, `phoenix-media`, `phoenix-members-ui`, `phoenix-menus-ui`, `phoenix-mock`, `phoenix-modals-ui`, `phoenix-model`, `phoenix-moderation-ui`, `phoenix-nav-ui`, `phoenix-pickers-ui`, `phoenix-profile-ui`, `phoenix-search-ui`, `phoenix-server-pages-ui`, `phoenix-settings-ui`, `phoenix-shell-ui`, `phoenix-shop-ui`, `phoenix-spell`, `phoenix-text`, `phoenix-theme`, `phoenix-ui-kit`, `phoenix-voice`, `phoenix-voice-session`, `phoenix-voice-ui`. Used by: nothing. Dev-dependency of: `phoenix-shots`. [README](../crates/phoenix-app/README.md)
+Depends on: `phoenix-actions`, `phoenix-activity`, `phoenix-api`, `phoenix-automation`, `phoenix-backend`, `phoenix-base`, `phoenix-captcha`, `phoenix-chat-ui`, `phoenix-desktop`, `phoenix-discord`, `phoenix-forum-ui`, `phoenix-home-ui`, `phoenix-host`, `phoenix-i18n`, `phoenix-inbox-ui`, `phoenix-login-ui`, `phoenix-media`, `phoenix-members-ui`, `phoenix-menus-ui`, `phoenix-mock`, `phoenix-modals-ui`, `phoenix-model`, `phoenix-moderation-ui`, `phoenix-nav-ui`, `phoenix-pickers-ui`, `phoenix-profile-ui`, `phoenix-search-ui`, `phoenix-server-pages-ui`, `phoenix-settings-ui`, `phoenix-shell-ui`, `phoenix-shop-ui`, `phoenix-spell`, `phoenix-text`, `phoenix-theme`, `phoenix-ui-kit`, `phoenix-voice`, `phoenix-voice-session`, `phoenix-voice-ui`. Used by: nothing. Dev-dependency of: `phoenix-shots`. [README](../crates/phoenix-app/README.md)
 
 ### `phoenix-shots`
 

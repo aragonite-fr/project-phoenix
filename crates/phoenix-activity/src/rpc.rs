@@ -298,6 +298,7 @@ impl Session {
             }
             "GET_ACTIVITY_INSTANCE_CONNECTED_PARTICIPANTS" => Answer::Data(json!({ "participants": self.facts.participants })),
             "USER_SETTINGS_GET_LOCALE" => Answer::Data(json!({ "locale": self.facts.locale })),
+            "SEND_ANALYTICS_EVENT" | "CAPTURE_LOG" => Answer::Data(Value::Null),
             "AUTHORIZE" => authorize(self.app_id, args).map_or(invalid, Answer::Ask),
             "AUTHENTICATE" => match text(&args["access_token"]) {
                 Some(access_token) if !access_token.is_empty() => Answer::Ask(Request::Authenticate { access_token }),
@@ -346,7 +347,7 @@ fn authorize(app_id: u64, args: &Value) -> Option<Request> {
         return None;
     }
     let scopes = args["scope"].as_array().filter(|s| !s.is_empty() && s.len() <= MAX_SCOPES)?;
-    let scopes = scopes.iter().map(|s| s.as_str().filter(|s| s.len() <= MAX_NAME).map(str::to_owned)).collect::<Option<Vec<_>>>()?;
+    let scopes = scopes.iter().map(|s| s.as_str().filter(|s| scope_name(s)).map(str::to_owned)).collect::<Option<Vec<_>>>()?;
     Some(Request::Authorize {
         scopes,
         state: optional_text(&args["state"])?,
@@ -354,6 +355,10 @@ fn authorize(app_id: u64, args: &Value) -> Option<Request> {
         code_challenge: optional_text(&args["code_challenge"])?,
         code_challenge_method: optional_text(&args["code_challenge_method"])?,
     })
+}
+
+fn scope_name(scope: &str) -> bool {
+    !scope.is_empty() && scope.len() <= MAX_NAME && scope.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'.' | b'_' | b'-'))
 }
 
 fn set_activity(args: &Value) -> Option<Request> {
@@ -488,11 +493,24 @@ mod tests {
     #[test]
     fn other_commands_are_refused() {
         let mut session = ready();
-        for cmd in ["GET_GUILDS", "SELECT_VOICE_CHANNEL", "CAPTURE_LOG", "START_PURCHASE", "DISPATCH"] {
+        for cmd in ["GET_GUILDS", "SELECT_VOICE_CHANNEL", "START_PURCHASE", "DISPATCH"] {
             let data = sent(feed(&mut session, &format!(r#"[1,{{"cmd":"{cmd}","args":{{}},"nonce":"n"}}]"#)));
             assert_eq!((data["cmd"].as_str(), data["evt"].as_str(), data["data"]["code"].as_u64()), (Some(cmd), Some("ERROR"), Some(4002)));
         }
         assert_eq!(feed(&mut session, r#"[1,{"cmd":"GET_CHANNEL"}]"#), vec![]);
+    }
+
+    #[test]
+    fn analytics_and_logs_succeed_without_asking_the_host() {
+        let mut session = ready();
+        for cmd in ["SEND_ANALYTICS_EVENT", "CAPTURE_LOG"] {
+            let data = sent(feed(&mut session, &format!(r#"[1,{{"cmd":"{cmd}","args":{{"message":"m"}},"nonce":"n"}}]"#)));
+            assert_eq!(data, json!({"cmd": cmd, "data": null, "evt": null, "nonce": "n"}));
+        }
+        for scope in ["identify guilds", "", "Identify", "a\\n"] {
+            let frame = format!(r#"[1,{{"cmd":"AUTHORIZE","args":{{"client_id":"42","scope":["{scope}"]}},"nonce":"s"}}]"#);
+            assert_eq!(sent(feed(&mut session, &frame))["evt"], "ERROR", "{scope}");
+        }
     }
 
     #[test]

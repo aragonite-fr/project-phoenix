@@ -123,6 +123,7 @@ pub fn notice(_app: &PhoenixApp, cx: &mut Context<PhoenixApp>) -> Option<gpui::A
 impl PhoenixApp {
     fn reset_for_switch(&mut self, cx: &mut Context<Self>) {
         crate::ui::game_overlay::close(cx);
+        self.activity_stop(cx);
         crate::actions::close_modal();
         self.persist_chat_position();
         self.settings = None;

@@ -5,15 +5,17 @@ use std::process::{Child, ChildStdin, ChildStdout, Stdio};
 use std::sync::mpsc;
 use std::time::Duration;
 
-use futures::channel::mpsc as events;
+use futures::channel::{mpsc as events, oneshot};
 use futures::{SinkExt, StreamExt};
 use gpui::{Context, SharedString};
 use phoenix_activity::protocol::{self, CLOSE, Command, Event, Launch, Rpc};
-use phoenix_activity::rpc::{Facts, Output, Participant, Reply, Request, Session};
+use phoenix_activity::rpc::{Application, Facts, Output, Participant, Reply, Request, Session};
 use phoenix_backend::backend::{ActivityInstance, BackendError, BoxFuture};
+use serde_json::Value;
 
 use crate::app::PhoenixApp;
 use crate::model::{ChannelKind, Id, ImageRef};
+use crate::ui::modals::activity_consent;
 
 const EXIT_POLLS: u32 = 20;
 const EXIT_POLL: Duration = Duration::from_millis(100);
@@ -37,6 +39,8 @@ struct Running {
     name: SharedString,
     instance: Option<(String, String)>,
     window: Option<Window>,
+    consent: Option<u64>,
+    errored: bool,
 }
 
 struct Window {
@@ -108,27 +112,62 @@ fn open_window(program: &Path, launch: Launch, facts: Facts) -> io::Result<(Wind
     Ok((window, receiver))
 }
 
-fn exchange(session: &mut Session, message: &Rpc) -> (Vec<Rpc>, bool) {
-    let mut send = Vec::new();
-    let mut close = false;
+#[derive(Default)]
+struct Exchange {
+    send: Vec<Rpc>,
+    ask: Vec<(u64, Request)>,
+    cancel: Vec<u64>,
+    close: bool,
+}
+
+fn exchange(session: &mut Session, message: &Rpc) -> Exchange {
+    let mut done = Exchange::default();
     for output in session.receive(message) {
         match output {
             Output::Send(rpc) => {
-                close |= rpc.0 == CLOSE;
-                send.push(rpc);
+                done.close |= rpc.0 == CLOSE;
+                done.send.push(rpc);
             }
+            Output::Ask { id, request: request @ (Request::Authorize { .. } | Request::Authenticate { .. }) } => done.ask.push((id, request)),
             Output::Ask { id, request } => {
                 let reply = match request {
                     Request::SetActivity { activity: None } => Reply::ActivitySet,
                     _ => Reply::Refused,
                 };
-                send.extend(session.reply(id, reply));
+                done.send.extend(session.reply(id, reply));
             }
-            Output::Cancel { .. } => {}
-            Output::Close => close = true,
+            Output::Cancel { ids } => done.cancel.extend(ids),
+            Output::Close => done.close = true,
         }
     }
-    (send, close)
+    done
+}
+
+fn authorize_path(application: Id, scopes: &[String], extras: [(&str, Option<String>); 4]) -> String {
+    let encode = phoenix_backend::rest::discovery::encode;
+    let mut path = format!("/oauth2/authorize?client_id={}&response_type=code&scope={}", application.0, encode(&scopes.join(" ")));
+    for (key, value) in extras {
+        if let Some(value) = value {
+            path.push_str(&format!("&{key}={}", encode(&value)));
+        }
+    }
+    path
+}
+
+fn authorization(application: Id, me: Id, reply: &Value) -> Option<Reply> {
+    let app = &reply["application"];
+    if app["id"].as_str() != Some(application.0.to_string().as_str()) {
+        return None;
+    }
+    if reply["user"]["id"].as_str().is_some_and(|id| id != me.0.to_string()) {
+        return None;
+    }
+    let text = |v: &Value| v.as_str().unwrap_or_default().to_owned();
+    Some(Reply::Authenticated {
+        scopes: reply["scopes"].as_array()?.iter().map(|s| s.as_str().map(str::to_owned)).collect::<Option<_>>()?,
+        expires: reply["expires"].as_str()?.to_owned(),
+        application: Application { id: text(&app["id"]), name: text(&app["name"]), description: text(&app["description"]), icon: app["icon"].as_str().map(str::to_owned) },
+    })
 }
 
 fn frame_id() -> String {
@@ -156,7 +195,7 @@ impl PhoenixApp {
         };
         let generation = self.activity_begin(channel, application, name, cx);
         let launch = self.backend.activity_launch(self.channel_guild(channel), channel, application);
-        self.activity_open(generation, program, launch, cx);
+        self.activity_open(generation, channel, program, launch, cx);
     }
 
     pub(crate) fn activity_join(&mut self, application: Id, cx: &mut Context<Self>) {
@@ -187,7 +226,7 @@ impl PhoenixApp {
         let generation = self.activity_begin(channel, application, name, cx);
         let join = self.backend.activity_join(application, instance);
         let launch = Box::pin(async move { join.await.map(|()| ActivityInstance { location, application, activity }) });
-        self.activity_open(generation, program, launch, cx);
+        self.activity_open(generation, channel, program, launch, cx);
     }
 
     fn activity_already_open(&self, channel: Id, application: Id) -> bool {
@@ -203,11 +242,11 @@ impl PhoenixApp {
         self.activity_stop(cx);
         self.activity.generation += 1;
         let generation = self.activity.generation;
-        self.activity.current = Some(Running { generation, channel, application, name, instance: None, window: None });
+        self.activity.current = Some(Running { generation, channel, application, name, instance: None, window: None, consent: None, errored: false });
         generation
     }
 
-    fn activity_open(&mut self, generation: u64, program: PathBuf, launch: BoxFuture<ActivityInstance>, cx: &mut Context<Self>) {
+    fn activity_open(&mut self, generation: u64, channel: Id, program: PathBuf, launch: BoxFuture<ActivityInstance>, cx: &mut Context<Self>) {
         let backend = self.backend.clone();
         cx.spawn(async move |this, cx| {
             let instance = match launch.await {
@@ -218,7 +257,7 @@ impl PhoenixApp {
                 }
             };
             let ticket = backend.activity_proxy_ticket(instance.application).await;
-            let _ = this.update(cx, |app, cx| app.activity_show(generation, &program, instance, ticket, cx));
+            let _ = this.update(cx, |app, cx| app.activity_show(generation, channel, &program, instance, ticket, cx));
         })
         .detach();
     }
@@ -239,6 +278,7 @@ impl PhoenixApp {
     fn activity_show(
         &mut self,
         generation: u64,
+        channel: Id,
         program: &Path,
         instance: ActivityInstance,
         ticket: Result<Option<String>, BackendError>,
@@ -250,14 +290,14 @@ impl PhoenixApp {
             return;
         };
         let Some(running) = self.activity_current(generation) else {
-            let superseded = self.activity.current.as_ref().is_some_and(|r| r.application == application);
+            let superseded = self.activity.current.as_ref().is_some_and(|r| r.application == application && r.channel == channel);
             if !superseded {
                 self.activity_detach(self.activity_leaving(application, location, instance_id), cx);
             }
             return;
         };
         running.instance = Some((location.clone(), instance_id.clone()));
-        let (channel, name) = (running.channel, running.name.clone());
+        let name = running.name.clone();
         let ticket = match ticket {
             Ok(ticket) => ticket,
             Err(e) => {
@@ -297,32 +337,170 @@ impl PhoenixApp {
     }
 
     fn activity_event(&mut self, generation: u64, event: Event, cx: &mut Context<Self>) {
-        let Some(window) = self.activity_current(generation).and_then(|r| r.window.as_mut()) else { return };
+        let Some(running) = self.activity_current(generation) else { return };
+        let Some(window) = running.window.as_mut() else { return };
         match event {
             Event::Opened { sandboxed } => tracing::info!(sandboxed, "activity window opened"),
             Event::Rpc { message } => {
-                let (send, close) = exchange(&mut window.session, &message);
-                for message in send {
+                let done = exchange(&mut window.session, &message);
+                for message in done.send {
                     let _ = window.commands.send(Command::Rpc { message });
                 }
-                if close {
+                self.activity_cancel(generation, &done.cancel, cx);
+                if done.close {
                     self.activity_stop(cx);
+                    return;
+                }
+                for (id, request) in done.ask {
+                    match request {
+                        Request::Authorize { scopes, state, prompt, code_challenge, code_challenge_method } => {
+                            let extras = [("state", state), ("prompt", prompt), ("code_challenge", code_challenge), ("code_challenge_method", code_challenge_method)];
+                            self.activity_authorize(generation, id, scopes, extras, cx);
+                        }
+                        Request::Authenticate { access_token } => self.activity_authenticate(generation, id, access_token, cx),
+                        _ => self.activity_reply(generation, id, Reply::Refused),
+                    }
                 }
             }
             Event::Closed => self.activity_stop(cx),
             Event::Error { reason } => {
+                running.errored = true;
                 tracing::warn!(%reason, "activity window error");
                 self.parity_toast(crate::t!("activity.window_error", reason = reason), cx);
             }
         }
     }
 
-    fn activity_gone(&mut self, generation: u64, cx: &mut Context<Self>) {
-        if self.activity_current(generation).is_none() {
+    fn activity_reply(&mut self, generation: u64, id: u64, reply: Reply) {
+        let Some(window) = self.activity_current(generation).and_then(|r| r.window.as_mut()) else { return };
+        if let Some(message) = window.session.reply(id, reply) {
+            let _ = window.commands.send(Command::Rpc { message });
+        }
+    }
+
+    fn activity_consenting(&mut self, generation: u64, id: u64) -> Option<&mut Running> {
+        self.activity_current(generation).filter(|r| r.consent == Some(id))
+    }
+
+    fn activity_cancel(&mut self, generation: u64, ids: &[u64], cx: &mut Context<Self>) {
+        let Some(running) = self.activity_current(generation) else { return };
+        if running.consent.is_some_and(|id| ids.contains(&id)) {
+            running.consent = None;
+            activity_consent::close();
+            cx.notify();
+        }
+    }
+
+    fn activity_refuse(&mut self, generation: u64, id: u64, error: Option<&BackendError>, cx: &mut Context<Self>) {
+        let Some(running) = self.activity_consenting(generation, id) else { return };
+        running.consent = None;
+        self.activity_reply(generation, id, Reply::Refused);
+        if let Some(error) = error {
+            tracing::warn!(error = error.user_message(), "activity authorization failed");
+            self.parity_toast(crate::t!("activity.window_error", reason = error.user_message()), cx);
+        }
+    }
+
+    fn activity_authorize(&mut self, generation: u64, id: u64, scopes: Vec<String>, extras: [(&'static str, Option<String>); 4], cx: &mut Context<Self>) {
+        let Some(running) = self.activity_current(generation) else { return };
+        if running.consent.is_some() {
+            self.activity_reply(generation, id, Reply::Refused);
             return;
         }
+        running.consent = Some(id);
+        let (application, channel) = (running.application, running.channel);
+        let path = authorize_path(application, &scopes, extras);
+        let body = serde_json::json!({
+            "permissions": "0",
+            "authorize": true,
+            "integration_type": 0,
+            "location_context": {
+                "guild_id": self.channel_guild(channel).map_or("10000".to_owned(), |g| g.0.to_string()),
+                "channel_id": channel.0.to_string(),
+                "channel_type": self.activity_channel_type(channel),
+            },
+        });
+        let info = self.backend.directory_get(path.clone());
+        cx.spawn(async move |this, cx| {
+            let info = info.await;
+            let Ok(Some(decision)) = this.update(cx, |app, cx| app.activity_consent_show(generation, id, application, scopes, info, cx)) else { return };
+            let allowed = decision.await.unwrap_or(false);
+            let Ok(Some(grant)) = this.update(cx, |app, cx| {
+                app.activity_consenting(generation, id)?;
+                if !allowed {
+                    app.activity_refuse(generation, id, None, cx);
+                    return None;
+                }
+                Some(app.backend.activity_authorize(path, body))
+            }) else {
+                return;
+            };
+            let code = grant.await;
+            let _ = this.update(cx, |app, cx| match code {
+                Ok(code) => {
+                    let Some(running) = app.activity_consenting(generation, id) else { return };
+                    running.consent = None;
+                    app.activity_reply(generation, id, Reply::Authorized { code });
+                }
+                Err(e) => app.activity_refuse(generation, id, Some(&e), cx),
+            });
+        })
+        .detach();
+    }
+
+    fn activity_consent_show(
+        &mut self,
+        generation: u64,
+        id: u64,
+        application: Id,
+        scopes: Vec<String>,
+        info: Result<Value, BackendError>,
+        cx: &mut Context<Self>,
+    ) -> Option<oneshot::Receiver<bool>> {
+        self.activity_consenting(generation, id)?;
+        let info = match info {
+            Ok(info) => info,
+            Err(e) => {
+                self.activity_refuse(generation, id, Some(&e), cx);
+                return None;
+            }
+        };
+        let ours = info["application"]["id"].as_str() == Some(application.0.to_string().as_str());
+        let Some(auth) = phoenix_modals_ui::app_install::parse_auth(&info).filter(|a| ours && !a.name.is_empty()) else {
+            self.activity_refuse(generation, id, Some(&BackendError("invalid application".into())), cx);
+            return None;
+        };
+        let decision = activity_consent::open(auth, scopes);
+        cx.defer(|cx| crate::deeplink::focus(None, cx));
+        cx.notify();
+        Some(decision)
+    }
+
+    fn activity_authenticate(&mut self, generation: u64, id: u64, access_token: String, cx: &mut Context<Self>) {
+        let Some(application) = self.activity_current(generation).map(|r| r.application) else { return };
+        let check = self.backend.activity_authenticate(access_token);
+        cx.spawn(async move |this, cx| {
+            let reply = check.await;
+            let _ = this.update(cx, |app, _| {
+                let reply = match reply {
+                    Ok(reply) => authorization(application, app.me.id, &reply),
+                    Err(e) => {
+                        tracing::warn!(error = e.user_message(), "activity authentication failed");
+                        None
+                    }
+                };
+                app.activity_reply(generation, id, reply.unwrap_or(Reply::Refused));
+            });
+        })
+        .detach();
+    }
+
+    fn activity_gone(&mut self, generation: u64, cx: &mut Context<Self>) {
+        let Some(errored) = self.activity_current(generation).map(|r| r.errored) else { return };
         self.activity_stop(cx);
-        self.parity_toast(crate::t!("activity.window_stopped"), cx);
+        if !errored {
+            self.parity_toast(crate::t!("activity.window_stopped"), cx);
+        }
     }
 
     fn activity_leaving(&self, application: Id, location: String, instance: String) -> BoxFuture<()> {
@@ -341,6 +519,9 @@ impl PhoenixApp {
 
     pub(crate) fn activity_take(&mut self) -> Option<BoxFuture<()>> {
         let running = self.activity.current.take()?;
+        if running.consent.is_some() {
+            activity_consent::close();
+        }
         let (location, instance) = running.instance?;
         Some(self.activity_leaving(running.application, location, instance))
     }
@@ -392,6 +573,14 @@ impl PhoenixApp {
             .collect()
     }
 
+    fn activity_channel_type(&self, channel: Id) -> u8 {
+        match self.channels.get(&channel).map(|c| c.kind) {
+            _ if self.channel_guild(channel).is_none() => 1,
+            Some(ChannelKind::Stage) => 13,
+            _ => 2,
+        }
+    }
+
     fn activity_facts(&self, channel: Id, name: &str, users: &[u64]) -> Facts {
         let guild = self.channel_guild(channel);
         let found = self.channels.get(&channel);
@@ -400,11 +589,7 @@ impl PhoenixApp {
             participants: self.activity_participants(guild, users),
             app_name: name.to_owned(),
             channel_name: found.map(|c| c.name.to_string()),
-            channel_type: match found.map(|c| c.kind) {
-                _ if guild.is_none() => 1,
-                Some(ChannelKind::Stage) => 13,
-                _ => 2,
-            },
+            channel_type: self.activity_channel_type(channel),
             locale: phoenix_i18n::locale().to_owned(),
         }
     }
@@ -551,21 +736,162 @@ mod tests {
     }
 
     #[test]
-    fn consent_requests_are_refused_and_a_refused_handshake_closes() {
+    fn links_are_refused_and_a_refused_handshake_closes() {
         let mut ready = session();
-        let (send, close) = exchange(&mut ready, &message(r#"[0,{"v":1,"client_id":"42","frame_id":"f"}]"#));
-        assert!(send.len() == 1 && !close);
+        let done = exchange(&mut ready, &message(r#"[0,{"v":1,"client_id":"42","frame_id":"f"}]"#));
+        assert!(done.send.len() == 1 && !done.close);
         for frame in [
-            r#"[1,{"cmd":"AUTHENTICATE","args":{"access_token":"t"},"nonce":"a"}]"#,
             r#"[1,{"cmd":"OPEN_EXTERNAL_LINK","args":{"url":"https://example.com/"},"nonce":"b"}]"#,
             r#"[1,{"cmd":"SET_ACTIVITY","args":{"activity":{"details":"d"}},"nonce":"c"}]"#,
         ] {
-            let (send, close) = exchange(&mut ready, &message(frame));
-            assert_eq!((send[0].1["evt"].as_str(), close), (Some("ERROR"), false), "{frame}");
+            let done = exchange(&mut ready, &message(frame));
+            assert_eq!((done.send[0].1["evt"].as_str(), done.close), (Some("ERROR"), false), "{frame}");
         }
-        let (send, _) = exchange(&mut ready, &message(r#"[1,{"cmd":"SET_ACTIVITY","args":{"activity":null},"nonce":"d"}]"#));
-        assert!(send[0].1["evt"].is_null());
-        let (send, close) = exchange(&mut session(), &message(r#"[0,{"v":1,"client_id":"43","frame_id":"f"}]"#));
-        assert!(send[0].0 == CLOSE && close);
+        let done = exchange(&mut ready, &message(r#"[1,{"cmd":"SET_ACTIVITY","args":{"activity":null},"nonce":"d"}]"#));
+        assert!(done.send[0].1["evt"].is_null());
+        let done = exchange(&mut session(), &message(r#"[0,{"v":1,"client_id":"43","frame_id":"f"}]"#));
+        assert!(done.send[0].0 == CLOSE && done.close);
+    }
+
+    const AUTHORIZE: &str =
+        r#"[1,{"cmd":"AUTHORIZE","args":{"client_id":"9001","response_type":"code","state":"s t","prompt":"none","scope":["identify","guilds"]},"nonce":"a"}]"#;
+
+    struct Page {
+        backend: Arc<MockBackend>,
+        window: gpui::WindowHandle<PhoenixApp>,
+        generation: u64,
+        commands: mpsc::Receiver<Command>,
+    }
+
+    impl Page {
+        fn open(cx: &mut gpui::TestAppContext) -> Self {
+            let (backend, window, voice) = in_voice(cx);
+            let (sender, commands) = mpsc::channel();
+            let generation = window
+                .update(cx, |app, _, cx| {
+                    let generation = app.activity_begin(voice, Id(9001), "Pixel Garden".into(), cx);
+                    let launch = Launch {
+                        app_id: 9001,
+                        instance_id: "i".into(),
+                        launch_id: "1".into(),
+                        location_id: "gc-1-2".into(),
+                        channel_id: voice.0,
+                        guild_id: app.channel_guild(voice).map(|g| g.0),
+                        frame_id: "f".into(),
+                        proxy_ticket: None,
+                        title: String::new(),
+                    };
+                    let facts = app.activity_facts(voice, "Pixel Garden", &[]);
+                    app.activity_current(generation).unwrap().window = Some(Window { commands: sender, child: None, session: Session::new(&launch, facts) });
+                    generation
+                })
+                .unwrap();
+            let page = Self { backend, window, generation, commands };
+            page.say(cx, r#"[0,{"v":1,"client_id":"9001","frame_id":"f"}]"#);
+            assert_eq!(page.heard().len(), 1);
+            page
+        }
+
+        fn say(&self, cx: &mut gpui::TestAppContext, frame: &str) {
+            let event = Event::Rpc { message: message(frame) };
+            self.window.update(cx, |app, _, cx| app.activity_event(self.generation, event, cx)).unwrap();
+            cx.run_until_parked();
+        }
+
+        fn heard(&self) -> Vec<Value> {
+            self.commands.try_iter().filter_map(|c| match c { Command::Rpc { message } => Some(message.1), _ => None }).collect()
+        }
+
+        fn decide(&self, cx: &mut gpui::TestAppContext, allow: bool) {
+            assert!(activity_consent::decide(allow));
+            cx.run_until_parked();
+        }
+    }
+
+    #[gpui::test]
+    fn nothing_is_authorized_without_a_click_and_the_page_only_gets_the_code(cx: &mut gpui::TestAppContext) {
+        let page = Page::open(cx);
+        page.say(cx, AUTHORIZE);
+        assert_eq!(activity_consent::shown(), Some(("Pixel Garden".into(), vec!["identify".into(), "guilds".into()])));
+        assert!(page.backend.activity_calls().is_empty());
+        assert!(page.heard().is_empty());
+        page.decide(cx, true);
+        assert_eq!(page.backend.activity_calls(), ["authorize /oauth2/authorize?client_id=9001&response_type=code&scope=identify%20guilds&state=s%20t&prompt=none"]);
+        let heard = page.heard();
+        assert_eq!(heard, [serde_json::json!({"cmd": "AUTHORIZE", "data": {"code": "mock-code"}, "evt": null, "nonce": "a"})]);
+        assert_eq!(activity_consent::shown(), None);
+    }
+
+    #[gpui::test]
+    fn refusing_or_closing_the_consent_sends_nothing(cx: &mut gpui::TestAppContext) {
+        let page = Page::open(cx);
+        for close in [false, true] {
+            page.say(cx, AUTHORIZE);
+            if close {
+                crate::actions::close_modal();
+                cx.run_until_parked();
+            } else {
+                page.decide(cx, false);
+            }
+            let heard = page.heard();
+            assert_eq!(heard.len(), 1);
+            assert_eq!(heard[0]["evt"], "ERROR");
+            assert_eq!(activity_consent::shown(), None);
+        }
+        assert!(page.backend.activity_calls().is_empty());
+    }
+
+    #[gpui::test]
+    fn a_second_request_is_refused_and_a_cancel_closes_the_consent(cx: &mut gpui::TestAppContext) {
+        let page = Page::open(cx);
+        page.say(cx, AUTHORIZE);
+        page.say(cx, &AUTHORIZE.replace("\"a\"", "\"b\""));
+        let heard = page.heard();
+        assert_eq!((heard[0]["nonce"].as_str(), heard[0]["evt"].as_str()), (Some("b"), Some("ERROR")));
+        page.say(cx, r#"[0,{"v":1,"client_id":"9001","frame_id":"f"}]"#);
+        assert_eq!(activity_consent::shown(), None);
+        assert_eq!(page.heard().len(), 1);
+        assert!(page.backend.activity_calls().is_empty());
+    }
+
+    #[gpui::test]
+    fn leaving_voice_closes_the_consent_without_authorizing(cx: &mut gpui::TestAppContext) {
+        let page = Page::open(cx);
+        page.say(cx, AUTHORIZE);
+        page.window
+            .update(cx, |app, _, cx| {
+                app.vc.voice_channel = None;
+                cx.notify();
+            })
+            .unwrap();
+        cx.run_until_parked();
+        assert_eq!(activity_consent::shown(), None);
+        assert!(page.backend.activity_calls().is_empty());
+    }
+
+    #[gpui::test]
+    fn a_window_error_is_not_replaced_when_the_program_exits(cx: &mut gpui::TestAppContext) {
+        let page = Page::open(cx);
+        page.window
+            .update(cx, |app, _, cx| {
+                app.activity_event(page.generation, Event::Error { reason: "no display".into() }, cx);
+                let shown = app.parity.toast.clone();
+                app.activity_gone(page.generation, cx);
+                assert_eq!(app.parity.toast, shown);
+                assert!(app.activity.current.is_none());
+            })
+            .unwrap();
+    }
+
+    #[gpui::test]
+    fn authentication_answers_for_the_application_of_the_token(cx: &mut gpui::TestAppContext) {
+        let page = Page::open(cx);
+        page.say(cx, r#"[1,{"cmd":"AUTHENTICATE","args":{"access_token":"app-token"},"nonce":"a"}]"#);
+        let heard = page.heard();
+        assert_eq!(heard[0]["data"]["access_token"], "app-token");
+        assert_eq!(heard[0]["data"]["application"]["id"], "9001");
+        assert_eq!(heard[0]["data"]["scopes"][0], "identify");
+        assert!(authorization(Id(9002), Id(1), &serde_json::json!({"application": {"id": "9001"}, "scopes": [], "expires": "e"})).is_none());
+        assert!(authorization(Id(9001), Id(1), &serde_json::json!({"application": {"id": "9001"}, "user": {"id": "2"}, "scopes": [], "expires": "e"})).is_none());
     }
 }

@@ -1433,6 +1433,19 @@ impl Backend for MockBackend {
         self.record_activity(format!("leave {} {location} {instance}", application.0));
         Box::pin(async { Ok(()) })
     }
+    fn activity_authorize(&self, path: String, _body: serde_json::Value) -> BoxFuture<String> {
+        self.record_activity(format!("authorize {path}"));
+        Box::pin(async { Ok("mock-code".to_owned()) })
+    }
+    fn activity_authenticate(&self, _access_token: String) -> BoxFuture<serde_json::Value> {
+        self.record_activity("authenticate".into());
+        let v = serde_json::json!({
+            "application": {"id": "9001", "name": "Pixel Garden", "description": "Grow a shared garden with friends.", "icon": null},
+            "scopes": ["identify"],
+            "expires": "2030-01-01T00:00:00+00:00",
+        });
+        Box::pin(async move { Ok(v) })
+    }
     fn activity_shelf(&self, _guild: Option<Id>) -> BoxFuture<serde_json::Value> {
         let act = |id: u64, rank: i64| serde_json::json!({"application_id": id.to_string(), "shelf_rank": rank});
         let app = |id: u64, name: &str, desc: &str, max: u64| serde_json::json!({"id": id.to_string(), "name": name, "description": desc, "max_participants": max});
