@@ -12,6 +12,8 @@ impl FrameHost for PhoenixApp {
         crate::automation::frame();
         crate::perf::on_render(self.sel.channel.map(|c| c.0), self.sel.channel.and_then(|c| self.messages.get(&c)).is_some_and(|e| e.loaded_once));
         self.arm_second_tick(cx);
+        let app = cx.entity().downgrade();
+        crate::media::lru::arm_sweep(move |cx| app.upgrade()?.read(cx).regions.as_ref().map(ui::region::Regions::placed), cx);
         full
     }
 

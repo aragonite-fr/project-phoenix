@@ -1,4 +1,7 @@
-use std::cell::RefCell;
+use std::{
+    cell::{Cell, RefCell},
+    collections::HashMap,
+};
 
 use gpui::{AnyElement, App, AppContext, Context, Entity, EntityId, IntoElement, ParentElement, Render, StyleRefinement, Styled, Subscription, WeakEntity, Window, div};
 
@@ -41,6 +44,8 @@ thread_local! {
     static USED: RefCell<Vec<EntityId>> = const { RefCell::new(Vec::new()) };
     static RENDERED: RefCell<Vec<EntityId>> = const { RefCell::new(Vec::new()) };
     static KEPT: RefCell<Vec<EntityId>> = const { RefCell::new(Vec::new()) };
+    static PARENT: Cell<Option<EntityId>> = const { Cell::new(None) };
+    static CHILDREN: RefCell<HashMap<Option<EntityId>, Vec<EntityId>>> = RefCell::new(HashMap::new());
 }
 
 fn region(app: &Entity<PhoenixApp>, kind: Kind, cx: &mut Context<PhoenixApp>) -> Entity<Region> {
@@ -64,6 +69,23 @@ impl Regions {
             panels: region(&app, Kind::Panels, cx),
             title: region(&app, Kind::Title, cx),
         }
+    }
+
+    pub fn placed(&self) -> u32 {
+        let views = [
+            (Kind::Rail, &self.rail),
+            (Kind::Sidebar, &self.sidebar),
+            (Kind::Pane, &self.pane),
+            (Kind::Messages, &self.messages),
+            (Kind::Picker, &self.picker),
+            (Kind::Members, &self.members),
+            (Kind::Header, &self.header),
+            (Kind::Composer, &self.composer),
+            (Kind::Panels, &self.panels),
+            (Kind::Title, &self.title),
+        ];
+        let placed = placed_views();
+        views.iter().filter(|(_, view)| placed.contains(&view.entity_id())).fold(0, |mask, (kind, _)| mask | 1 << slot(*kind))
     }
 
     pub fn rail(&self) -> AnyElement {
@@ -110,6 +132,26 @@ impl Regions {
     }
 }
 
+fn slot(kind: Kind) -> usize {
+    kind as usize + 1
+}
+
+fn placed_views() -> Vec<EntityId> {
+    CHILDREN.with_borrow(|children| {
+        let mut placed = children.get(&None).cloned().unwrap_or_default();
+        let mut next = 0;
+        while let Some(id) = placed.get(next).copied() {
+            for child in children.get(&Some(id)).into_iter().flatten() {
+                if !placed.contains(child) {
+                    placed.push(*child);
+                }
+            }
+            next += 1;
+        }
+        placed
+    })
+}
+
 fn fit_style<S: Styled>(s: S) -> S {
     s.w_full().flex_none().flex().flex_col()
 }
@@ -132,6 +174,7 @@ fn place_with<V: Render, E: IntoElement>(
     cached: impl FnOnce(Entity<V>, StyleRefinement) -> E,
 ) -> AnyElement {
     USED.with_borrow_mut(|u| u.push(view.entity_id()));
+    CHILDREN.with_borrow_mut(|c| c.entry(PARENT.get()).or_default().push(view.entity_id()));
     if a11y_on() {
         let mut frame = div();
         *frame.style() = style;
@@ -146,6 +189,7 @@ pub fn begin_frame() -> bool {
     USED.with_borrow_mut(|u| KEPT.with_borrow_mut(|k| std::mem::swap(u, k)));
     USED.with_borrow_mut(|u| u.clear());
     RENDERED.with_borrow_mut(|r| r.clear());
+    CHILDREN.with_borrow_mut(|c| c.remove(&None));
     full
 }
 
@@ -197,6 +241,8 @@ impl Render for Region {
         crate::ui::context_menu::begin_view(id);
         let Some(app) = self.app.upgrade() else { return div().into_any_element() };
         let kind = self.kind;
+        CHILDREN.with_borrow_mut(|c| c.remove(&Some(id)));
+        let outer = PARENT.replace(Some(id));
         let el = app.update(cx, |app, cx| match kind {
             Kind::Rail => crate::ui::server_bar::render(app, cx).into_any_element(),
             Kind::Sidebar => crate::ui::sidebar::render(app, cx),
@@ -209,6 +255,7 @@ impl Render for Region {
             Kind::Panels => crate::ui::sidebar::panels_body(app, cx).into_any_element(),
             Kind::Title => crate::ui::title_bar::render(app, window, cx).into_any_element(),
         });
+        PARENT.set(outer);
         let el = match kind {
             Kind::Composer => match crate::media::lru::chat() {
                 Some(cache) => fit_style(gpui::image_cache(cache)).child(el).into_any_element(),
@@ -217,7 +264,7 @@ impl Render for Region {
             Kind::Panels => panels_content(el),
             _ => crate::media::lru::scope(el),
         };
-        crate::media::lru::tracked(kind as usize + 1, el).into_any_element()
+        crate::media::lru::tracked(slot(kind), el).into_any_element()
     }
 }
 
