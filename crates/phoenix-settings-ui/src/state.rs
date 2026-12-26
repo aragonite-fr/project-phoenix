@@ -84,10 +84,8 @@ impl Page {
     }
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 const APPS_NAV: &[Page] = &[Page::RegisteredGames, Page::ActivityPrivacy, Page::Clips, Page::GameOverlay, Page::Connections];
-#[cfg(target_os = "linux")]
-const APPS_NAV: &[Page] = &[Page::RegisteredGames, Page::ActivityPrivacy, Page::GameOverlay, Page::Connections];
 #[cfg(not(any(windows, target_os = "linux")))]
 const APPS_NAV: &[Page] = &[Page::RegisteredGames, Page::ActivityPrivacy, Page::Connections];
 
@@ -175,7 +173,7 @@ mod tests {
         let pages = |overlay| NAV.iter().flat_map(|(_, pages)| pages.iter().copied()).filter(move |page| listed(*page, overlay));
         assert_eq!(pages(true).any(|page| page == Page::GameOverlay), cfg!(any(windows, target_os = "linux")));
         assert!(!pages(false).any(|page| page == Page::GameOverlay));
-        assert_eq!(pages(true).any(|page| page == Page::Clips), cfg!(windows));
+        assert_eq!(pages(true).any(|page| page == Page::Clips), cfg!(any(windows, target_os = "linux")));
     }
 
     #[test]

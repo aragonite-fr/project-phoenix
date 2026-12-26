@@ -2016,6 +2016,9 @@ impl Backend for DiscordBackend {
     fn account_standing(&self) -> BoxFuture<Option<u64>> {
         self.account_standing_impl()
     }
+    fn family_links(&self) -> BoxFuture<Option<Vec<phoenix_backend::types::family::FamilyLink>>> {
+        self.family_links_impl()
+    }
     fn guild_affinities(&self) -> BoxFuture<Vec<phoenix_model::Id>> {
         self.guild_affinities_impl()
     }

@@ -1741,6 +1741,14 @@ impl Backend for MockBackend {
     fn has_premium(&self) -> bool {
         std::env::var_os("PHX_NO_PREMIUM").is_none()
     }
+    fn family_links(&self) -> BoxFuture<Option<Vec<phoenix_backend::types::family::FamilyLink>>> {
+        self.delayed(|| {
+            phoenix_backend::types::family::parse(&serde_json::json!({
+                "linked_users": [{ "user_id": "901", "link_status": 2, "link_type": 2 }],
+                "users": [{ "id": "901", "username": "sam.demo", "global_name": "Sam Demo" }]
+            }))
+        })
+    }
     fn activity_test_mode(&self, app: Id) -> BoxFuture<Option<String>> {
         Box::pin(async move { Ok((app.0 > 1).then(|| format!("Phoenix Demo App {}", app.0))) })
     }

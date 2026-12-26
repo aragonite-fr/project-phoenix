@@ -472,6 +472,9 @@ impl Backend for ReadOnly {
     fn account_standing(&self) -> BoxFuture<Option<u64>> {
         self.0.account_standing()
     }
+    fn family_links(&self) -> BoxFuture<Option<Vec<phoenix_app::backend::FamilyLink>>> {
+        self.0.family_links()
+    }
     fn auth_sessions(&self) -> BoxFuture<Option<Vec<phoenix_app::ui::settings::sessions::Session>>> {
         self.0.auth_sessions()
     }

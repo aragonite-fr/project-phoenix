@@ -595,6 +595,9 @@ pub trait Backend: Send + Sync + 'static {
     fn account_standing(&self) -> BoxFuture<Option<u64>> {
         Box::pin(async { Ok(None) })
     }
+    fn family_links(&self) -> BoxFuture<Option<Vec<crate::types::family::FamilyLink>>> {
+        Box::pin(async { Ok(None) })
+    }
     fn guild_affinities(&self) -> BoxFuture<Vec<Id>> {
         Box::pin(async { Ok(Vec::new()) })
     }

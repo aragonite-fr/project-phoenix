@@ -86,3 +86,22 @@ mod tests {
         assert_eq!(super::removal_flow(false, true), Some(Flow::Confirm(Confirm::DeleteAccount)));
     }
 }
+
+#[cfg(test)]
+mod family_tests {
+    use phoenix_backend::backend::Backend as _;
+    use phoenix_mock::MockBackend;
+    use phoenix_settings_ui::nested::Family;
+
+    #[test]
+    fn the_simulated_teen_is_counted_and_named_and_a_failure_shows_no_count() {
+        let links = futures::executor::block_on(MockBackend::synchronous().family_links()).unwrap().unwrap();
+        let view = Family::Ready(links).view();
+        assert_eq!(view.title, Some(crate::t!("settings.family.connected", count = 1, max = 8)));
+        assert_eq!(view.lines, ["Sam Demo"]);
+        let view = Family::Failed.view();
+        assert!(view.retry);
+        assert_eq!(view.title, None);
+        assert!(view.lines.iter().all(|line| !line.contains('0') && !line.starts_with("settings.")));
+    }
+}

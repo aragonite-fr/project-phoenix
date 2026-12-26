@@ -153,6 +153,7 @@ mod sources {
     use phoenix_theme::{generated::idx, z};
 
     use super::{GoLiveHost, State, t, update};
+    use phoenix_ui_kit::a11y::A11yExt as _;
 
     #[derive(Debug, Clone)]
     struct Choice {

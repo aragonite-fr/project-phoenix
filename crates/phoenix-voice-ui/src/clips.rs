@@ -5,6 +5,12 @@ use gpui::{Context, SharedString};
 use phoenix_host::AppHost;
 use phoenix_i18n::t;
 
+mod buffer;
+#[cfg(target_os = "linux")]
+mod linux;
+
+use buffer::ExportResult;
+
 pub trait ClipsHost: AppHost {
     fn clips(&self) -> &Clips;
     fn clips_mut(&mut self) -> &mut Clips;
@@ -27,13 +33,13 @@ pub fn sources() -> Result<Vec<Source>, String> {
     Ok(Vec::new())
 }
 
-type ExportResult = Result<PathBuf, String>;
 type Save = (PathBuf, Duration, futures::channel::oneshot::Sender<ExportResult>);
 
 #[derive(Default)]
 pub struct Clips {
     sender: Option<std::sync::mpsc::SyncSender<Save>>,
     generation: u64,
+    pub choosing: bool,
     pub title: Option<String>,
     pub saving: bool,
     pub message: Option<SharedString>,
@@ -49,6 +55,23 @@ impl Clips {
         self.generation = self.generation.wrapping_add(1);
         self.sender = None;
         self.title = None;
+        self.choosing = false;
+    }
+
+    #[cfg(any(target_os = "linux", test))]
+    fn begin_choosing(&mut self) -> u64 {
+        self.stop();
+        self.choosing = true;
+        self.generation
+    }
+
+    #[cfg(any(target_os = "linux", test))]
+    fn chosen(&mut self, generation: u64) -> bool {
+        let wanted = self.choosing && self.generation == generation;
+        if wanted {
+            self.choosing = false;
+        }
+        wanted
     }
 }
 
@@ -63,24 +86,69 @@ pub fn start<H: ClipsHost>(app: &mut H, source: Source, cx: &mut Context<H>) {
     if !app.local_prefs().flag(ENABLED, false) || !cfg!(windows) {
         return;
     }
+    let title = source.title.clone();
+    launch(app, title, move |messages| {
+        #[cfg(windows)]
+        let result = windows_capture::capture(source, messages);
+        #[cfg(not(windows))]
+        let result = {
+            let _ = (source, messages);
+            Ok::<(), String>(())
+        };
+        result
+    }, cx);
+}
+
+#[cfg(target_os = "linux")]
+pub fn choose<H: ClipsHost>(app: &mut H, cx: &mut Context<H>) {
+    if !app.local_prefs().flag(ENABLED, false) {
+        return;
+    }
+    let generation = app.clips_mut().begin_choosing();
+    app.clips_mut().message = None;
+    let (picked, choice) = futures::channel::oneshot::channel();
+    phoenix_voice::screencast::pick(phoenix_voice::screencast::Kind::Any, move |result| {
+        let _ = picked.send(result);
+    });
+    cx.spawn(async move |app, cx| {
+        let Ok(result) = choice.await else { return };
+        let _ = app.update(cx, |a, cx| {
+            if !a.clips_mut().chosen(generation) || !a.local_prefs().flag(ENABLED, false) {
+                return;
+            }
+            match result {
+                Ok(picked) => {
+                    let size = linux::frame_size(picked.size);
+                    let input = phoenix_voice::media::camera::Input::PipeWire { fd: picked.fd, node: picked.node };
+                    let session = picked.session;
+                    launch(a, t!("game.clips.shared_source").to_string(), move |messages| linux::capture(input, size, Some(session), messages), cx);
+                }
+                Err(error) => a.clips_mut().message = Some(format!("{} {error}", t!("game.clips.failed")).into()),
+            }
+            cx.notify();
+        });
+    })
+    .detach();
+    cx.notify();
+}
+
+fn launch<H: ClipsHost>(
+    app: &mut H,
+    title: String,
+    job: impl FnOnce(std::sync::mpsc::Receiver<Save>) -> Result<(), String> + Send + 'static,
+    cx: &mut Context<H>,
+) {
     app.clips_mut().stop();
     let generation = app.clips_mut().generation;
     let (tx, rx) = std::sync::mpsc::sync_channel(1);
     let (finished, completion) = futures::channel::oneshot::channel();
-    app.clips_mut().title = Some(source.title.clone());
+    app.clips_mut().title = Some(title);
     app.clips_mut().message = None;
     app.clips_mut().sender = Some(tx);
     if std::thread::Builder::new()
         .name("phoenix-clips".into())
         .spawn(move || {
-            #[cfg(windows)]
-            let result = windows_capture::capture(source, rx);
-            #[cfg(not(windows))]
-            let result = {
-                let _ = (source, rx);
-                Ok::<(), String>(())
-            };
-            let _ = finished.send(result);
+            let _ = finished.send(job(rx));
         })
         .is_err()
     {
@@ -196,10 +264,6 @@ pub fn save<H: ClipsHost>(app: &mut H, cx: &mut Context<H>) {
 #[cfg(windows)]
 mod windows_capture {
     use std::{
-        collections::VecDeque,
-        fs,
-        io::Write,
-        process::Stdio,
         sync::{
             Arc, Mutex,
             atomic::{AtomicBool, Ordering},
@@ -213,20 +277,13 @@ mod windows_capture {
         media::{
             VideoEncoder, VideoFrame,
             desktop::{Capture, Target},
-            ffmpeg::{FfmpegH264, ffmpeg_command},
+            ffmpeg::FfmpegH264,
         },
     };
 
-    use super::{ExportResult, PathBuf, Save, Source};
+    use super::{Save, Source, buffer::Buffer};
 
     const FPS: u32 = 24;
-    const MAX_BYTES: usize = 64 * 1024 * 1024;
-
-    struct Group {
-        start: Instant,
-        frames: Vec<Arc<[u8]>>,
-        bytes: usize,
-    }
 
     type Latest = Arc<Mutex<Option<Result<Arc<[u8]>, String>>>>;
 
@@ -298,18 +355,15 @@ mod windows_capture {
         let mut config = VideoEncoderConfig::new(Codec::H264, width, height, FPS, 3_000_000, true);
         config.keyframe_interval = FPS;
         let mut encoder = FfmpegH264::spawn(&config).map_err(|e| e.to_string())?;
-        let mut queue: VecDeque<Group> = VecDeque::new();
-        let mut total_bytes = 0;
+        let mut buffer = Buffer::default();
         let start = Instant::now();
         let mut deadline = start;
         loop {
             match messages.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
                 Ok((directory, length, reply)) => {
-                    let limit = Instant::now().checked_sub(length).unwrap_or(start);
-                    let first = queue.iter().rposition(|group| group.start <= limit).unwrap_or(0);
-                    let frames: Vec<_> = queue.iter().skip(first).flat_map(|group| group.frames.iter().cloned()).collect();
+                    let clip = buffer.last(length);
                     std::thread::spawn(move || {
-                        let _ = reply.send(export(directory, frames));
+                        let _ = reply.send(clip.export(directory, FPS));
                     });
                     continue;
                 }
@@ -330,63 +384,24 @@ mod windows_capture {
             let Some(encoded) = encoder.encode(&frame, false).map_err(|e| e.to_string())? else {
                 continue;
             };
-            if encoded.keyframe {
-                queue.push_back(Group {
-                    start: now,
-                    frames: Vec::new(),
-                    bytes: 0,
-                });
-            }
-            if let Some(group) = queue.back_mut() {
-                group.bytes += encoded.data.len();
-                total_bytes += encoded.data.len();
-                group.frames.push(encoded.data.into());
-            }
-            while queue
-                .front()
-                .is_some_and(|group| now.duration_since(group.start) > Duration::from_secs(121) || total_bytes > MAX_BYTES)
-            {
-                total_bytes -= queue.pop_front().unwrap().bytes;
-            }
+            buffer.push(encoded.pts_us, encoded.keyframe, encoded.data);
         }
     }
+}
 
-    fn export(directory: PathBuf, frames: Vec<Arc<[u8]>>) -> ExportResult {
-        if frames.is_empty() {
-            return Err("The clip buffer is still empty.".into());
-        }
-        fs::create_dir_all(&directory).map_err(|e| e.to_string())?;
-        let stamp = chrono::Local::now().format("%Y-%m-%d_%H-%M-%S-%3f");
-        let path = directory.join(format!("Phoenix_{stamp}-{}.mp4", std::process::id()));
-        let reserved = fs::OpenOptions::new().write(true).create_new(true).open(&path).map_err(|e| e.to_string())?;
-        drop(reserved);
-        let result = (|| -> Result<(), String> {
-            let mut process = ffmpeg_command()
-                .args(["-hide_banner", "-loglevel", "error", "-r"])
-                .arg(FPS.to_string())
-                .args(["-f", "h264", "-i", "pipe:0", "-c:v", "copy", "-movflags", "+faststart", "-y"])
-                .arg(&path)
-                .stdin(Stdio::piped())
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .spawn()
-                .map_err(|e| e.to_string())?;
-            let written = {
-                let Some(mut input) = process.stdin.take() else {
-                    return Err("FFmpeg input is unavailable.".into());
-                };
-                frames.iter().try_for_each(|frame| input.write_all(frame))
-            };
-            let status = process.wait().map_err(|e| e.to_string())?;
-            written.map_err(|e| e.to_string())?;
-            if !status.success() {
-                return Err("FFmpeg could not export the clip.".into());
-            }
-            Ok(())
-        })();
-        if result.is_err() {
-            let _ = fs::remove_file(&path);
-        }
-        result.map(|()| path)
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_late_portal_answer_is_ignored() {
+        let mut clips = Clips::default();
+        let first = clips.begin_choosing();
+        clips.stop();
+        assert!(!clips.chosen(first));
+        let second = clips.begin_choosing();
+        assert!(!clips.chosen(first));
+        assert!(clips.chosen(second));
+        assert!(!clips.chosen(second));
     }
 }

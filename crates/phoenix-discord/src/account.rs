@@ -434,6 +434,13 @@ impl DiscordBackend {
         })
     }
 
+    pub(super) fn family_links_impl(&self) -> BoxFuture<Option<Vec<phoenix_backend::types::family::FamilyLink>>> {
+        self.with_session(move |_, s| async move {
+            let v = s.rest.request_json(reqwest::Method::GET, "/users/@me/linked-users", None).await.map_err(api_err)?;
+            Ok(phoenix_backend::types::family::parse(&v))
+        })
+    }
+
     pub(super) fn logout_sessions_impl(&self, hashes: Vec<String>) -> BoxFuture<()> {
         self.with_session(move |_, s| async move {
             let Some((_, path, body)) = phoenix_backend::types::sessions::logout_request(&hashes) else { return Ok(()) };

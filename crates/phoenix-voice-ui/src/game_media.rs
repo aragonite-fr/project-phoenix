@@ -80,7 +80,7 @@ fn text(value: impl Into<SharedString>) -> Div {
 }
 
 fn capture<H: GameMediaHost>(app: &H, cx: &mut Context<H>) -> AnyElement {
-    if !cfg!(windows) {
+    if !cfg!(any(windows, target_os = "linux")) {
         return text(t!("game.windows_only")).into_any_element();
     }
     let enabled = app.local_prefs().flag(clips::ENABLED, false);
@@ -89,7 +89,7 @@ fn capture<H: GameMediaHost>(app: &H, cx: &mut Context<H>) -> AnyElement {
         .flex_col()
         .items_start()
         .gap(z(12.))
-        .child(text(t!("game.clips.capture_d")))
+        .child(text(t!(if cfg!(windows) { "game.clips.capture_d" } else { "game.clips.capture_linux_d" })))
         .child(
             controls::button_sm(
                 "game-clips-enable",
@@ -97,6 +97,9 @@ fn capture<H: GameMediaHost>(app: &H, cx: &mut Context<H>) -> AnyElement {
                 BtnKind::Secondary,
             )
             .on_click(cx.listener(move |a, _, _, cx| {
+                if enabled {
+                    a.clips_mut().stop();
+                }
                 toggle_feature(a, clips::ENABLED, !enabled, Action::SaveClip, "alt-c", cx);
             })),
         );
@@ -121,6 +124,8 @@ fn capture<H: GameMediaHost>(app: &H, cx: &mut Context<H>) -> AnyElement {
                     })),
                 ),
         );
+    } else if cfg!(target_os = "linux") {
+        column = column.child(linux_source(app, cx));
     } else if let Some(settings) = app.settings() {
         if settings.clips_scanning {
             column = column.child(text(t!("common.loading")));
@@ -164,6 +169,31 @@ fn capture<H: GameMediaHost>(app: &H, cx: &mut Context<H>) -> AnyElement {
         column = column.child(text(message.clone()));
     }
     column.into_any_element()
+}
+
+#[cfg(target_os = "linux")]
+fn linux_source<H: GameMediaHost>(app: &H, cx: &mut Context<H>) -> AnyElement {
+    if app.clips().choosing {
+        return div()
+            .flex()
+            .flex_col()
+            .items_start()
+            .gap(z(8.))
+            .child(text(t!("game.clips.choosing")))
+            .child(
+                controls::button_sm("game-clips-cancel", t!("common.cancel"), BtnKind::Secondary)
+                    .on_click(cx.listener(|a, _, _, cx| clips::stop(a, cx))),
+            )
+            .into_any_element();
+    }
+    controls::button_sm("game-clips-load-sources", t!("game.clips.source_linux"), BtnKind::Primary)
+        .on_click(cx.listener(|a, _, _, cx| clips::choose(a, cx)))
+        .into_any_element()
+}
+
+#[cfg(not(target_os = "linux"))]
+fn linux_source<H: GameMediaHost>(_: &H, _: &mut Context<H>) -> AnyElement {
+    div().into_any_element()
 }
 
 fn scan_sources<H: GameMediaHost>(app: &mut H, cx: &mut Context<H>) {
