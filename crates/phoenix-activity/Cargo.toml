@@ -1,0 +1,33 @@
+[package]
+name = "phoenix-activity"
+version.workspace = true
+edition.workspace = true
+description = "Discord Phoenix - embedded activities in a separate web view window"
+
+[lib]
+name = "phoenix_activity"
+path = "src/lib.rs"
+
+[[bin]]
+name = "phoenix-activity"
+path = "src/main.rs"
+required-features = ["webview"]
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+url = "2"
+dirs = { version = "7", optional = true }
+getrandom = { version = "0.3", optional = true }
+tao = { version = "0.37", default-features = false, features = ["rwh_06"], optional = true }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+gtk = { version = "0.18", optional = true }
+javascriptcore-rs = { version = "=1.1.2", optional = true }
+webkit2gtk = { version = "=2.0.2", features = ["v2_38"], optional = true }
+
+[target.'cfg(any(target_os = "windows", target_os = "macos"))'.dependencies]
+wry = { version = "=0.57.2", default-features = false, features = ["os-webview"], optional = true }
+
+[features]
+webview = ["dep:dirs", "dep:getrandom", "dep:gtk", "dep:javascriptcore-rs", "dep:tao", "dep:webkit2gtk", "dep:wry"]

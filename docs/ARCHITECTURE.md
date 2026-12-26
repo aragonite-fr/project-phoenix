@@ -10,7 +10,7 @@ Computed from `cargo metadata --no-deps` (normal dependencies only). A crate sit
 
 | Layer | Crates |
 |---|---|
-| 0 | [`phoenix-api`](../crates/phoenix-api), [`phoenix-voice`](../crates/phoenix-voice) |
+| 0 | [`phoenix-activity`](../crates/phoenix-activity), [`phoenix-api`](../crates/phoenix-api), [`phoenix-voice`](../crates/phoenix-voice) |
 | 1 | [`phoenix-base`](../crates/phoenix-base) |
 | 2 | [`phoenix-i18n`](../crates/phoenix-i18n) |
 | 3 | [`phoenix-model`](../crates/phoenix-model), [`phoenix-theme`](../crates/phoenix-theme) |
@@ -338,6 +338,18 @@ graph BT
 ## Crates
 
 Line counts are lines of Rust under each crate's `src/` (or the whole crate when it has no `src/`), measured when this file was generated.
+
+### `phoenix-activity`
+
+Embedded activities (Discord Embedded App SDK) shown in a separate web view window, run as its own process.
+
+About 571 lines.
+
+**Contents**
+
+`lib.rs`: the library, without any interface. `protocol.rs`: the JSON lines exchanged with the application and the RPC messages `[opcode, data]` (0 HANDSHAKE, 1 FRAME, 2 CLOSE, 3 HELLO), with size and rate limits. `url.rs`: `launch_url` and `navigation_allowed`. `host.rs`: the `Command` the application uses to start the window with a cleared environment and an allow list. `shim.js`: injected in the page, which is loaded at the top level, so `window.parent.postMessage` reaches the host. `main.rs` (feature `webview`, off by default): the window process, `tao` with `engine_webkit.rs` (Linux, `webkit2gtk`, because the sandbox has to be set before `wry` can give access to the web context) or `engine_wry.rs` (Windows and macOS).
+
+Depends on: no Phoenix crate. Used by: nothing. [README](../crates/phoenix-activity/README.md)
 
 ### `phoenix-api`
 

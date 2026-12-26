@@ -1,0 +1,36 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Activity test page</title>
+<body style="margin:0;background:#1e1f22;color:#dbdee1;font:20px sans-serif;padding:32px">
+<h1 id="state">Waiting</h1>
+<pre id="log"></pre>
+<script>
+const log = (line) => { document.getElementById("log").textContent += line + "\n"; };
+const state = (text) => { document.getElementById("state").textContent = text; };
+const send = (data) => window.parent.postMessage(data, "*");
+const frameId = new URLSearchParams(location.search).get("frame_id");
+
+window.addEventListener("message", async (event) => {
+  if (event.origin !== location.origin || !Array.isArray(event.data)) return;
+  const [opcode, data] = event.data;
+  if (opcode !== 1 || data.evt !== "READY") return;
+  state("READY");
+  log("READY received from the host");
+  const popup = window.open("https://example.com/") === null ? "refused" : "opened";
+  let media = "absent";
+  if (navigator.mediaDevices?.getUserMedia) {
+    media = await navigator.mediaDevices.getUserMedia({ audio: true, video: true }).then(() => "granted", (e) => e.name);
+  }
+  location.href = "https://example.com/";
+  setTimeout(() => {
+    const report = { popup, media, origin: location.origin, top: window.parent === window };
+    log(JSON.stringify(report, null, 1));
+    log("still on this page after navigating elsewhere");
+    send([1, { cmd: "PROBE", report }]);
+  }, 1500);
+});
+
+log("origin " + location.origin);
+log("handshake sent");
+send([0, { v: 1, encoding: "json", client_id: location.hostname.split(".")[0], frame_id: frameId }]);
+</script>
